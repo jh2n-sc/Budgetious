@@ -1,0 +1,222 @@
+import 'dart:io';
+
+import 'package:budgetious/core/csv/csv_schema.dart';
+import 'package:budgetious/core/csv/csv_store.dart';
+import 'package:budgetious/core/secure_storage/secure_token_store.dart';
+import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/dropbox_client.dart';
+import '../data/google_drive_client.dart';
+import '../data/remote_csv_store.dart';
+import '../domain/cloud_provider.dart';
+import '../domain/sync_engine.dart';
+import '../domain/sync_status.dart';
+
+/// Cloud-sync state. Deliberately separate from any local budget/expense
+/// provider so enabling sync never changes offline behaviour.
+class SyncState {
+  const SyncState({
+    this.status = SyncStatus.idle,
+    this.lastSyncedAt,
+    this.message,
+    this.conflicts = const [],
+  });
+
+  final SyncStatus status;
+  final DateTime? lastSyncedAt;
+  final String? message;
+  final List<SyncConflict> conflicts;
+
+  SyncState copyWith({
+    SyncStatus? status,
+    DateTime? lastSyncedAt,
+    String? message,
+    List<SyncConflict>? conflicts,
+    bool clearMessage = false,
+  }) {
+    return SyncState(
+      status: status ?? this.status,
+      lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+      message: clearMessage ? null : (message ?? this.message),
+      conflicts: conflicts ?? this.conflicts,
+    );
+  }
+}
+
+final secureTokenStoreProvider = Provider<SecureTokenStore>(
+  (ref) => SecureTokenStore(),
+);
+
+final csvStoreProvider = Provider<CsvStore>((ref) => CsvStore());
+
+final storagePathsProvider = Provider<StoragePaths>((ref) => StoragePaths());
+
+final syncEngineProvider = Provider<SyncEngine>((ref) => const SyncEngine());
+
+/// The cloud provider the user picked in the settings panel.
+final selectedCloudProviderProvider = StateProvider<CloudProvider>(
+  (ref) => CloudProvider.googleDrive,
+);
+
+RemoteCsvStore buildRemoteCsvStore(
+  CloudProvider provider,
+  SecureTokenStore tokenStore,
+) {
+  return switch (provider) {
+    CloudProvider.googleDrive => GoogleDriveClient(tokenStore: tokenStore),
+    CloudProvider.dropbox => DropboxClient(tokenStore: tokenStore),
+  };
+}
+
+/// The active remote store, selected by [selectedCloudProviderProvider].
+///
+/// UI and providers depend on this vendor-neutral interface only.
+final remoteCsvStoreProvider = Provider<RemoteCsvStore>((ref) {
+  final tokenStore = ref.watch(secureTokenStoreProvider);
+  final provider = ref.watch(selectedCloudProviderProvider);
+  return buildRemoteCsvStore(provider, tokenStore);
+});
+
+/// Whether each cloud provider currently has a stored OAuth token.
+///
+/// Reads token presence from [SecureTokenStore] so the vendor-neutral
+/// [RemoteCsvStore] interface stays limited to download/upload.
+final cloudConnectionProvider = FutureProvider.family<bool, CloudProvider>(
+  (ref, provider) async {
+    final tokenStore = ref.watch(secureTokenStoreProvider);
+    final token = await tokenStore.readToken(provider.id);
+    return token != null && token.isNotEmpty;
+  },
+);
+
+class SyncController extends Notifier<SyncState> {
+  static const List<_SyncTarget> _targets = [
+    _SyncTarget('budgets.csv', CsvSchema.budgetColumns),
+    _SyncTarget('expenses.csv', CsvSchema.expenseColumns),
+    _SyncTarget('categories.csv', CsvSchema.categoryColumns),
+  ];
+
+  @override
+  SyncState build() => const SyncState();
+
+  SyncStatus get status => state.status;
+
+  Future<void> connect(CloudProvider provider) async {
+    ref.read(selectedCloudProviderProvider.notifier).state = provider;
+    final tokenStore = ref.read(secureTokenStoreProvider);
+    final token = await tokenStore.readToken(provider.id);
+    final connected = token != null && token.isNotEmpty;
+    state = state.copyWith(
+      status: connected ? SyncStatus.idle : SyncStatus.offline,
+      message: connected
+          ? 'Connected to ${provider.label}.'
+          : 'Authorization for ${provider.label} is not configured yet.',
+    );
+    if (connected) {
+      ref.invalidate(cloudConnectionProvider(provider));
+    }
+  }
+
+  Future<void> disconnect(CloudProvider provider) async {
+    final tokenStore = ref.read(secureTokenStoreProvider);
+    await tokenStore.deleteToken(provider.id);
+    ref.invalidate(cloudConnectionProvider(provider));
+    state = state.copyWith(
+      status: SyncStatus.idle,
+      message: null,
+      clearMessage: true,
+    );
+  }
+
+  Future<void> syncNow() async {
+    if (state.status.isBusy) {
+      return;
+    }
+
+    state = SyncState(
+      status: SyncStatus.syncing,
+      lastSyncedAt: state.lastSyncedAt,
+    );
+
+    try {
+      final provider = ref.read(selectedCloudProviderProvider);
+      final store = ref.read(remoteCsvStoreProvider);
+      final token = await ref
+          .read(secureTokenStoreProvider)
+          .readToken(provider.id);
+      if (token == null || token.isEmpty) {
+        state = state.copyWith(
+          status: SyncStatus.offline,
+          message: 'Connect a cloud provider before syncing.',
+        );
+        return;
+      }
+
+      final csvStore = ref.read(csvStoreProvider);
+      final paths = ref.read(storagePathsProvider);
+      final engine = ref.read(syncEngineProvider);
+      final conflicts = <SyncConflict>[];
+
+      for (final target in _targets) {
+        final file = await target.resolve(paths);
+        final local = await csvStore.readAll(file);
+        final remote = await store.download(target.fileName);
+
+        conflicts.addAll(
+          engine.detectConflicts(
+            local,
+            remote,
+            'id',
+            fileName: target.fileName,
+          ),
+        );
+
+        final merged = engine
+            .mergeRows(local, remote, 'id')
+            .values
+            .toList(growable: false);
+
+        await csvStore.writeAll(file, target.headers, merged);
+        await store.upload(target.fileName, target.headers, merged);
+      }
+
+      state = state.copyWith(
+        status: SyncStatus.synced,
+        lastSyncedAt: DateTime.now(),
+        conflicts: conflicts,
+        message: conflicts.isEmpty
+            ? null
+            : '${conflicts.length} conflict(s) resolved by most recent edit.',
+        clearMessage: conflicts.isEmpty,
+      );
+    } on OfflineException catch (error) {
+      state = state.copyWith(status: SyncStatus.offline, message: error.message);
+    } catch (error) {
+      state = state.copyWith(
+        status: SyncStatus.error,
+        message: error.toString(),
+      );
+    }
+  }
+}
+
+final syncControllerProvider = NotifierProvider<SyncController, SyncState>(
+  SyncController.new,
+);
+
+class _SyncTarget {
+  const _SyncTarget(this.fileName, this.headers);
+
+  final String fileName;
+  final List<String> headers;
+
+  Future<File> resolve(StoragePaths paths) {
+    return switch (fileName) {
+      'budgets.csv' => paths.budgetsFile(),
+      'expenses.csv' => paths.expensesFile(),
+      'categories.csv' => paths.categoriesFile(),
+      _ => throw ArgumentError.value(fileName, 'fileName', 'Unknown sync file'),
+    };
+  }
+}

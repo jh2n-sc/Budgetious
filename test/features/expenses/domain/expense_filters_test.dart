@@ -1,0 +1,135 @@
+import 'package:budgetious/features/expenses/domain/expense.dart';
+import 'package:budgetious/features/expenses/domain/expense_filters.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  Expense buildExpense({
+    String id = 'exp-1',
+    String? budgetId,
+    String categoryId = 'cat-1',
+    double amount = 10,
+    DateTime? spentAt,
+  }) {
+    final at = DateTime.utc(2026, 3, 15, 12);
+    return Expense(
+      id: id,
+      budgetId: budgetId,
+      categoryId: categoryId,
+      amount: amount,
+      note: 'note',
+      spentAt: spentAt ?? at,
+      createdAt: at,
+      updatedAt: at,
+    );
+  }
+
+  group('applyFilters', () {
+    final expenses = [
+      buildExpense(id: 'a', categoryId: 'cat-1', amount: 10),
+      buildExpense(
+        id: 'b',
+        categoryId: 'cat-2',
+        amount: 20,
+        spentAt: DateTime.utc(2026, 2, 1),
+      ),
+      buildExpense(
+        id: 'c',
+        categoryId: 'cat-1',
+        amount: 30,
+        budgetId: 'budget-1',
+        spentAt: DateTime.utc(2026, 4, 1),
+      ),
+    ];
+
+    test('empty filters return all expenses', () {
+      expect(applyFilters(expenses, const ExpenseFilters()), expenses);
+    });
+
+    test('filters by category', () {
+      final result = applyFilters(
+        expenses,
+        const ExpenseFilters(categoryId: 'cat-1'),
+      );
+      expect(result.map((e) => e.id), ['a', 'c']);
+    });
+
+    test('filters by budget', () {
+      final result = applyFilters(
+        expenses,
+        const ExpenseFilters(budgetId: 'budget-1'),
+      );
+      expect(result.map((e) => e.id), ['c']);
+    });
+
+    test('filters by date range inclusive', () {
+      final result = applyFilters(
+        expenses,
+        ExpenseFilters(
+          fromDate: DateTime.utc(2026, 2, 1),
+          toDate: DateTime.utc(2026, 3, 15, 12),
+        ),
+      );
+      expect(result.map((e) => e.id), ['a', 'b']);
+    });
+
+    test('combines category and date filters', () {
+      final result = applyFilters(
+        expenses,
+        ExpenseFilters(
+          categoryId: 'cat-1',
+          fromDate: DateTime.utc(2026, 3, 1),
+        ),
+      );
+      expect(result.map((e) => e.id), ['a', 'c']);
+    });
+
+    test('returns a new list and leaves input untouched', () {
+      final result = applyFilters(expenses, const ExpenseFilters());
+      expect(identical(result, expenses), isFalse);
+      expect(expenses, hasLength(3));
+    });
+  });
+
+  group('totalSpent', () {
+    test('sums amounts', () {
+      expect(
+        totalSpent([
+          buildExpense(amount: 10),
+          buildExpense(amount: 2.5),
+        ]),
+        12.5,
+      );
+    });
+
+    test('empty list is zero', () {
+      expect(totalSpent(const <Expense>[]), 0);
+    });
+  });
+
+  group('ExpenseFilters', () {
+    test('isActive reflects presence of any field', () {
+      expect(const ExpenseFilters().isActive, isFalse);
+      expect(const ExpenseFilters(categoryId: 'cat-1').isActive, isTrue);
+      expect(const ExpenseFilters(budgetId: 'b').isActive, isTrue);
+      expect(
+        ExpenseFilters(fromDate: DateTime.utc(2026)).isActive,
+        isTrue,
+      );
+    });
+
+    test('value equality', () {
+      expect(
+        const ExpenseFilters(categoryId: 'cat-1'),
+        const ExpenseFilters(categoryId: 'cat-1'),
+      );
+    });
+
+    test('copyWith updates provided fields', () {
+      final updated = const ExpenseFilters(categoryId: 'cat-1').copyWith(
+        budgetId: 'budget-1',
+      );
+      expect(updated.categoryId, 'cat-1');
+      expect(updated.budgetId, 'budget-1');
+    });
+  });
+}

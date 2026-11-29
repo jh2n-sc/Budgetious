@@ -1,0 +1,76 @@
+import 'package:budgetious/core/csv/csv_schema.dart';
+import 'package:budgetious/core/csv/csv_store.dart';
+import 'package:budgetious/core/storage/storage_paths.dart';
+
+import '../domain/expense.dart';
+
+class ExpenseRepository {
+  ExpenseRepository({
+    required CsvStore csvStore,
+    required StoragePaths storagePaths,
+  }) : _csvStore = csvStore,
+       _storagePaths = storagePaths;
+
+  final CsvStore _csvStore;
+  final StoragePaths _storagePaths;
+
+  Future<List<Expense>> fetchExpenses() async {
+    final file = await _storagePaths.expensesFile();
+    final rows = await _csvStore.readAll(file);
+    return rows.map(_expenseFromRow).toList(growable: false);
+  }
+
+  Future<void> saveExpense(Expense expense) async {
+    final expenses = await fetchExpenses();
+    final updated = <Expense>[];
+    var replaced = false;
+
+    for (final existing in expenses) {
+      if (existing.id == expense.id) {
+        updated.add(expense);
+        replaced = true;
+      } else {
+        updated.add(existing);
+      }
+    }
+
+    if (!replaced) {
+      updated.add(expense);
+    }
+
+    await _writeAll(updated);
+  }
+
+  Future<void> deleteExpense(String id) async {
+    final expenses = await fetchExpenses();
+    final remaining = expenses
+        .where((expense) => expense.id != id)
+        .toList(growable: false);
+    await _writeAll(remaining);
+  }
+
+  Future<void> _writeAll(List<Expense> expenses) async {
+    final file = await _storagePaths.expensesFile();
+    final rows = expenses.map(_expenseToRow).toList(growable: false);
+    await _csvStore.writeAll(
+      file,
+      CsvSchema.expenseColumns,
+      rows,
+    );
+  }
+
+  Expense _expenseFromRow(Map<String, String> row) {
+    final values = CsvSchema.expenseColumns
+        .map((column) => row[column] ?? '')
+        .toList(growable: false);
+    return Expense.fromCsvRow(values);
+  }
+
+  Map<String, String> _expenseToRow(Expense expense) {
+    final values = expense.toCsvRow();
+    return {
+      for (var i = 0; i < CsvSchema.expenseColumns.length; i++)
+        CsvSchema.expenseColumns[i]: values[i],
+    };
+  }
+}

@@ -72,9 +72,7 @@ class _AppTextFieldState extends State<AppTextField> {
         labelText: widget.label,
         hintText: widget.hintText,
         errorText: widget.errorText,
-        prefixIcon: widget.prefixIcon == null
-            ? null
-            : Icon(widget.prefixIcon),
+        prefixIcon: widget.prefixIcon == null ? null : Icon(widget.prefixIcon),
         suffixIcon: widget.suffixIcon,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),

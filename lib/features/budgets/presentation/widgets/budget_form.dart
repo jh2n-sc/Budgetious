@@ -14,6 +14,7 @@ class BudgetFormResult {
     required this.amount,
     required this.periodStart,
     required this.periodEnd,
+    this.type = BudgetType.monthly,
   });
 
   final String name;
@@ -21,6 +22,7 @@ class BudgetFormResult {
   final double amount;
   final DateTime periodStart;
   final DateTime periodEnd;
+  final BudgetType type;
 }
 
 class BudgetForm extends StatefulWidget {
@@ -51,6 +53,7 @@ class _BudgetFormState extends State<BudgetForm> {
 
   String? _categoryId;
   DateTimeRange? _period;
+  BudgetType _type = BudgetType.monthly;
   String? _nameError;
   String? _amountError;
 
@@ -62,6 +65,7 @@ class _BudgetFormState extends State<BudgetForm> {
       _nameController.text = initial.name;
       _amountController.text = initial.amount.toString();
       _categoryId = initial.categoryId;
+      _type = initial.type;
       _period = DateTimeRange(
         start: initial.periodStart,
         end: initial.periodEnd,
@@ -72,6 +76,7 @@ class _BudgetFormState extends State<BudgetForm> {
         _nameController.text = template.name;
         _amountController.text = template.amount.toString();
         _categoryId = template.categoryId;
+        _type = template.type;
       } else {
         _categoryId =
             widget.categories.isEmpty ? null : widget.categories.first.id;
@@ -135,6 +140,7 @@ class _BudgetFormState extends State<BudgetForm> {
         amount: amount!,
         periodStart: period.start,
         periodEnd: period.end,
+        type: _type,
       ),
     );
   }
@@ -187,6 +193,27 @@ class _BudgetFormState extends State<BudgetForm> {
                       value: category.id, child: Text(category.name)),
               ],
               onChanged: (value) => setState(() => _categoryId = value),
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<BudgetType>(
+                segments: const [
+                  ButtonSegment<BudgetType>(
+                    value: BudgetType.monthly,
+                    icon: Icon(Icons.account_balance_wallet_outlined, size: 18),
+                    label: Text('Monthly'),
+                  ),
+                  ButtonSegment<BudgetType>(
+                    value: BudgetType.offBudget,
+                    icon: Icon(Icons.savings_outlined, size: 18),
+                    label: Text('Off-budget'),
+                  ),
+                ],
+                selected: {_type},
+                onSelectionChanged: (selection) =>
+                    setState(() => _type = selection.first),
+              ),
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(

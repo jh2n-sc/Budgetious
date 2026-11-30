@@ -1,7 +1,9 @@
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/domain/category_icons.dart';
+import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
+import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -9,6 +11,7 @@ import 'package:intl/intl.dart';
 import '../../budgets/presentation/providers.dart';
 import '../../expenses/presentation/providers.dart';
 import '../../expenses/presentation/widgets/expense_form.dart';
+import '../../goals/presentation/providers.dart';
 import '../domain/home_dashboard.dart';
 import 'providers.dart';
 import 'widgets/category_pie_chart.dart';
@@ -33,13 +36,10 @@ class HomeDashboardScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Home'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh),
-            onPressed: () => _refresh(ref),
-          ),
-        ],
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(48),
+          child: _MonthNavigator(),
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         tooltip: 'Add expense',
@@ -63,14 +63,9 @@ class HomeDashboardScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(
-                DateFormat.yMMMM().format(data.now),
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-              ),
-              const SizedBox(height: 12),
               _SummaryCards(dashboard: data),
+              const SizedBox(height: 16),
+              const _GoalCard(),
               const SizedBox(height: 16),
               const HomeProgressChart(),
               const SizedBox(height: 16),
@@ -94,6 +89,7 @@ class HomeDashboardScreen extends ConsumerWidget {
     ref.invalidate(expenseListProvider);
     ref.invalidate(categoryListProvider);
     ref.invalidate(homeDashboardProvider);
+    ref.invalidate(goalForMonthProvider);
   }
 
   Future<void> _openQuickAdd(BuildContext context, WidgetRef ref) async {
@@ -157,6 +153,154 @@ class HomeDashboardScreen extends ConsumerWidget {
                 ),
         ),
     ];
+  }
+}
+
+/// Month-stepping header: previous arrow, month label, next arrow.
+class _MonthNavigator extends ConsumerWidget {
+  const _MonthNavigator();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final month = ref.watch(homeSelectedMonthProvider);
+    final controller = ref.read(homeSelectedMonthProvider.notifier);
+    final bounds = ref.watch(homeMonthBoundsProvider).valueOrNull;
+    final canGoPrevious = bounds?.canGoPrevious(month) ?? false;
+    final canGoNext = bounds?.canGoNext(month) ?? false;
+    final theme = Theme.of(context);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Previous month',
+            icon: const Icon(Icons.chevron_left),
+            onPressed: canGoPrevious ? controller.previous : null,
+          ),
+          Expanded(
+            child: Text(
+              DateFormat.yMMMM().format(month),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Next month',
+            icon: const Icon(Icons.chevron_right),
+            onPressed: canGoNext ? controller.next : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Editable goal for the viewed month, shown beneath the budget ceiling.
+class _GoalCard extends ConsumerWidget {
+  const _GoalCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final month = ref.watch(homeSelectedMonthProvider);
+    final goal = ref.watch(goalForMonthProvider(month)).valueOrNull;
+    final amount = goal?.amount ?? 0;
+    final scheme = Theme.of(context).colorScheme;
+    final hasGoal = amount > 0;
+
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          Icon(Icons.flag_outlined, size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Monthly goal',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 2),
+                hasGoal
+                    ? CurrencyText(
+                        amount: amount,
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                      )
+                    : Text(
+                        'No goal set',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                      ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: hasGoal ? 'Edit goal' : 'Set goal',
+            icon: Icon(hasGoal ? Icons.edit_outlined : Icons.add),
+            onPressed: () => _editGoal(context, ref, month, amount),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editGoal(
+    BuildContext context,
+    WidgetRef ref,
+    DateTime month,
+    double currentAmount,
+  ) async {
+    final controller = TextEditingController(
+      text: currentAmount > 0 ? currentAmount.toStringAsFixed(2) : '',
+    );
+    final result = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Monthly goal'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Goal amount',
+            hintText: '0.00',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(-1),
+            child: const Text('Clear'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final parsed = double.tryParse(controller.text.trim());
+              Navigator.of(dialogContext).pop(parsed ?? -1);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (result == null) {
+      return;
+    }
+    await ref.read(goalControllerProvider).setGoal(month, result);
   }
 }
 

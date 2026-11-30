@@ -18,14 +18,26 @@ abstract final class BudgetMath {
 }
 
 class BudgetSummary {
-  const BudgetSummary({required this.budget, required this.totalSpent});
+  const BudgetSummary({
+    required this.budget,
+    required this.totalSpent,
+    this.credit = 0,
+  });
 
   final Budget budget;
   final double totalSpent;
+  final double credit;
 
-  double get remaining => BudgetMath.remaining(budget, totalSpent);
+  double get availableAmount => budget.amount + credit;
 
-  double get spentRatio => BudgetMath.spentRatio(budget, totalSpent);
+  double get remaining => availableAmount - totalSpent;
 
-  bool get isOverBudget => BudgetMath.isOverBudget(budget, totalSpent);
+  double get spentRatio {
+    if (availableAmount <= 0) {
+      return totalSpent > 0 ? 1.0 : 0.0;
+    }
+    return (totalSpent / availableAmount).clamp(0.0, 1.0).toDouble();
+  }
+
+  bool get isOverBudget => totalSpent > availableAmount;
 }

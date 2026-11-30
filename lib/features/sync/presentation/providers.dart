@@ -13,6 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/csv_archive_service.dart';
 import '../data/dropbox_client.dart';
 import '../data/google_drive_client.dart';
+import '../data/oauth_flow.dart';
+import '../data/oauth_session.dart';
 import '../data/remote_csv_store.dart';
 import '../domain/cloud_provider.dart';
 import '../domain/sync_engine.dart';
@@ -80,13 +82,26 @@ final selectedCloudProviderProvider = StateProvider<CloudProvider>(
   (ref) => CloudProvider.googleDrive,
 );
 
+final oauthFlowProvider = Provider<OAuthFlow>((ref) => OAuthFlow());
+
+/// Per-provider OAuth session that stores and refreshes tokens securely.
+final oauthSessionProvider = Provider.family<OAuthSession, CloudProvider>(
+  (ref, provider) {
+    return OAuthSession(
+      provider: provider,
+      store: ref.watch(secureTokenStoreProvider),
+      flow: ref.watch(oauthFlowProvider),
+    );
+  },
+);
+
 RemoteCsvStore buildRemoteCsvStore(
   CloudProvider provider,
-  SecureTokenStore tokenStore,
+  OAuthSession session,
 ) {
   return switch (provider) {
-    CloudProvider.googleDrive => GoogleDriveClient(tokenStore: tokenStore),
-    CloudProvider.dropbox => DropboxClient(tokenStore: tokenStore),
+    CloudProvider.googleDrive => GoogleDriveClient(session: session),
+    CloudProvider.dropbox => DropboxClient(session: session),
   };
 }
 
@@ -94,9 +109,9 @@ RemoteCsvStore buildRemoteCsvStore(
 ///
 /// UI and providers depend on this vendor-neutral interface only.
 final remoteCsvStoreProvider = Provider<RemoteCsvStore>((ref) {
-  final tokenStore = ref.watch(secureTokenStoreProvider);
   final provider = ref.watch(selectedCloudProviderProvider);
-  return buildRemoteCsvStore(provider, tokenStore);
+  return buildRemoteCsvStore(
+      provider, ref.watch(oauthSessionProvider(provider)));
 });
 
 /// Whether each cloud provider currently has a stored OAuth token.
@@ -105,17 +120,21 @@ final remoteCsvStoreProvider = Provider<RemoteCsvStore>((ref) {
 /// [RemoteCsvStore] interface stays limited to download/upload.
 final cloudConnectionProvider = FutureProvider.family<bool, CloudProvider>(
   (ref, provider) async {
-    final tokenStore = ref.watch(secureTokenStoreProvider);
-    final token = await tokenStore.readToken(provider.id);
-    return token != null && token.isNotEmpty;
+    return ref.watch(oauthSessionProvider(provider)).isConnected();
   },
 );
 
 class SyncController extends Notifier<SyncState> {
+  bool _connecting = false;
+
   static const List<_SyncTarget> _targets = [
     _SyncTarget('budgets.csv', CsvSchema.budgetColumns),
     _SyncTarget('expenses.csv', CsvSchema.expenseColumns),
     _SyncTarget('categories.csv', CsvSchema.categoryColumns),
+    _SyncTarget('savings.csv', CsvSchema.savingsColumns),
+    _SyncTarget('goals.csv', CsvSchema.goalColumns),
+    _SyncTarget('leftovers.csv', CsvSchema.leftoverColumns),
+    _SyncTarget('budget_credits.csv', CsvSchema.budgetCreditColumns),
   ];
 
   @override
@@ -124,24 +143,40 @@ class SyncController extends Notifier<SyncState> {
   SyncStatus get status => state.status;
 
   Future<void> connect(CloudProvider provider) async {
+    if (_connecting) {
+      return;
+    }
+    _connecting = true;
     ref.read(selectedCloudProviderProvider.notifier).state = provider;
-    final tokenStore = ref.read(secureTokenStoreProvider);
-    final token = await tokenStore.readToken(provider.id);
-    final connected = token != null && token.isNotEmpty;
-    state = state.copyWith(
-      status: connected ? SyncStatus.idle : SyncStatus.offline,
-      message: connected
-          ? 'Connected to ${provider.label}.'
-          : 'Authorization for ${provider.label} is not configured yet.',
-    );
-    if (connected) {
-      ref.invalidate(cloudConnectionProvider(provider));
+    final session = ref.read(oauthSessionProvider(provider));
+    try {
+      final connected = await session.connect();
+      state = state.copyWith(
+        status: SyncStatus.idle,
+        message: connected
+            ? 'Connected to ${provider.label}.'
+            : 'Authorization cancelled.',
+      );
+      if (connected) {
+        ref.invalidate(cloudConnectionProvider(provider));
+      }
+    } on OAuthException catch (error) {
+      state = state.copyWith(
+        status: SyncStatus.error,
+        message: error.message,
+      );
+    } catch (error) {
+      state = state.copyWith(
+        status: SyncStatus.error,
+        message: 'Could not connect to ${provider.label}: $error',
+      );
+    } finally {
+      _connecting = false;
     }
   }
 
   Future<void> disconnect(CloudProvider provider) async {
-    final tokenStore = ref.read(secureTokenStoreProvider);
-    await tokenStore.deleteToken(provider.id);
+    await ref.read(oauthSessionProvider(provider)).disconnect();
     ref.invalidate(cloudConnectionProvider(provider));
     state = state.copyWith(
       status: SyncStatus.idle,
@@ -266,6 +301,10 @@ class _SyncTarget {
       'budgets.csv' => paths.budgetsFile(),
       'expenses.csv' => paths.expensesFile(),
       'categories.csv' => paths.categoriesFile(),
+      'savings.csv' => paths.savingsFile(),
+      'goals.csv' => paths.goalsFile(),
+      'leftovers.csv' => paths.leftoversFile(),
+      'budget_credits.csv' => paths.budgetCreditsFile(),
       _ => throw ArgumentError.value(fileName, 'fileName', 'Unknown sync file'),
     };
   }

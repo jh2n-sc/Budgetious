@@ -164,6 +164,21 @@ void main() {
     expect(names['added'], 'Added');
   });
 
+  test('addMoney increments the matching budget amount', () async {
+    final budget = buildBudget();
+    when(() => store.readAll(file)).thenAnswer((_) async => [rowFor(budget)]);
+    when(() => store.writeAll(file, any(), any())).thenAnswer((_) async {});
+
+    await repository.addMoney('budget-1', 100);
+
+    final captured = verify(
+      () => store.writeAll(file, captureAny(), captureAny()),
+    ).captured;
+    final rows = captured[1] as List<Map<String, String>>;
+    expect(rows.single['id'], 'budget-1');
+    expect(rows.single['amount'], '550.5');
+  });
+
   test('deleteBudget removes the matching id', () async {
     final keep = buildBudget(id: 'keep', name: 'Keep');
     final remove = buildBudget(id: 'remove', name: 'Remove');

@@ -1,42 +1,24 @@
-import 'package:budgetious/core/secure_storage/secure_token_store.dart';
+import 'dart:convert';
 
-import '../domain/cloud_provider.dart';
+import 'package:http/http.dart' as http;
+
+import 'oauth_flow.dart';
+import 'oauth_session.dart';
+import 'remote_csv_codec.dart';
 import 'remote_csv_store.dart';
 
 /// Google Drive implementation of [RemoteCsvStore].
 ///
-/// Auth shape
-/// ----------
-/// 1. [buildAuthorizationUri] produces a Google OAuth 2.0 consent URL
-///    (`https://accounts.google.com/o/oauth2/v2/auth`) with
-///    `scope=https://www.googleapis.com/auth/drive.appdata`,
-///    `response_type=code`, `access_type=offline` and `prompt=consent`.
-/// 2. The authorization code is exchanged at
-///    `https://oauth2.googleapis.com/token`, which yields a short-lived access
-///    token and a refresh token.
-/// 3. Both tokens are written to [SecureTokenStore] under the
-///    [CloudProvider.googleDrive] key — never to source or CSV.
-///
-/// REST intent (all calls use the `Authorization: Bearer <accessToken>` header)
-/// --------------------------------------------------------------------------
-/// * Resolve the file: `GET https://www.googleapis.com/drive/v3/files`
-///   with `q=name='<fileName>' and trashed=false` and `spaces=appDataFolder`.
-/// * Download: `GET https://www.googleapis.com/drive/v3/files/{id}?alt=media`.
-/// * Upload: `POST https://www.googleapis.com/upload/drive/v3/files?uploadType=media`
-///   to create, or `PATCH .../files/{id}?uploadType=media` to replace.
-///
-/// This is a transport stub: the OAuth plumbing and endpoint intent are
-/// defined, but network I/O is intentionally unimplemented so unit and widget
-/// tests never touch the network.
+/// Files live in the hidden Drive `appDataFolder`, so they only exist for this
+/// app. Authorization is handled by [OAuthSession]; this class only performs
+/// the Drive REST calls.
 class GoogleDriveClient implements RemoteCsvStore {
-  const GoogleDriveClient({required SecureTokenStore tokenStore})
-    : _tokenStore = tokenStore;
+  GoogleDriveClient({
+    required AccessTokenProvider session,
+    http.Client? httpClient,
+  })  : _session = session,
+        _httpClient = httpClient ?? http.Client();
 
-  static const CloudProvider provider = CloudProvider.googleDrive;
-
-  static const String authorizationEndpoint =
-      'https://accounts.google.com/o/oauth2/v2/auth';
-  static const String tokenEndpoint = 'https://oauth2.googleapis.com/token';
   static const String driveApiBase =
       'https://www.googleapis.com/drive/v3/files';
   static const String uploadApiBase =
@@ -44,34 +26,27 @@ class GoogleDriveClient implements RemoteCsvStore {
   static const String appDataScope =
       'https://www.googleapis.com/auth/drive.appdata';
 
-  final SecureTokenStore _tokenStore;
-
-  Uri buildAuthorizationUri({
-    required String clientId,
-    required String redirectUri,
-  }) {
-    return Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
-      'client_id': clientId,
-      'redirect_uri': redirectUri,
-      'response_type': 'code',
-      'scope': appDataScope,
-      'access_type': 'offline',
-      'prompt': 'consent',
-    });
-  }
-
-  /// Whether an OAuth token is currently stored for Google Drive.
-  Future<bool> isConnected() async {
-    final token = await _tokenStore.readToken(provider.id);
-    return token != null && token.isNotEmpty;
-  }
-
-  /// Clears the stored Google Drive OAuth token.
-  Future<void> disconnect() => _tokenStore.deleteToken(provider.id);
+  final AccessTokenProvider _session;
+  final http.Client _httpClient;
 
   @override
-  Future<List<Map<String, String>>> download(String fileName) {
-    return _unimplemented('download', fileName);
+  Future<List<Map<String, String>>> download(String fileName) async {
+    final token = await _session.accessToken();
+    final fileId = await _findFileId(token, fileName);
+    if (fileId == null) {
+      return const [];
+    }
+
+    final uri = Uri.parse('$driveApiBase/$fileId').replace(
+      queryParameters: {'alt': 'media'},
+    );
+    final response = await _httpClient.get(uri, headers: _authHeaders(token));
+    _check(response, 'download "$fileName"');
+
+    if (response.bodyBytes.isEmpty) {
+      return const [];
+    }
+    return RemoteCsvCodec.decode(utf8.decode(response.bodyBytes));
   }
 
   @override
@@ -79,14 +54,97 @@ class GoogleDriveClient implements RemoteCsvStore {
     String fileName,
     List<String> headers,
     List<Map<String, String>> rows,
-  ) {
-    return _unimplemented('upload', fileName);
+  ) async {
+    final token = await _session.accessToken();
+    final content = utf8.encode(RemoteCsvCodec.encode(headers, rows));
+    final fileId = await _findFileId(token, fileName);
+
+    if (fileId == null) {
+      final createdId = await _createFile(token, fileName);
+      await _writeContent(token, createdId, content, fileName);
+    } else {
+      await _writeContent(token, fileId, content, fileName);
+    }
   }
 
-  Future<T> _unimplemented<T>(String operation, String fileName) {
-    throw UnimplementedError(
-      'Google Drive $operation("$fileName") is not wired up yet. '
-      'See GoogleDriveClient docs for the REST endpoints to call.',
+  Future<String?> _findFileId(String token, String fileName) async {
+    final escaped = fileName.replaceAll(r'\', r'\\').replaceAll("'", r"\'");
+    final uri = Uri.parse(driveApiBase).replace(
+      queryParameters: {
+        'q': "name='$escaped' and trashed=false",
+        'spaces': 'appDataFolder',
+        'fields': 'files(id,name)',
+        'pageSize': '1',
+      },
     );
+
+    final response = await _httpClient.get(uri, headers: _authHeaders(token));
+    _check(response, 'look up "$fileName"');
+
+    final payload = jsonDecode(response.body) as Map<String, dynamic>;
+    final files = payload['files'] as List<dynamic>? ?? const [];
+    if (files.isEmpty) {
+      return null;
+    }
+    return (files.first as Map<String, dynamic>)['id']?.toString();
+  }
+
+  Future<String> _createFile(String token, String fileName) async {
+    final response = await _httpClient.post(
+      Uri.parse(driveApiBase),
+      headers: {
+        ..._authHeaders(token),
+        'Content-Type': 'application/json; charset=UTF-8',
+      },
+      body: jsonEncode({
+        'name': fileName,
+        'parents': ['appDataFolder'],
+      }),
+    );
+    _check(response, 'create "$fileName"');
+
+    final payload = jsonDecode(response.body) as Map<String, dynamic>;
+    final id = payload['id']?.toString();
+    if (id == null || id.isEmpty) {
+      throw OAuthException(
+          'Google Drive did not return an id for "$fileName".');
+    }
+    return id;
+  }
+
+  Future<void> _writeContent(
+    String token,
+    String fileId,
+    List<int> content,
+    String fileName,
+  ) async {
+    final uri = Uri.parse('$uploadApiBase/$fileId').replace(
+      queryParameters: {'uploadType': 'media'},
+    );
+    final response = await _httpClient.patch(
+      uri,
+      headers: {
+        ..._authHeaders(token),
+        'Content-Type': 'text/csv; charset=UTF-8',
+      },
+      body: content,
+    );
+    _check(response, 'upload "$fileName"');
+  }
+
+  Map<String, String> _authHeaders(String token) =>
+      {'Authorization': 'Bearer $token'};
+
+  void _check(http.Response response, String action) {
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      throw const OAuthException(
+        'Google Drive rejected the access token. Reconnect the account.',
+      );
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(
+        'Google Drive failed to $action (${response.statusCode}).',
+      );
+    }
   }
 }

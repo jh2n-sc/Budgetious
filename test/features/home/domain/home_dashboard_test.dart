@@ -180,4 +180,40 @@ void main() {
     expect(dashboard.progressFor(null).isEmpty, isTrue);
     expect(dashboard.categorySpending, isEmpty);
   });
+
+  test('off-budget budgets are excluded from the ceiling', () {
+    final setAside = budget(
+      id: 'set-aside',
+      categoryId: 'cat-food',
+      amount: 500,
+      start: DateTime(2026, 3, 1),
+      end: DateTime(2026, 3, 31),
+    ).copyWith(type: BudgetType.offBudget);
+
+    final dashboard = HomeDashboard.from(
+      now: now,
+      budgets: [...budgets, setAside],
+      expenses: expenses,
+    );
+
+    expect(dashboard.budgetLimit, 1400);
+  });
+
+  test('leftover is ceiling minus spend, floored at zero', () {
+    expect(buildDashboard().leftover, 800);
+
+    final overspent = HomeDashboard.from(
+      now: now,
+      budgets: budgets,
+      expenses: [
+        expense(
+          id: 'big',
+          categoryId: 'cat-food',
+          amount: 5000,
+          spentAt: DateTime(2026, 3, 2),
+        ),
+      ],
+    );
+    expect(overspent.leftover, 0);
+  });
 }

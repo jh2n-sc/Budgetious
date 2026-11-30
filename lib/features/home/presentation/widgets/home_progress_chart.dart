@@ -4,6 +4,7 @@ import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
+import 'package:budgetious/features/goals/presentation/providers.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +25,9 @@ class HomeProgressChart extends ConsumerWidget {
     final categories =
         ref.watch(categoryListProvider).valueOrNull ?? const <Category>[];
     final filter = ref.watch(homeCategoryFilterProvider);
+    final month = ref.watch(homeSelectedMonthProvider);
+    final goal = ref.watch(goalForMonthProvider(month)).valueOrNull;
+    final goalAmount = filter == null ? (goal?.amount ?? 0) : 0.0;
     final currencyCode = ref.watch(
       settingsControllerProvider.select((settings) => settings.currencyCode),
     );
@@ -81,6 +85,8 @@ class HomeProgressChart extends ConsumerWidget {
                         series: series,
                         currencyCode: currencyCode,
                         ceilingColor: scheme.secondary,
+                        goalColor: scheme.tertiary,
+                        goalAmount: goalAmount,
                         currentColor: scheme.primary,
                         lastColor: scheme.outlineVariant,
                         gridColor: scheme.outline,
@@ -96,6 +102,7 @@ class HomeProgressChart extends ConsumerWidget {
             runSpacing: 8,
             children: [
               _LegendDot(color: scheme.secondary, label: 'Budget ceiling'),
+              _LegendDot(color: scheme.tertiary, label: 'Monthly goal'),
               _LegendDot(color: scheme.primary, label: 'This month'),
               _LegendDot(color: scheme.outlineVariant, label: 'Last month'),
             ],
@@ -111,6 +118,8 @@ class _ProgressChartPainter extends CustomPainter {
     required this.series,
     required this.currencyCode,
     required this.ceilingColor,
+    required this.goalColor,
+    required this.goalAmount,
     required this.currentColor,
     required this.lastColor,
     required this.gridColor,
@@ -121,6 +130,8 @@ class _ProgressChartPainter extends CustomPainter {
   final HomeProgressSeries series;
   final String currencyCode;
   final Color ceilingColor;
+  final Color goalColor;
+  final double goalAmount;
   final Color currentColor;
   final Color lastColor;
   final Color gridColor;
@@ -174,6 +185,15 @@ class _ProgressChartPainter extends CustomPainter {
       );
     }
 
+    if (goalAmount > 0) {
+      _drawGoalLine(
+        canvas,
+        plot,
+        _yFor(goalAmount, maxValue, plot),
+        goalColor,
+      );
+    }
+
     _drawSeries(
       canvas,
       plot,
@@ -207,7 +227,7 @@ class _ProgressChartPainter extends CustomPainter {
   }
 
   double _maxValue() {
-    var maxValue = series.budgetLimit;
+    var maxValue = math.max(series.budgetLimit, goalAmount);
     for (final value in [
       ...series.currentCumulative,
       ...series.lastCumulative,
@@ -286,6 +306,15 @@ class _ProgressChartPainter extends CustomPainter {
     }
   }
 
+  void _drawGoalLine(Canvas canvas, Rect plot, double y, Color color) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), paint);
+  }
+
   void _drawText(
     Canvas canvas,
     String text,
@@ -315,6 +344,8 @@ class _ProgressChartPainter extends CustomPainter {
     return oldDelegate.series != series ||
         oldDelegate.currencyCode != currencyCode ||
         oldDelegate.ceilingColor != ceilingColor ||
+        oldDelegate.goalColor != goalColor ||
+        oldDelegate.goalAmount != goalAmount ||
         oldDelegate.currentColor != currentColor ||
         oldDelegate.lastColor != lastColor;
   }

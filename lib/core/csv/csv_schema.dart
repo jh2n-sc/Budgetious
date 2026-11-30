@@ -1,5 +1,5 @@
 abstract final class CsvSchema {
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 4;
 
   static const List<String> budgetColumns = [
     'id',
@@ -8,6 +8,41 @@ abstract final class CsvSchema {
     'amount',
     'periodStart',
     'periodEnd',
+    'createdAt',
+    'updatedAt',
+    'type',
+  ];
+
+  static const List<String> savingsColumns = [
+    'id',
+    'name',
+    'amount',
+    'createdAt',
+    'updatedAt',
+    'colorValue',
+    'icon',
+  ];
+
+  static const List<String> leftoverColumns = [
+    'id',
+    'month',
+    'available',
+    'createdAt',
+    'updatedAt',
+  ];
+
+  static const List<String> budgetCreditColumns = [
+    'id',
+    'budgetId',
+    'month',
+    'amount',
+    'createdAt',
+  ];
+
+  static const List<String> goalColumns = [
+    'id',
+    'month',
+    'amount',
     'createdAt',
     'updatedAt',
   ];

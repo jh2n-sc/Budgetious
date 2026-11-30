@@ -10,12 +10,14 @@ class BudgetList extends StatelessWidget {
     required this.summaries,
     this.categoryNames = const {},
     this.onTap,
+    this.onAddMoney,
     this.onDelete,
   });
 
   final List<BudgetSummary> summaries;
   final Map<String, String> categoryNames;
   final ValueChanged<Budget>? onTap;
+  final ValueChanged<Budget>? onAddMoney;
   final ValueChanged<Budget>? onDelete;
 
   @override
@@ -28,22 +30,39 @@ class BudgetList extends StatelessWidget {
         final summary = summaries[index];
         final budget = summary.budget;
         final tap = onTap;
+        final addMoney = onAddMoney;
         final remove = onDelete;
 
         return BudgetSummaryCard(
           summary: summary,
           categoryName: categoryNames[budget.categoryId],
           onTap: tap == null ? null : () => tap(budget),
-          trailing: remove == null
+          trailing: (addMoney == null && remove == null)
               ? null
-              : IconButton(
-                  tooltip: 'Delete budget',
-                  iconSize: 20,
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => remove(budget),
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (addMoney != null)
+                      IconButton(
+                        tooltip: 'Add money',
+                        iconSize: 20,
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: const Icon(Icons.add_circle_outline),
+                        onPressed: () => addMoney(budget),
+                      ),
+                    if (remove != null)
+                      IconButton(
+                        tooltip: 'Delete budget',
+                        iconSize: 20,
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => remove(budget),
+                      ),
+                  ],
                 ),
         );
       },

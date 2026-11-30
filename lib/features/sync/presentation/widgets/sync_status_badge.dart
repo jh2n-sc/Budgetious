@@ -13,30 +13,30 @@ class SyncStatusBadge extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final (IconData icon, String label, Color color) = switch (status) {
       SyncStatus.idle => (
-        Icons.cloud_queue_outlined,
-        'Not synced',
-        scheme.onSurfaceVariant,
-      ),
+          Icons.cloud_queue_outlined,
+          'Not synced',
+          scheme.onSurfaceVariant,
+        ),
       SyncStatus.syncing => (
-        Icons.sync,
-        'Syncing',
-        scheme.tertiary,
-      ),
+          Icons.sync,
+          'Syncing',
+          scheme.tertiary,
+        ),
       SyncStatus.synced => (
-        Icons.cloud_done_outlined,
-        'Synced',
-        scheme.primary,
-      ),
+          Icons.cloud_done_outlined,
+          'Synced',
+          scheme.primary,
+        ),
       SyncStatus.offline => (
-        Icons.cloud_off_outlined,
-        'Offline',
-        scheme.secondary,
-      ),
+          Icons.cloud_off_outlined,
+          'Offline',
+          scheme.secondary,
+        ),
       SyncStatus.error => (
-        Icons.error_outline,
-        'Sync error',
-        scheme.error,
-      ),
+          Icons.error_outline,
+          'Sync error',
+          scheme.error,
+        ),
     };
 
     return Semantics(

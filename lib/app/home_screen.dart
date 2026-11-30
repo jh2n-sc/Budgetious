@@ -27,8 +27,8 @@ class HomeScreen extends StatelessWidget {
             label: 'Expenses',
           ),
           NavigationDestination(
-            icon: Icon(Icons.cloud_sync_outlined),
-            label: 'Sync',
+            icon: Icon(Icons.savings_outlined),
+            label: 'Savings',
           ),
           NavigationDestination(
             icon: Icon(Icons.settings_outlined),

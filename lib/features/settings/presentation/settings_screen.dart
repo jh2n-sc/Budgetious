@@ -3,6 +3,7 @@ import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../sync/presentation/widgets/sync_section.dart';
 import '../domain/app_settings.dart';
 import 'providers.dart';
 import 'widgets/backup_settings_card.dart';
@@ -102,6 +103,12 @@ class SettingsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
             const CategoryManagerCard(),
+            const SizedBox(height: 24),
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              child: Text('Sync', style: theme.textTheme.titleLarge),
+            ),
+            const SyncSection(),
             const SizedBox(height: 16),
             const BackupSettingsCard(),
           ],

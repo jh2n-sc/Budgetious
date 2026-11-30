@@ -6,6 +6,7 @@ import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/budget.dart';
 import '../../domain/budget_math.dart';
 import '../providers.dart';
 import 'budget_progress_bar.dart';
@@ -63,6 +64,10 @@ class BudgetSummaryCard extends ConsumerWidget {
                             fontWeight: FontWeight.w600,
                           ),
                     ),
+                    if (value.budget.type == BudgetType.offBudget) ...[
+                      const SizedBox(height: 4),
+                      _TypeBadge(label: value.budget.type.label),
+                    ],
                     if (category != null || categoryName != null) ...[
                       const SizedBox(height: 4),
                       _CategoryChip(
@@ -139,6 +144,30 @@ class BudgetSummaryCard extends ConsumerWidget {
       }
     }
     return null;
+  }
+}
+
+class _TypeBadge extends StatelessWidget {
+  const _TypeBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(
+          context,
+        ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+      ),
+    );
   }
 }
 

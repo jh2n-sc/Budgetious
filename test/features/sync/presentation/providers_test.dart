@@ -63,6 +63,14 @@ void main() {
         .thenAnswer((_) async => File('/tmp/expenses.csv'));
     when(() => storagePaths.categoriesFile())
         .thenAnswer((_) async => File('/tmp/categories.csv'));
+    when(() => storagePaths.savingsFile())
+        .thenAnswer((_) async => File('/tmp/savings.csv'));
+    when(() => storagePaths.goalsFile())
+        .thenAnswer((_) async => File('/tmp/goals.csv'));
+    when(() => storagePaths.leftoversFile())
+        .thenAnswer((_) async => File('/tmp/leftovers.csv'));
+    when(() => storagePaths.budgetCreditsFile())
+        .thenAnswer((_) async => File('/tmp/budget_credits.csv'));
     when(() => remoteStore.download(any())).thenAnswer((_) async => const []);
     when(
       () => remoteStore.upload(any(), any(), any()),
@@ -139,7 +147,7 @@ void main() {
 
     await container.read(syncControllerProvider.notifier).syncNow();
 
-    verify(() => remoteStore.upload(any(), any(), any())).called(3);
+    verify(() => remoteStore.upload(any(), any(), any())).called(7);
     expect(
       container.read(syncControllerProvider).message,
       contains('Local backup failed'),

@@ -91,7 +91,8 @@ class _ExpenseFormState extends State<ExpenseForm> {
             ),
             items: [
               for (final category in widget.categories)
-                DropdownMenuItem(value: category.id, child: Text(category.name)),
+                DropdownMenuItem(
+                    value: category.id, child: Text(category.name)),
             ],
             onChanged: (value) => setState(() => _categoryId = value),
           ),

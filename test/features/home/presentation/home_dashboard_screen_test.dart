@@ -115,6 +115,56 @@ void main() {
     expect(find.text(r'$600.00'), findsOneWidget);
   });
 
+  testWidgets('steps through months with the arrow buttons', (tester) async {
+    final container = containerWith([
+      expense('cat-food', 300, DateTime(2026, 2, 5)),
+      expense('cat-food', 50, DateTime(2026, 4, 5)),
+    ]);
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    expect(find.text('March 2026'), findsOneWidget);
+    expect(find.text(r'$1,400.00'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Previous month'));
+    await tester.pumpAndSettle();
+    expect(find.text('February 2026'), findsOneWidget);
+    expect(find.text(r'$300.00'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pumpAndSettle();
+    expect(find.text('April 2026'), findsOneWidget);
+  });
+
+  testWidgets('disables arrows at the data bounds and shows the goal card', (
+    tester,
+  ) async {
+    final container =
+        containerWith([...currentExpenses(), ...previousExpenses()]);
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    final next = tester.widget<IconButton>(
+      find.widgetWithIcon(IconButton, Icons.chevron_right),
+    );
+    expect(next.onPressed, isNull);
+
+    final prev = tester.widget<IconButton>(
+      find.widgetWithIcon(IconButton, Icons.chevron_left),
+    );
+    expect(prev.onPressed, isNotNull);
+
+    // Once in the goal card title and once in the progress chart legend.
+    expect(find.text('Monthly goal'), findsNWidgets(2));
+    expect(find.text('No goal set'), findsOneWidget);
+  });
+
   testWidgets('shows a red upward trend when spending increased', (
     tester,
   ) async {
@@ -161,6 +211,12 @@ void main() {
       find.byKey(const ValueKey('home-progress-chart')),
       findsOneWidget,
     );
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('home-category-pie')),
+      300,
+    );
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('home-category-pie')),
       findsOneWidget,
@@ -208,6 +264,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('No spending to chart yet'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('No expenses recorded this month.'),
+      300,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('No expenses recorded this month.'), findsOneWidget);
 
     await tester.scrollUntilVisible(

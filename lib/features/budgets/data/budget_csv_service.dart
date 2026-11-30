@@ -160,6 +160,7 @@ class BudgetCsvService {
           periodEnd: periodEnd,
           createdAt: _parseDate(values['createdAt'], now),
           updatedAt: _parseDate(values['updatedAt'], now),
+          type: BudgetType.fromName(values['type']),
         ),
       );
     }

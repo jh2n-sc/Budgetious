@@ -34,17 +34,17 @@ class AppButton extends StatelessWidget {
 
     final button = switch (variant) {
       AppButtonVariant.primary => FilledButton(
-        onPressed: onPressed,
-        child: content,
-      ),
+          onPressed: onPressed,
+          child: content,
+        ),
       AppButtonVariant.secondary => FilledButton.tonal(
-        onPressed: onPressed,
-        child: content,
-      ),
+          onPressed: onPressed,
+          child: content,
+        ),
       AppButtonVariant.tertiary => TextButton(
-        onPressed: onPressed,
-        child: content,
-      ),
+          onPressed: onPressed,
+          child: content,
+        ),
     };
 
     if (!expanded) {

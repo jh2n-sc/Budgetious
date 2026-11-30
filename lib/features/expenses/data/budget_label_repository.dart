@@ -5,8 +5,8 @@ class BudgetLabelRepository {
   BudgetLabelRepository({
     required CsvStore csvStore,
     required StoragePaths storagePaths,
-  }) : _csvStore = csvStore,
-       _storagePaths = storagePaths;
+  })  : _csvStore = csvStore,
+        _storagePaths = storagePaths;
 
   final CsvStore _csvStore;
   final StoragePaths _storagePaths;
@@ -17,8 +17,7 @@ class BudgetLabelRepository {
 
     return {
       for (final row in rows)
-        if ((row['id'] ?? '').isNotEmpty)
-          row['id']!: row['name'] ?? '',
+        if ((row['id'] ?? '').isNotEmpty) row['id']!: row['name'] ?? '',
     };
   }
 }

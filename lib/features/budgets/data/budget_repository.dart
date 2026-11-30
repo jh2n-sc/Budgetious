@@ -93,6 +93,25 @@ class BudgetRepository {
     );
   }
 
+  /// Adds [delta] to an existing budget's amount (a top-up, the inverse of an
+  /// expense deducting from it). Ignored when no budget has [id].
+  Future<void> addMoney(String id, double delta) async {
+    final budgets = await fetchBudgets();
+    Budget? target;
+    for (final budget in budgets) {
+      if (budget.id == id) {
+        target = budget;
+        break;
+      }
+    }
+    if (target == null) {
+      return;
+    }
+    await saveBudget(
+      target.copyWith(amount: target.amount + delta, updatedAt: DateTime.now()),
+    );
+  }
+
   Future<void> deleteBudget(String id) async {
     final file = await _paths.budgetsFile();
     final rows = await _store.readAll(file);

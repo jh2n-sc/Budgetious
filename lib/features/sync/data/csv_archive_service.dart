@@ -76,18 +76,22 @@ class CsvImportSummary {
     this.budgets = 0,
     this.expenses = 0,
     this.categories = 0,
+    this.savings = 0,
+    this.goals = 0,
     this.skipped = 0,
   });
 
   final int budgets;
   final int expenses;
   final int categories;
+  final int savings;
+  final int goals;
   final int skipped;
 
-  int get total => budgets + expenses + categories;
+  int get total => budgets + expenses + categories + savings + goals;
 }
 
-enum _ArchiveKind { budgets, expenses, categories }
+enum _ArchiveKind { budgets, expenses, categories, savings, goals }
 
 /// Imports and exports the local CSV files (`budgets.csv`, `expenses.csv`,
 /// `categories.csv`) through native file dialogs.
@@ -110,6 +114,8 @@ class SyncCsvArchiveService {
   static const String budgetsFileName = 'budgets.csv';
   static const String expensesFileName = 'expenses.csv';
   static const String categoriesFileName = 'categories.csv';
+  static const String savingsFileName = 'savings.csv';
+  static const String goalsFileName = 'goals.csv';
 
   final StoragePaths _paths;
   final CsvStore _store;
@@ -128,6 +134,8 @@ class SyncCsvArchiveService {
       (budgetsFileName, await _paths.budgetsFile()),
       (expensesFileName, await _paths.expensesFile()),
       (categoriesFileName, await _paths.categoriesFile()),
+      (savingsFileName, await _paths.savingsFile()),
+      (goalsFileName, await _paths.goalsFile()),
     ]) {
       final (fileName, file) = target;
       if (!await file.exists()) {
@@ -153,6 +161,8 @@ class SyncCsvArchiveService {
     var budgets = 0;
     var expenses = 0;
     var categories = 0;
+    var savings = 0;
+    var goals = 0;
     var skipped = 0;
 
     for (final file in files) {
@@ -178,6 +188,23 @@ class SyncCsvArchiveService {
             rows,
           );
           categories += rows.length;
+        case _ArchiveKind.savings:
+          final rows = await _store.readAll(file);
+          await _mergeInto(
+            await _paths.savingsFile(),
+            CsvSchema.savingsColumns,
+            rows,
+          );
+          savings += rows.length;
+        case _ArchiveKind.goals:
+          final rows = await _store.readAll(file);
+          await _mergeInto(
+            await _paths.goalsFile(),
+            CsvSchema.goalColumns,
+            rows,
+            key: 'month',
+          );
+          goals += rows.length;
         case null:
           skipped++;
       }
@@ -187,6 +214,8 @@ class SyncCsvArchiveService {
       budgets: budgets,
       expenses: expenses,
       categories: categories,
+      savings: savings,
+      goals: goals,
       skipped: skipped,
     );
   }
@@ -194,20 +223,21 @@ class SyncCsvArchiveService {
   Future<void> _mergeInto(
     File localFile,
     List<String> headers,
-    List<Map<String, String>> incoming,
-  ) async {
+    List<Map<String, String>> incoming, {
+    String key = 'id',
+  }) async {
     final existing = await _store.readAll(localFile);
-    final byId = <String, Map<String, String>>{
+    final byKey = <String, Map<String, String>>{
       for (final row in existing)
-        if ((row['id'] ?? '').isNotEmpty) row['id']!: row,
+        if ((row[key] ?? '').isNotEmpty) row[key]!: row,
     };
     for (final row in incoming) {
-      final id = row['id'] ?? '';
-      if (id.isNotEmpty) {
-        byId[id] = row;
+      final value = row[key] ?? '';
+      if (value.isNotEmpty) {
+        byKey[value] = row;
       }
     }
-    await _store.writeAll(localFile, headers, byId.values.toList());
+    await _store.writeAll(localFile, headers, byKey.values.toList());
   }
 
   /// Identifies a CSV file by its header row, falling back to its file name.
@@ -226,18 +256,35 @@ class SyncCsvArchiveService {
     if (headers.contains('colorvalue')) {
       return _ArchiveKind.categories;
     }
-    if (headers.contains('periodstart') || headers.contains('name')) {
+    if (headers.contains('month')) {
+      return _ArchiveKind.goals;
+    }
+    if (headers.contains('periodstart')) {
       return _ArchiveKind.budgets;
     }
 
     final name = file.uri.pathSegments.last.toLowerCase();
+    if (name.contains('saving')) {
+      return _ArchiveKind.savings;
+    }
+    if (name.contains('goal')) {
+      return _ArchiveKind.goals;
+    }
+    if (name.contains('budget')) {
+      return _ArchiveKind.budgets;
+    }
     if (name.contains('expense')) {
       return _ArchiveKind.expenses;
     }
     if (name.contains('categor')) {
       return _ArchiveKind.categories;
     }
-    if (name.contains('budget')) {
+    // Savings and budgets both use `name`; savings also has `amount` but no
+    // `periodStart`, so headers alone can distinguish them.
+    if (headers.contains('name') && headers.contains('amount')) {
+      return _ArchiveKind.savings;
+    }
+    if (headers.contains('name')) {
       return _ArchiveKind.budgets;
     }
     return null;

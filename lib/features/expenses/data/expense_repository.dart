@@ -8,8 +8,8 @@ class ExpenseRepository {
   ExpenseRepository({
     required CsvStore csvStore,
     required StoragePaths storagePaths,
-  }) : _csvStore = csvStore,
-       _storagePaths = storagePaths;
+  })  : _csvStore = csvStore,
+        _storagePaths = storagePaths;
 
   final CsvStore _csvStore;
   final StoragePaths _storagePaths;
@@ -43,9 +43,8 @@ class ExpenseRepository {
 
   Future<void> deleteExpense(String id) async {
     final expenses = await fetchExpenses();
-    final remaining = expenses
-        .where((expense) => expense.id != id)
-        .toList(growable: false);
+    final remaining =
+        expenses.where((expense) => expense.id != id).toList(growable: false);
     await _writeAll(remaining);
   }
 

@@ -36,13 +36,6 @@ class ExpensesScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Expenses'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh),
-            onPressed: () => ref.invalidate(expenseListProvider),
-          ),
-        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         tooltip: 'Add expense',
@@ -94,41 +87,44 @@ class ExpensesScreen extends ConsumerWidget {
             ),
             Expanded(
               child: expenses.when(
-                data: (items) => LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (constraints.maxWidth >= _desktopBreakpoint) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: ExpenseTable(
-                          expenses: items,
-                          categoryLabels: categoryLabels,
-                          budgetLabels: budgetLabels,
-                          onRowTap: (expense) => _openForm(
-                            context,
-                            ref,
-                            categories: categories,
-                            budgets: budgetLabels,
-                            initial: expense,
+                data: (items) => RefreshIndicator(
+                  onRefresh: () => _refresh(ref),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (constraints.maxWidth >= _desktopBreakpoint) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: ExpenseTable(
+                            expenses: items,
+                            categoryLabels: categoryLabels,
+                            budgetLabels: budgetLabels,
+                            onRowTap: (expense) => _openForm(
+                              context,
+                              ref,
+                              categories: categories,
+                              budgets: budgetLabels,
+                              initial: expense,
+                            ),
+                            onRowDelete: (expense) =>
+                                _delete(context, ref, expense),
                           ),
-                          onRowDelete: (expense) =>
-                              _delete(context, ref, expense),
+                        );
+                      }
+                      return _ExpenseList(
+                        expenses: items,
+                        categoryLabels: categoryLabels,
+                        budgetLabels: budgetLabels,
+                        onTap: (expense) => _openForm(
+                          context,
+                          ref,
+                          categories: categories,
+                          budgets: budgetLabels,
+                          initial: expense,
                         ),
+                        onDelete: (expense) => _delete(context, ref, expense),
                       );
-                    }
-                    return _ExpenseList(
-                      expenses: items,
-                      categoryLabels: categoryLabels,
-                      budgetLabels: budgetLabels,
-                      onTap: (expense) => _openForm(
-                        context,
-                        ref,
-                        categories: categories,
-                        budgets: budgetLabels,
-                        initial: expense,
-                      ),
-                      onDelete: (expense) => _delete(context, ref, expense),
-                    );
-                  },
+                    },
+                  ),
                 ),
                 loading: () => const AppLoadingIndicator(fullScreen: true),
                 error: (error, __) => AppEmptyState(
@@ -142,6 +138,10 @@ class ExpensesScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _refresh(WidgetRef ref) async {
+    ref.invalidate(expenseListProvider);
   }
 
   Future<void> _openForm(
@@ -198,7 +198,6 @@ class ExpensesScreen extends ConsumerWidget {
 
 class _ExpenseList extends StatelessWidget {
   const _ExpenseList({
-    super.key,
     required this.expenses,
     required this.categoryLabels,
     required this.budgetLabels,

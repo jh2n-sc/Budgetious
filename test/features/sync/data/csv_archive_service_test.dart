@@ -55,6 +55,10 @@ void main() {
     when(() => paths.budgetsFile()).thenAnswer((_) async => budgetsFile);
     when(() => paths.expensesFile()).thenAnswer((_) async => expensesFile);
     when(() => paths.categoriesFile()).thenAnswer((_) async => categoriesFile);
+    when(() => paths.savingsFile())
+        .thenAnswer((_) async => File('${tempDir.path}/savings.csv'));
+    when(() => paths.goalsFile())
+        .thenAnswer((_) async => File('${tempDir.path}/goals.csv'));
   });
 
   tearDown(() async {

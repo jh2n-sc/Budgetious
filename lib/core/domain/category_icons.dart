@@ -12,6 +12,7 @@ abstract final class CategoryIcons {
     'utilities': Icons.bolt_outlined,
     'health': Icons.medical_services_outlined,
     'category': Icons.category_outlined,
+    'savings': Icons.savings_outlined,
   };
 
   static const List<String> keys = <String>[
@@ -21,6 +22,19 @@ abstract final class CategoryIcons {
     'utilities',
     'health',
     'category',
+    'savings',
+  ];
+
+  /// Palette offered by the icon/color picker, kept on-brand.
+  static const List<int> colorValues = <int>[
+    0xFF2A6E47,
+    0xFF3B6FA8,
+    0xFFC4483A,
+    0xFFE0A400,
+    0xFF6B5B95,
+    0xFF2F8F8F,
+    0xFF8A5A44,
+    0xFF5F6E62,
   ];
 
   static IconData iconFor(String? key) => _icons[key] ?? _icons[defaultKey]!;

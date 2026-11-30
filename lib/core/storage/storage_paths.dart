@@ -28,6 +28,26 @@ class StoragePaths {
     return File('${dir.path}${Platform.pathSeparator}categories.csv');
   }
 
+  Future<File> savingsFile() async {
+    final dir = await dataDir();
+    return File('${dir.path}${Platform.pathSeparator}savings.csv');
+  }
+
+  Future<File> goalsFile() async {
+    final dir = await dataDir();
+    return File('${dir.path}${Platform.pathSeparator}goals.csv');
+  }
+
+  Future<File> leftoversFile() async {
+    final dir = await dataDir();
+    return File('${dir.path}${Platform.pathSeparator}leftovers.csv');
+  }
+
+  Future<File> budgetCreditsFile() async {
+    final dir = await dataDir();
+    return File('${dir.path}${Platform.pathSeparator}budget_credits.csv');
+  }
+
   Future<File> metaFile() async {
     final dir = await dataDir();
     return File('${dir.path}${Platform.pathSeparator}meta.json');
@@ -57,6 +77,10 @@ class StoragePaths {
       await budgetsFile(),
       await expensesFile(),
       await categoriesFile(),
+      await savingsFile(),
+      await goalsFile(),
+      await leftoversFile(),
+      await budgetCreditsFile(),
     ];
   }
 

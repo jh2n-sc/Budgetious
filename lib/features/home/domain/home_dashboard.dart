@@ -59,7 +59,11 @@ class HomeDashboard {
     final lastEnd = currentStart;
 
     final monthBudgets = budgets
-        .where((budget) => _overlapsMonth(budget, currentStart, currentEnd))
+        .where(
+          (budget) =>
+              budget.type == BudgetType.monthly &&
+              _overlapsMonth(budget, currentStart, currentEnd),
+        )
         .toList(growable: false);
 
     final budgetLimit = monthBudgets.fold<double>(
@@ -127,6 +131,12 @@ class HomeDashboard {
   bool get spendingIncreased => currentSpend > lastSpend;
 
   bool get spendingDecreased => currentSpend < lastSpend;
+
+  /// Unspent budget this month (ceiling minus spend), never below zero.
+  double get leftover {
+    final value = budgetLimit - currentSpend;
+    return value < 0 ? 0 : value;
+  }
 
   DateTime get currentMonthStart => DateTime(now.year, now.month);
 

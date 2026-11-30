@@ -100,15 +100,25 @@ class BudgetsScreen extends ConsumerWidget {
             for (final category in categories) category.id: category.name,
           };
 
-          return BudgetList(
-            summaries: items,
-            categoryNames: categoryNames,
-            onTap: (budget) => _showBudgetForm(context, initial: budget),
-            onDelete: (budget) => _deleteBudget(context, ref, budget),
+          return RefreshIndicator(
+            onRefresh: () => _refresh(ref),
+            child: BudgetList(
+              summaries: items,
+              categoryNames: categoryNames,
+              onTap: (budget) => _showBudgetForm(context, initial: budget),
+              onAddMoney: (budget) => _addMoney(context, ref, budget),
+              onDelete: (budget) => _deleteBudget(context, ref, budget),
+            ),
           );
         },
       ),
     );
+  }
+
+  Future<void> _refresh(WidgetRef ref) async {
+    ref.invalidate(budgetListProvider);
+    ref.invalidate(spentByBudgetProvider);
+    ref.invalidate(categoryListProvider);
   }
 
   Budget? _latestBudget(List<Budget> budgets) {
@@ -183,6 +193,7 @@ class BudgetsScreen extends ConsumerWidget {
       periodEnd: result.periodEnd,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
+      type: result.type,
     );
 
     await ref.read(budgetRepositoryProvider).saveBudget(budget);
@@ -190,6 +201,51 @@ class BudgetsScreen extends ConsumerWidget {
     ref.invalidate(spentByBudgetProvider);
     ref.invalidate(budgetSummariesProvider);
     navigator.pop();
+  }
+
+  Future<void> _addMoney(
+    BuildContext context,
+    WidgetRef ref,
+    Budget budget,
+  ) async {
+    final controller = TextEditingController();
+    final result = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Add money to "${budget.name}"'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Amount to add',
+            hintText: '0.00',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final parsed = double.tryParse(controller.text.trim());
+              Navigator.of(dialogContext).pop(parsed);
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (result == null || result <= 0) {
+      return;
+    }
+    await ref.read(budgetRepositoryProvider).addMoney(budget.id, result);
+    ref.invalidate(budgetListProvider);
+    ref.invalidate(spentByBudgetProvider);
+    ref.invalidate(budgetSummariesProvider);
   }
 
   Future<void> _deleteBudget(

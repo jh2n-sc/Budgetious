@@ -4,10 +4,12 @@ import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/budget_credit_repository.dart';
 import '../data/budget_csv_service.dart';
 import '../data/budget_repository.dart';
 import '../data/budget_spend_source.dart';
 import '../domain/budget.dart';
+import '../domain/budget_credit.dart';
 import '../domain/budget_math.dart';
 
 final csvStoreProvider = Provider<CsvStore>((ref) => CsvStore());
@@ -32,6 +34,17 @@ final budgetCsvServiceProvider = Provider<BudgetCsvService>(
   (ref) => BudgetCsvService(paths: ref.watch(storagePathsProvider)),
 );
 
+final budgetCreditRepositoryProvider = Provider<BudgetCreditRepository>((ref) {
+  return BudgetCreditRepository(
+    store: ref.watch(csvStoreProvider),
+    paths: ref.watch(storagePathsProvider),
+  );
+});
+
+final budgetCreditsProvider = FutureProvider<List<BudgetCredit>>((ref) {
+  return ref.watch(budgetCreditRepositoryProvider).fetchCredits();
+});
+
 final budgetListProvider = FutureProvider<List<Budget>>(
   (ref) => ref.watch(budgetRepositoryProvider).loadCurrentBudgets(),
 );
@@ -52,9 +65,29 @@ final budgetSummariesProvider =
     FutureProvider<List<BudgetSummary>>((ref) async {
   final budgets = await ref.watch(budgetListProvider.future);
   final spent = await ref.watch(spentByBudgetProvider.future);
+  final credits = await ref.watch(budgetCreditsProvider.future);
+
+  final budgetsById = {for (final budget in budgets) budget.id: budget};
+  final creditsByBudget = <String, double>{};
+  for (final credit in credits) {
+    final budget = budgetsById[credit.budgetId];
+    if (budget == null) {
+      continue;
+    }
+    final budgetMonth = BudgetCredit.normalizeMonth(budget.periodStart);
+    if (credit.month == budgetMonth) {
+      creditsByBudget[credit.budgetId] =
+          (creditsByBudget[credit.budgetId] ?? 0.0) + credit.amount;
+    }
+  }
+
   return [
     for (final budget in budgets)
-      BudgetSummary(budget: budget, totalSpent: spent[budget.id] ?? 0.0),
+      BudgetSummary(
+        budget: budget,
+        totalSpent: spent[budget.id] ?? 0.0,
+        credit: creditsByBudget[budget.id] ?? 0.0,
+      ),
   ];
 });
 
@@ -69,4 +102,44 @@ final categoryListProvider = FutureProvider<List<Category>>((ref) async {
         CsvSchema.categoryColumns.map((column) => row[column] ?? '').toList(),
       ),
   ];
+});
+
+class BudgetCreditController {
+  const BudgetCreditController({
+    required BudgetCreditRepository repository,
+    required void Function() onChanged,
+  })  : _repository = repository,
+        _onChanged = onChanged;
+
+  final BudgetCreditRepository _repository;
+  final void Function() _onChanged;
+
+  Future<BudgetCredit> addCredit({
+    required String budgetId,
+    required DateTime month,
+    required double amount,
+    DateTime? now,
+  }) async {
+    final timestamp = now ?? DateTime.now();
+    final credit = BudgetCredit(
+      id: 'budget-credit-${timestamp.microsecondsSinceEpoch}',
+      budgetId: budgetId,
+      month: BudgetCredit.normalizeMonth(month),
+      amount: amount,
+      createdAt: timestamp,
+    );
+    await _repository.saveCredit(credit);
+    _onChanged();
+    return credit;
+  }
+}
+
+final budgetCreditControllerProvider = Provider<BudgetCreditController>((ref) {
+  return BudgetCreditController(
+    repository: ref.watch(budgetCreditRepositoryProvider),
+    onChanged: () {
+      ref.invalidate(budgetCreditsProvider);
+      ref.invalidate(budgetSummariesProvider);
+    },
+  );
 });

@@ -43,8 +43,7 @@ class SyncEngine {
       }
 
       final existing = merged[id];
-      if (existing == null ||
-          _updatedAt(row).isAfter(_updatedAt(existing))) {
+      if (existing == null || _updatedAt(row).isAfter(_updatedAt(existing))) {
         merged[id] = Map<String, String>.of(row);
       }
     }

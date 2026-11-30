@@ -1,5 +1,26 @@
 import 'package:budgetious/core/csv/csv_schema.dart';
 
+/// How a budget counts toward the monthly ceiling.
+enum BudgetType {
+  /// Counts toward the month's total ceiling.
+  monthly,
+
+  /// Set aside outside the monthly total; never added to the ceiling.
+  offBudget;
+
+  static BudgetType fromName(String? name) {
+    return switch (name) {
+      'offBudget' => BudgetType.offBudget,
+      _ => BudgetType.monthly,
+    };
+  }
+
+  String get label => switch (this) {
+        BudgetType.monthly => 'Monthly',
+        BudgetType.offBudget => 'Off-budget',
+      };
+}
+
 class Budget {
   const Budget({
     required this.id,
@@ -10,6 +31,7 @@ class Budget {
     required this.periodEnd,
     required this.createdAt,
     required this.updatedAt,
+    this.type = BudgetType.monthly,
   });
 
   final String id;
@@ -20,6 +42,7 @@ class Budget {
   final DateTime periodEnd;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final BudgetType type;
 
   Budget copyWith({
     String? id,
@@ -30,6 +53,7 @@ class Budget {
     DateTime? periodEnd,
     DateTime? createdAt,
     DateTime? updatedAt,
+    BudgetType? type,
   }) {
     return Budget(
       id: id ?? this.id,
@@ -40,6 +64,7 @@ class Budget {
       periodEnd: periodEnd ?? this.periodEnd,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      type: type ?? this.type,
     );
   }
 
@@ -53,6 +78,7 @@ class Budget {
       'periodEnd': periodEnd.toIso8601String(),
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
+      'type': type.name,
     };
   }
 
@@ -66,6 +92,7 @@ class Budget {
       periodEnd: DateTime.parse(map['periodEnd'] as String),
       createdAt: DateTime.parse(map['createdAt'] as String),
       updatedAt: DateTime.parse(map['updatedAt'] as String),
+      type: BudgetType.fromName(map['type']?.toString()),
     );
   }
 
@@ -79,14 +106,16 @@ class Budget {
       periodEnd.toIso8601String(),
       createdAt.toIso8601String(),
       updatedAt.toIso8601String(),
+      type.name,
     ];
   }
 
   factory Budget.fromCsvRow(List<String> row) {
-    if (row.length < CsvSchema.budgetColumns.length) {
+    final legacyLength = CsvSchema.budgetColumns.length - 1;
+    if (row.length < legacyLength) {
       throw ArgumentError(
-        'Invalid budget CSV row: expected '
-        '${CsvSchema.budgetColumns.length} columns, got ${row.length}.',
+        'Invalid budget CSV row: expected at least '
+        '$legacyLength columns, got ${row.length}.',
       );
     }
 
@@ -99,6 +128,9 @@ class Budget {
       periodEnd: DateTime.parse(row[5]),
       createdAt: DateTime.parse(row[6]),
       updatedAt: DateTime.parse(row[7]),
+      type: row.length > legacyLength
+          ? BudgetType.fromName(row[legacyLength].trim())
+          : BudgetType.monthly,
     );
   }
 

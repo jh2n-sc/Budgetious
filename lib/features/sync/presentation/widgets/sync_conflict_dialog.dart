@@ -44,14 +44,13 @@ class SyncConflictDialog extends StatelessWidget {
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: conflicts.length,
-                separatorBuilder: (context, index) =>
-                    const SizedBox(height: 8),
+                separatorBuilder: (context, index) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final conflict = conflicts[index];
                   final winnerLabel =
                       conflict.winner == ConflictResolution.keepRemote
-                      ? 'remote'
-                      : 'local';
+                          ? 'remote'
+                          : 'local';
 
                   return AppCard(
                     padding: const EdgeInsets.all(12),

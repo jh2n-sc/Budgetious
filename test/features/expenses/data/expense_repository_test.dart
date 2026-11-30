@@ -169,8 +169,7 @@ void main() {
 
   test('deleteExpense on an unknown id writes unchanged data', () async {
     final keep = buildExpense(id: 'exp-1');
-    when(() => csvStore.readAll(file))
-        .thenAnswer((_) async => [rowFor(keep)]);
+    when(() => csvStore.readAll(file)).thenAnswer((_) async => [rowFor(keep)]);
     when(
       () => csvStore.writeAll(
         file,

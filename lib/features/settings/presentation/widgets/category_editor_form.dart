@@ -2,6 +2,7 @@ import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/domain/category_icons.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_text_field.dart';
+import 'package:budgetious/core/widgets/icon_color_picker.dart';
 import 'package:flutter/material.dart';
 
 class CategoryEditorResult {
@@ -15,19 +16,6 @@ class CategoryEditorResult {
   final String icon;
   final int colorValue;
 }
-
-/// Colors offered by the category color picker, drawn from the palette in
-/// COLORS.md so custom categories stay on-brand.
-const List<int> categoryColorValues = [
-  0xFF2A6E47,
-  0xFF3B6FA8,
-  0xFFC4483A,
-  0xFFE0A400,
-  0xFF6B5B95,
-  0xFF2F8F8F,
-  0xFF8A5A44,
-  0xFF5F6E62,
-];
 
 class CategoryEditorForm extends StatefulWidget {
   const CategoryEditorForm({
@@ -58,7 +46,7 @@ class _CategoryEditorFormState extends State<CategoryEditorForm> {
     final initial = widget.initial;
     _nameController.text = initial?.name ?? '';
     _icon = initial?.icon ?? CategoryIcons.defaultKey;
-    _colorValue = initial?.colorValue ?? categoryColorValues.first;
+    _colorValue = initial?.colorValue ?? CategoryIcons.colorValues.first;
   }
 
   @override
@@ -108,34 +96,11 @@ class _CategoryEditorFormState extends State<CategoryEditorForm> {
             onSubmitted: (_) => _submit(),
           ),
           const SizedBox(height: 20),
-          Text('Icon', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final key in CategoryIcons.keys)
-                _IconOption(
-                  iconKey: key,
-                  selected: key == _icon,
-                  onTap: () => setState(() => _icon = key),
-                ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Text('Color', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final value in categoryColorValues)
-                _ColorOption(
-                  value: value,
-                  selected: value == _colorValue,
-                  onTap: () => setState(() => _colorValue = value),
-                ),
-            ],
+          IconColorPicker(
+            selectedIcon: _icon,
+            selectedColorValue: _colorValue,
+            onIconChanged: (icon) => setState(() => _icon = icon),
+            onColorChanged: (color) => setState(() => _colorValue = color),
           ),
           const SizedBox(height: 24),
           Row(
@@ -161,93 +126,6 @@ class _CategoryEditorFormState extends State<CategoryEditorForm> {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _IconOption extends StatelessWidget {
-  const _IconOption({
-    required this.iconKey,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String iconKey;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Semantics(
-      selected: selected,
-      label: 'Icon $iconKey',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: selected
-                ? scheme.primaryContainer
-                : scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected ? scheme.primary : scheme.outlineVariant,
-              width: selected ? 2 : 1,
-            ),
-          ),
-          child: Icon(
-            CategoryIcons.iconFor(iconKey),
-            color:
-                selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ColorOption extends StatelessWidget {
-  const _ColorOption({
-    required this.value,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final int value;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = CategoryIcons.colorFor(value);
-    final scheme = Theme.of(context).colorScheme;
-
-    return Semantics(
-      selected: selected,
-      label: 'Color $value',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(24),
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: selected ? scheme.onSurface : Colors.transparent,
-              width: 2,
-            ),
-          ),
-          child: selected
-              ? Icon(Icons.check, size: 18, color: CategoryIcons.onColor(color))
-              : null,
-        ),
       ),
     );
   }

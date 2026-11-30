@@ -36,8 +36,8 @@ class SyncSettingsPanel extends ConsumerWidget {
             'Sync is optional and only runs when you start it. '
             'Your data stays on this device otherwise.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
           ),
           const SizedBox(height: 12),
           for (final provider in CloudProvider.values)
@@ -56,7 +56,6 @@ class SyncSettingsPanel extends ConsumerWidget {
 
 class _ProviderTile extends StatelessWidget {
   const _ProviderTile({
-    super.key,
     required this.provider,
     required this.selected,
     required this.connected,

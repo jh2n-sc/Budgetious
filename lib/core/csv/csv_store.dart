@@ -4,9 +4,9 @@ import 'package:csv/csv.dart';
 
 class CsvStore {
   CsvStore({CsvToListConverter? reader, ListToCsvConverter? writer})
-    : _reader =
-          reader ?? const CsvToListConverter(eol: '\n', shouldParseNumbers: false),
-      _writer = writer ?? const ListToCsvConverter(eol: '\n');
+      : _reader = reader ??
+            const CsvToListConverter(eol: '\n', shouldParseNumbers: false),
+        _writer = writer ?? const ListToCsvConverter(eol: '\n');
 
   final CsvToListConverter _reader;
   final ListToCsvConverter _writer;

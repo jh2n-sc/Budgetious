@@ -8,15 +8,15 @@ void main() {
   final spentAt = DateTime.utc(2026, 1, 1, 9, 30);
 
   Expense buildExpense() => Expense(
-    id: 'exp-1',
-    budgetId: 'budget-1',
-    categoryId: 'cat-1',
-    amount: 42.5,
-    note: 'Lunch',
-    spentAt: spentAt,
-    createdAt: createdAt,
-    updatedAt: updatedAt,
-  );
+        id: 'exp-1',
+        budgetId: 'budget-1',
+        categoryId: 'cat-1',
+        amount: 42.5,
+        note: 'Lunch',
+        spentAt: spentAt,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+      );
 
   test('copyWith updates only the provided fields', () {
     final original = buildExpense();

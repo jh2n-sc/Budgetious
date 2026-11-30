@@ -5,12 +5,12 @@ enum CloudProvider {
 
   /// Stable key used for OAuth tokens in [SecureTokenStore].
   String get id => switch (this) {
-    CloudProvider.googleDrive => 'google_drive',
-    CloudProvider.dropbox => 'dropbox',
-  };
+        CloudProvider.googleDrive => 'google_drive',
+        CloudProvider.dropbox => 'dropbox',
+      };
 
   String get label => switch (this) {
-    CloudProvider.googleDrive => 'Google Drive',
-    CloudProvider.dropbox => 'Dropbox',
-  };
+        CloudProvider.googleDrive => 'Google Drive',
+        CloudProvider.dropbox => 'Dropbox',
+      };
 }

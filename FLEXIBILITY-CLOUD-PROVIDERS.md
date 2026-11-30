@@ -68,11 +68,11 @@ A Riverpod provider picks the active backend per platform:
 
 - **Windows/Linux**: `DirectoryFileStore` pointed at a user-selected Dropbox folder
   (never a hardcoded path).
-- **Android/iOS**: a cloud backend the user chooses in the sync screen
+- **Android/iOS**: a cloud backend the user chooses in the Sync section of Settings
   (Dropbox / Google Drive / Proton Drive).
 
-The sync screen becomes a real provider/folder picker + "Sync now" action, replacing
-the current placeholder.
+The Sync section in Settings becomes a real provider/folder picker + "Sync now"
+action, replacing the current placeholder.
 
 ## Files to create
 

@@ -2,6 +2,8 @@ import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
+import 'package:budgetious/features/goals/presentation/providers.dart';
+import 'package:budgetious/features/savings/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -72,11 +74,15 @@ class _SyncCsvArchiveCardState extends ConsumerState<SyncCsvArchiveCard> {
     ref.invalidate(expenseListProvider);
     ref.invalidate(expenseCategoriesProvider);
     ref.invalidate(categoryListProvider);
+    ref.invalidate(savingsPotsProvider);
+    ref.invalidate(goalForMonthProvider);
 
     final parts = [
       if (summary.budgets > 0) '${summary.budgets} budget(s)',
       if (summary.expenses > 0) '${summary.expenses} expense(s)',
       if (summary.categories > 0) '${summary.categories} category(ies)',
+      if (summary.savings > 0) '${summary.savings} savings pot(s)',
+      if (summary.goals > 0) '${summary.goals} goal(s)',
     ];
     final skipped = summary.skipped > 0
         ? ' (skipped ${summary.skipped} unrecognized file(s))'

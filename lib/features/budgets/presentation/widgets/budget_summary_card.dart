@@ -1,13 +1,16 @@
+import 'package:budgetious/core/domain/category.dart';
+import 'package:budgetious/core/domain/category_icons.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
-import 'package:budgetious/core/widgets/tag_chip.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/budget_math.dart';
+import '../providers.dart';
 import 'budget_progress_bar.dart';
 
-class BudgetSummaryCard extends StatelessWidget {
+class BudgetSummaryCard extends ConsumerWidget {
   const BudgetSummaryCard({
     super.key,
     this.summary,
@@ -22,7 +25,7 @@ class BudgetSummaryCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final value = summary;
     if (value == null) {
       return const AppCard(
@@ -34,14 +37,16 @@ class BudgetSummaryCard extends StatelessWidget {
       );
     }
 
+    final category = _findCategory(ref, value.budget.categoryId);
     final scheme = Theme.of(context).colorScheme;
-    final remainingStyle = Theme.of(context).textTheme.headlineSmall?.copyWith(
-      fontWeight: FontWeight.w600,
-      color: value.isOverBudget ? scheme.error : scheme.onSurface,
-    );
+    final remainingStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+          color: value.isOverBudget ? scheme.error : scheme.onSurface,
+        );
 
     return AppCard(
       onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -54,11 +59,17 @@ class BudgetSummaryCard extends StatelessWidget {
                   children: [
                     Text(
                       value.budget.name,
-                      style: Theme.of(context).textTheme.titleMedium,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                     ),
-                    if (categoryName != null) ...[
-                      const SizedBox(height: 6),
-                      TagChip(label: categoryName!),
+                    if (category != null || categoryName != null) ...[
+                      const SizedBox(height: 4),
+                      _CategoryChip(
+                        label: category?.name ?? categoryName!,
+                        colorValue: category?.colorValue,
+                        iconKey: category?.icon,
+                      ),
                     ],
                   ],
                 ),
@@ -66,7 +77,7 @@ class BudgetSummaryCard extends StatelessWidget {
               if (trailing != null) trailing!,
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -75,11 +86,11 @@ class BudgetSummaryCard extends StatelessWidget {
                 children: [
                   Text(
                     'Remaining',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 2),
                   CurrencyText(amount: value.remaining, style: remainingStyle),
                 ],
               ),
@@ -88,30 +99,84 @@ class BudgetSummaryCard extends StatelessWidget {
                 children: [
                   Text(
                     'Spent',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 2),
                   CurrencyText(amount: value.totalSpent),
                 ],
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
           BudgetProgressBar(
             ratio: value.spentRatio,
             overBudget: value.isOverBudget,
           ),
           if (value.isOverBudget) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Text(
               'Over budget',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: scheme.error,
-              ),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: scheme.error,
+                  ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  static Category? _findCategory(WidgetRef ref, String categoryId) {
+    final categories = ref.watch(categoryListProvider).valueOrNull;
+    if (categories == null) {
+      return null;
+    }
+    for (final category in categories) {
+      if (category.id == categoryId) {
+        return category;
+      }
+    }
+    return null;
+  }
+}
+
+class _CategoryChip extends StatelessWidget {
+  const _CategoryChip({required this.label, this.colorValue, this.iconKey});
+
+  final String label;
+  final int? colorValue;
+  final String? iconKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final hasColor = colorValue != null;
+    final background = hasColor
+        ? CategoryIcons.colorFor(colorValue!)
+        : scheme.primaryContainer;
+    final foreground = hasColor
+        ? CategoryIcons.onColor(background)
+        : scheme.onPrimaryContainer;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(CategoryIcons.iconFor(iconKey), size: 14, color: foreground),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall?.copyWith(color: foreground),
+          ),
         ],
       ),
     );

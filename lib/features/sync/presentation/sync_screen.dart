@@ -24,15 +24,7 @@ class SyncScreen extends ConsumerWidget {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Sync'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: SyncStatusBadge(status: syncState.status),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Sync')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),

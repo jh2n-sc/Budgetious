@@ -5,7 +5,8 @@ import 'package:path_provider/path_provider.dart';
 class StoragePaths {
   Future<Directory> dataDir() async {
     final documents = await getApplicationDocumentsDirectory();
-    final dir = Directory('${documents.path}${Platform.pathSeparator}budgetious');
+    final dir =
+        Directory('${documents.path}${Platform.pathSeparator}budgetious');
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
@@ -30,5 +31,25 @@ class StoragePaths {
   Future<File> metaFile() async {
     final dir = await dataDir();
     return File('${dir.path}${Platform.pathSeparator}meta.json');
+  }
+
+  /// Folder budget CSV backups are written to.
+  Future<Directory> exportsDir() async {
+    final dir = await dataDir();
+    return _ensure('${dir.path}${Platform.pathSeparator}exports');
+  }
+
+  /// Folder budget CSV files are read from on import.
+  Future<Directory> importsDir() async {
+    final dir = await dataDir();
+    return _ensure('${dir.path}${Platform.pathSeparator}imports');
+  }
+
+  Future<Directory> _ensure(String path) async {
+    final dir = Directory(path);
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
   }
 }

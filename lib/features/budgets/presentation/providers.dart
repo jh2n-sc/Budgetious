@@ -4,6 +4,7 @@ import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/budget_csv_service.dart';
 import '../data/budget_repository.dart';
 import '../data/budget_spend_source.dart';
 import '../domain/budget.dart';
@@ -27,13 +28,18 @@ final budgetSpendSourceProvider = Provider<BudgetSpendSource>(
   ),
 );
 
-final budgetListProvider = FutureProvider<List<Budget>>(
-  (ref) => ref.watch(budgetRepositoryProvider).fetchBudgets(),
+final budgetCsvServiceProvider = Provider<BudgetCsvService>(
+  (ref) => BudgetCsvService(paths: ref.watch(storagePathsProvider)),
 );
 
-final spentByBudgetProvider = FutureProvider<Map<String, double>>(
-  (ref) => ref.watch(budgetSpendSourceProvider).fetchSpentByBudget(),
+final budgetListProvider = FutureProvider<List<Budget>>(
+  (ref) => ref.watch(budgetRepositoryProvider).loadCurrentBudgets(),
 );
+
+final spentByBudgetProvider = FutureProvider<Map<String, double>>((ref) async {
+  final budgets = await ref.watch(budgetListProvider.future);
+  return ref.watch(budgetSpendSourceProvider).fetchSpentByBudget(budgets);
+});
 
 final totalSpentProvider = FutureProvider.family<double, String>(
   (ref, budgetId) async {
@@ -42,7 +48,8 @@ final totalSpentProvider = FutureProvider.family<double, String>(
   },
 );
 
-final budgetSummariesProvider = FutureProvider<List<BudgetSummary>>((ref) async {
+final budgetSummariesProvider =
+    FutureProvider<List<BudgetSummary>>((ref) async {
   final budgets = await ref.watch(budgetListProvider.future);
   final spent = await ref.watch(spentByBudgetProvider.future);
   return [

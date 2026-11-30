@@ -93,10 +93,8 @@ class _ProviderTile extends StatelessWidget {
               onPressed: onDisconnect,
             )
           : AppButton(
-              label: selected ? 'Connect' : 'Use',
-              variant: selected
-                  ? AppButtonVariant.primary
-                  : AppButtonVariant.secondary,
+              label: 'Connect',
+              variant: AppButtonVariant.primary,
               onPressed: onConnect,
             ),
     );

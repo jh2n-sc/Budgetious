@@ -1,11 +1,15 @@
+import 'package:budgetious/core/domain/category.dart';
+import 'package:budgetious/core/domain/category_icons.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../domain/expense.dart';
+import '../providers.dart';
 
-class ExpenseTable extends StatelessWidget {
+class ExpenseTable extends ConsumerWidget {
   const ExpenseTable({
     super.key,
     required this.expenses,
@@ -24,7 +28,7 @@ class ExpenseTable extends StatelessWidget {
   static const _dateFormat = 'MMM d, y';
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (expenses.isEmpty) {
       return const AppEmptyState(
         title: 'No expenses',
@@ -35,6 +39,7 @@ class ExpenseTable extends StatelessWidget {
 
     final dateFormatter = DateFormat(_dateFormat);
     final theme = Theme.of(context);
+    final categories = _categoryIndex(ref);
 
     return SingleChildScrollView(
       child: SingleChildScrollView(
@@ -55,11 +60,15 @@ class ExpenseTable extends StatelessWidget {
           rows: [
             for (final expense in expenses)
               DataRow(
-                onSelectChanged: onRowTap == null
-                    ? null
-                    : (_) => onRowTap!(expense),
+                onSelectChanged:
+                    onRowTap == null ? null : (_) => onRowTap!(expense),
                 cells: [
-                  DataCell(Text(categoryLabels[expense.categoryId] ?? '—')),
+                  DataCell(
+                    _CategoryCell(
+                      label: categoryLabels[expense.categoryId] ?? '—',
+                      category: categories[expense.categoryId],
+                    ),
+                  ),
                   DataCell(
                     Text(
                       expense.budgetId == null
@@ -87,6 +96,44 @@ class ExpenseTable extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  static Map<String, Category> _categoryIndex(WidgetRef ref) {
+    final categories = ref.watch(expenseCategoriesProvider).valueOrNull;
+    if (categories == null) {
+      return const {};
+    }
+    return {for (final category in categories) category.id: category};
+  }
+}
+
+class _CategoryCell extends StatelessWidget {
+  const _CategoryCell({required this.label, this.category});
+
+  final String label;
+  final Category? category;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = category == null
+        ? theme.colorScheme.onSurfaceVariant
+        : CategoryIcons.colorFor(category!.colorValue);
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          category == null
+              ? Icons.category_outlined
+              : CategoryIcons.iconFor(category!.icon),
+          size: 18,
+          color: color,
+        ),
+        const SizedBox(width: 8),
+        Text(label),
+      ],
     );
   }
 }

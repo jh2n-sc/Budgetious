@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/budgets/presentation/budgets_screen.dart';
 import '../features/expenses/presentation/expenses_screen.dart';
+import '../features/home/presentation/home_dashboard_screen.dart';
 import '../features/sync/presentation/sync_screen.dart';
 import 'home_screen.dart';
 
@@ -18,7 +18,7 @@ final router = GoRouter(
           routes: [
             GoRoute(
               path: '/',
-              builder: (context, state) => const _HomePlaceholder(),
+              builder: (context, state) => const HomeDashboardScreen(),
             ),
           ],
         ),
@@ -50,12 +50,3 @@ final router = GoRouter(
     ),
   ],
 );
-
-class _HomePlaceholder extends StatelessWidget {
-  const _HomePlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: Text('Home')));
-  }
-}

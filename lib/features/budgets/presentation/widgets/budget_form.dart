@@ -28,11 +28,15 @@ class BudgetForm extends StatefulWidget {
     required this.categories,
     required this.onSubmit,
     this.initial,
+    this.template,
     this.onCancel,
   });
 
   final List<Category> categories;
   final Budget? initial;
+
+  /// Last used budget; pre-fills a new budget so it can be reused each month.
+  final Budget? template;
   final ValueChanged<BudgetFormResult> onSubmit;
   final VoidCallback? onCancel;
 
@@ -62,7 +66,15 @@ class _BudgetFormState extends State<BudgetForm> {
         end: initial.periodEnd,
       );
     } else {
-      _categoryId = widget.categories.isEmpty ? null : widget.categories.first.id;
+      final template = widget.template;
+      if (template != null) {
+        _nameController.text = template.name;
+        _amountController.text = template.amount.toString();
+        _categoryId = template.categoryId;
+      } else {
+        _categoryId =
+            widget.categories.isEmpty ? null : widget.categories.first.id;
+      }
       final now = DateTime.now();
       _period = DateTimeRange(
         start: DateTime(now.year, now.month),
@@ -80,8 +92,7 @@ class _BudgetFormState extends State<BudgetForm> {
 
   Future<void> _pickPeriod() async {
     final now = DateTime.now();
-    final current =
-        _period ??
+    final current = _period ??
         DateTimeRange(
           start: DateTime(now.year, now.month),
           end: DateTime(now.year, now.month + 1, 0),
@@ -105,9 +116,8 @@ class _BudgetFormState extends State<BudgetForm> {
 
     setState(() {
       _nameError = name.isEmpty ? 'Enter a name.' : null;
-      _amountError = (amount == null || amount <= 0)
-          ? 'Enter a valid amount.'
-          : null;
+      _amountError =
+          (amount == null || amount <= 0) ? 'Enter a valid amount.' : null;
     });
 
     if (_nameError != null ||
@@ -170,7 +180,8 @@ class _BudgetFormState extends State<BudgetForm> {
             ),
             items: [
               for (final category in widget.categories)
-                DropdownMenuItem(value: category.id, child: Text(category.name)),
+                DropdownMenuItem(
+                    value: category.id, child: Text(category.name)),
             ],
             onChanged: (value) => setState(() => _categoryId = value),
           ),

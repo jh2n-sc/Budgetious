@@ -2,8 +2,8 @@ import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('schema version is 1', () {
-    expect(CsvSchema.schemaVersion, 1);
+  test('schema version is 2', () {
+    expect(CsvSchema.schemaVersion, 2);
   });
 
   test('budget columns match the canonical layout', () {
@@ -34,6 +34,17 @@ void main() {
 
   test('category columns match the canonical layout', () {
     expect(CsvSchema.categoryColumns, [
+      'id',
+      'name',
+      'colorValue',
+      'createdAt',
+      'updatedAt',
+      'icon',
+    ]);
+  });
+
+  test('v1 category columns remain available for migration', () {
+    expect(CsvSchema.categoryColumnsV1, [
       'id',
       'name',
       'colorValue',

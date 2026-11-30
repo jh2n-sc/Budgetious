@@ -22,6 +22,7 @@ Future<void> main() async {
       'colorValue': '0xFF2A6E47',
       'createdAt': createdAt,
       'updatedAt': updatedAt,
+      'icon': 'groceries',
     },
     {
       'id': 'cat-transport',
@@ -29,6 +30,7 @@ Future<void> main() async {
       'colorValue': '0xFF3B6FA8',
       'createdAt': createdAt,
       'updatedAt': updatedAt,
+      'icon': 'transport',
     },
     {
       'id': 'cat-dining',
@@ -36,6 +38,7 @@ Future<void> main() async {
       'colorValue': '0xFFE0A400',
       'createdAt': createdAt,
       'updatedAt': updatedAt,
+      'icon': 'dining',
     },
     {
       'id': 'cat-utilities',
@@ -43,6 +46,7 @@ Future<void> main() async {
       'colorValue': '0xFFC4483A',
       'createdAt': createdAt,
       'updatedAt': updatedAt,
+      'icon': 'utilities',
     },
     {
       'id': 'cat-health',
@@ -50,6 +54,7 @@ Future<void> main() async {
       'colorValue': '0xFF55B07A',
       'createdAt': createdAt,
       'updatedAt': updatedAt,
+      'icon': 'health',
     },
   ];
 
@@ -105,8 +110,8 @@ Future<void> main() async {
         'Fuel top-up', '2026-11-04T07:45:00.000'),
     _expense('exp-4', 'budget-transport', 'cat-transport', '60.00',
         'Monthly transit pass', '2026-11-06T09:00:00.000'),
-    _expense('exp-5', 'budget-dining', 'cat-dining', '82.40',
-        'Team lunch', '2026-11-08T13:20:00.000'),
+    _expense('exp-5', 'budget-dining', 'cat-dining', '82.40', 'Team lunch',
+        '2026-11-08T13:20:00.000'),
     _expense('exp-6', 'budget-dining', 'cat-dining', '115.90',
         'Birthday dinner', '2026-11-15T20:15:00.000'),
     _expense('exp-7', 'budget-utilities', 'cat-utilities', '150.00',
@@ -115,8 +120,8 @@ Future<void> main() async {
         'Internet bill', '2026-11-20T10:30:00.000'),
     _expense('exp-9', '', 'cat-health', '38.00', 'Pharmacy',
         '2026-11-18T16:40:00.000'),
-    _expense('exp-10', '', 'cat-groceries', '24.60',
-        'Corner store', '2026-11-22T19:05:00.000'),
+    _expense('exp-10', '', 'cat-groceries', '24.60', 'Corner store',
+        '2026-11-22T19:05:00.000'),
     _expense('exp-11', '', 'cat-dining', '19.90', 'Coffee run',
         '2026-11-25T08:10:00.000'),
   ];

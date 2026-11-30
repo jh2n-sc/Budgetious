@@ -7,12 +7,13 @@ void main() {
   final updatedAt = DateTime.utc(2026, 1, 2, 12);
 
   Category buildCategory() => Category(
-    id: 'cat-1',
-    name: 'Groceries',
-    colorValue: 0xFF2A6E47,
-    createdAt: createdAt,
-    updatedAt: updatedAt,
-  );
+        id: 'cat-1',
+        name: 'Groceries',
+        colorValue: 0xFF2A6E47,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+        icon: 'groceries',
+      );
 
   test('copyWith updates only the provided fields', () {
     final original = buildCategory();
@@ -23,6 +24,19 @@ void main() {
     expect(updated.colorValue, original.colorValue);
     expect(updated.createdAt, original.createdAt);
     expect(updated.updatedAt, original.updatedAt);
+    expect(updated.icon, original.icon);
+  });
+
+  test('defaults icon when constructed without one', () {
+    final category = Category(
+      id: 'cat-1',
+      name: 'Groceries',
+      colorValue: 0xFF2A6E47,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+    );
+
+    expect(category.icon, Category.defaultIcon);
   });
 
   test('toMap and fromMap round-trip', () {
@@ -34,6 +48,14 @@ void main() {
     expect(restored.colorValue, original.colorValue);
     expect(restored.createdAt, original.createdAt);
     expect(restored.updatedAt, original.updatedAt);
+    expect(restored.icon, original.icon);
+  });
+
+  test('fromMap defaults a missing icon', () {
+    final map = buildCategory().toMap()..remove('icon');
+    final restored = Category.fromMap(map);
+
+    expect(restored.icon, Category.defaultIcon);
   });
 
   test('toCsvRow follows CsvSchema.categoryColumns order', () {
@@ -45,11 +67,9 @@ void main() {
       '${0xFF2A6E47}',
       createdAt.toIso8601String(),
       updatedAt.toIso8601String(),
+      'groceries',
     ]);
-    expect(
-      CsvSchema.categoryColumns.length,
-      category.toCsvRow().length,
-    );
+    expect(CsvSchema.categoryColumns.length, category.toCsvRow().length);
   });
 
   test('fromCsvRow round-trips toCsvRow', () {
@@ -61,6 +81,32 @@ void main() {
     expect(restored.colorValue, original.colorValue);
     expect(restored.createdAt, original.createdAt);
     expect(restored.updatedAt, original.updatedAt);
+    expect(restored.icon, original.icon);
+  });
+
+  test('fromCsvRow migrates a legacy row without an icon', () {
+    final category = Category.fromCsvRow([
+      'cat-1',
+      'Groceries',
+      '${0xFF2A6E47}',
+      createdAt.toIso8601String(),
+      updatedAt.toIso8601String(),
+    ]);
+
+    expect(category.icon, Category.defaultIcon);
+  });
+
+  test('fromCsvRow defaults an empty icon cell', () {
+    final category = Category.fromCsvRow([
+      'cat-1',
+      'Groceries',
+      '${0xFF2A6E47}',
+      createdAt.toIso8601String(),
+      updatedAt.toIso8601String(),
+      '',
+    ]);
+
+    expect(category.icon, Category.defaultIcon);
   });
 
   test('fromCsvRow rejects short rows', () {

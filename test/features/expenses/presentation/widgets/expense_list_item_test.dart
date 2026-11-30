@@ -1,22 +1,42 @@
+import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:budgetious/features/expenses/domain/expense.dart';
+import 'package:budgetious/features/expenses/presentation/providers.dart';
 import 'package:budgetious/features/expenses/presentation/widgets/expense_list_item.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   final spentAt = DateTime.utc(2026, 3, 15);
+  final category = Category(
+    id: 'cat-1',
+    name: 'Groceries',
+    colorValue: 0xFF2A6E47,
+    createdAt: spentAt,
+    updatedAt: spentAt,
+    icon: 'groceries',
+  );
 
   Expense buildExpense({String? note, String? budgetId}) {
     return Expense(
       id: 'exp-1',
       budgetId: budgetId,
-      categoryId: 'cat-1',
+      categoryId: category.id,
       amount: 24.5,
       note: note,
       spentAt: spentAt,
       createdAt: spentAt,
       updatedAt: spentAt,
+    );
+  }
+
+  Widget wrap(Widget child) {
+    return ProviderScope(
+      overrides: [
+        expenseCategoriesProvider.overrideWith((ref) => [category]),
+      ],
+      child: MaterialApp(home: Scaffold(body: child)),
     );
   }
 
@@ -28,15 +48,13 @@ void main() {
     VoidCallback? onDelete,
   }) {
     return tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ExpenseListItem(
-            expense: buildExpense(note: note),
-            categoryLabel: 'Groceries',
-            budgetLabel: budgetLabel,
-            onTap: onTap,
-            onDelete: onDelete,
-          ),
+      wrap(
+        ExpenseListItem(
+          expense: buildExpense(note: note),
+          categoryLabel: 'Groceries',
+          budgetLabel: budgetLabel,
+          onTap: onTap,
+          onDelete: onDelete,
         ),
       ),
     );
@@ -49,6 +67,14 @@ void main() {
     expect(find.byType(CurrencyText), findsOneWidget);
     expect(find.text(r'$24.50'), findsOneWidget);
     expect(find.textContaining('Mar 15, 2026'), findsOneWidget);
+  });
+
+  testWidgets('renders the category icon and color', (tester) async {
+    await pumpItem(tester);
+
+    expect(find.byIcon(Icons.local_grocery_store_outlined), findsOneWidget);
+    final avatar = tester.widget<CircleAvatar>(find.byType(CircleAvatar));
+    expect(avatar.backgroundColor, const Color(0xFF2A6E47));
   });
 
   testWidgets('shows note and budget in the subtitle', (tester) async {

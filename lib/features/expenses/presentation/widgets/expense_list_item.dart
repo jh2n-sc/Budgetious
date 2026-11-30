@@ -1,11 +1,15 @@
+import 'package:budgetious/core/domain/category.dart';
+import 'package:budgetious/core/domain/category_icons.dart';
 import 'package:budgetious/core/widgets/app_list_tile.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../domain/expense.dart';
+import '../providers.dart';
 
-class ExpenseListItem extends StatelessWidget {
+class ExpenseListItem extends ConsumerWidget {
   const ExpenseListItem({
     super.key,
     required this.expense,
@@ -22,7 +26,7 @@ class ExpenseListItem extends StatelessWidget {
   final VoidCallback? onDelete;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final date = DateFormat.yMMMd().format(expense.spentAt);
     final subtitleParts = <String>[
       date,
@@ -30,10 +34,29 @@ class ExpenseListItem extends StatelessWidget {
       if (expense.note != null && expense.note!.isNotEmpty) expense.note!,
     ];
 
+    final category = _findCategory(ref, expense.categoryId);
+    final scheme = Theme.of(context).colorScheme;
+    final background = category == null
+        ? scheme.primaryContainer
+        : CategoryIcons.colorFor(category.colorValue);
+    final foreground = category == null
+        ? scheme.onPrimaryContainer
+        : CategoryIcons.onColor(background);
+
     return AppListTile(
       title: categoryLabel,
       subtitle: subtitleParts.join(' • '),
-      leading: const Icon(Icons.receipt_long_outlined),
+      leading: CircleAvatar(
+        radius: 20,
+        backgroundColor: background,
+        child: Icon(
+          category == null
+              ? Icons.receipt_long_outlined
+              : CategoryIcons.iconFor(category.icon),
+          size: 20,
+          color: foreground,
+        ),
+      ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -50,5 +73,18 @@ class ExpenseListItem extends StatelessWidget {
       ),
       onTap: onTap,
     );
+  }
+
+  static Category? _findCategory(WidgetRef ref, String categoryId) {
+    final categories = ref.watch(expenseCategoriesProvider).valueOrNull;
+    if (categories == null) {
+      return null;
+    }
+    for (final category in categories) {
+      if (category.id == categoryId) {
+        return category;
+      }
+    }
+    return null;
   }
 }

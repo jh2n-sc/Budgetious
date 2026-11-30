@@ -7,13 +7,17 @@ class Category {
     required this.colorValue,
     required this.createdAt,
     required this.updatedAt,
+    this.icon = defaultIcon,
   });
+
+  static const String defaultIcon = 'category';
 
   final String id;
   final String name;
   final int colorValue;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final String icon;
 
   Category copyWith({
     String? id,
@@ -21,6 +25,7 @@ class Category {
     int? colorValue,
     DateTime? createdAt,
     DateTime? updatedAt,
+    String? icon,
   }) {
     return Category(
       id: id ?? this.id,
@@ -28,6 +33,7 @@ class Category {
       colorValue: colorValue ?? this.colorValue,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      icon: icon ?? this.icon,
     );
   }
 
@@ -38,6 +44,7 @@ class Category {
       'colorValue': colorValue,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
+      'icon': icon,
     };
   }
 
@@ -48,6 +55,7 @@ class Category {
       colorValue: _parseInt(map['colorValue']),
       createdAt: DateTime.parse(map['createdAt'] as String),
       updatedAt: DateTime.parse(map['updatedAt'] as String),
+      icon: _parseIcon(map['icon']),
     );
   }
 
@@ -58,14 +66,16 @@ class Category {
       colorValue.toString(),
       createdAt.toIso8601String(),
       updatedAt.toIso8601String(),
+      icon,
     ];
   }
 
   factory Category.fromCsvRow(List<String> row) {
-    if (row.length < CsvSchema.categoryColumns.length) {
+    final legacyLength = CsvSchema.categoryColumnsV1.length;
+    if (row.length < legacyLength) {
       throw ArgumentError(
-        'Invalid category CSV row: expected '
-        '${CsvSchema.categoryColumns.length} columns, got ${row.length}.',
+        'Invalid category CSV row: expected at least '
+        '$legacyLength columns, got ${row.length}.',
       );
     }
 
@@ -75,6 +85,9 @@ class Category {
       colorValue: int.parse(row[2]),
       createdAt: DateTime.parse(row[3]),
       updatedAt: DateTime.parse(row[4]),
+      icon: row.length > legacyLength
+          ? _parseIcon(row[legacyLength])
+          : defaultIcon,
     );
   }
 
@@ -83,5 +96,13 @@ class Category {
       return value;
     }
     return int.parse(value.toString());
+  }
+
+  static String _parseIcon(dynamic value) {
+    if (value == null) {
+      return defaultIcon;
+    }
+    final text = value.toString().trim();
+    return text.isEmpty ? defaultIcon : text;
   }
 }

@@ -6,8 +6,8 @@ import '../domain/budget.dart';
 
 class BudgetRepository {
   BudgetRepository({required CsvStore store, required StoragePaths paths})
-    : _store = store,
-      _paths = paths;
+      : _store = store,
+        _paths = paths;
 
   final CsvStore _store;
   final StoragePaths _paths;
@@ -16,6 +16,46 @@ class BudgetRepository {
     final file = await _paths.budgetsFile();
     final rows = await _store.readAll(file);
     return rows.map(_budgetFromRow).toList();
+  }
+
+  /// Loads the budgets and rolls any that belong to an earlier month forward
+  /// into the current month, keeping the last used name, category and amount.
+  ///
+  /// This is what makes budgets recurring: the user configures a budget once
+  /// and it keeps applying until they edit or delete it. Rolling reuses the
+  /// row's id so historical expenses stay linked to the budget label.
+  Future<List<Budget>> loadCurrentBudgets({DateTime? now}) async {
+    final current = now ?? DateTime.now();
+    final budgets = await fetchBudgets();
+    if (budgets.isEmpty) {
+      return budgets;
+    }
+
+    final periodStart = DateTime(current.year, current.month);
+    final periodEnd = DateTime(current.year, current.month + 1, 0);
+    var changed = false;
+
+    final rolled = <Budget>[];
+    for (final budget in budgets) {
+      if (budget.periodEnd.isBefore(periodStart)) {
+        changed = true;
+        rolled.add(
+          budget.copyWith(
+            periodStart: periodStart,
+            periodEnd: periodEnd,
+            updatedAt: current,
+          ),
+        );
+      } else {
+        rolled.add(budget);
+      }
+    }
+
+    if (changed) {
+      await _writeBudgets(rolled);
+    }
+
+    return rolled;
   }
 
   Future<void> saveBudget(Budget budget) async {
@@ -28,6 +68,31 @@ class BudgetRepository {
     await _store.writeAll(file, CsvSchema.budgetColumns, byId.values.toList());
   }
 
+  /// Upserts every budget, used by CSV import. Rows sharing an id with an
+  /// existing budget overwrite it; new ids are appended.
+  Future<List<Budget>> importBudgets(List<Budget> budgets) async {
+    final file = await _paths.budgetsFile();
+    final rows = await _store.readAll(file);
+    final byId = <String, Map<String, String>>{
+      for (final row in rows)
+        if ((row['id'] ?? '').isNotEmpty) row['id']!: row,
+    };
+    for (final budget in budgets) {
+      byId[budget.id] = _rowFromBudget(budget);
+    }
+    await _store.writeAll(file, CsvSchema.budgetColumns, byId.values.toList());
+    return byId.values.map(_budgetFromRow).toList();
+  }
+
+  Future<void> _writeBudgets(List<Budget> budgets) async {
+    final file = await _paths.budgetsFile();
+    await _store.writeAll(
+      file,
+      CsvSchema.budgetColumns,
+      budgets.map(_rowFromBudget).toList(),
+    );
+  }
+
   Future<void> deleteBudget(String id) async {
     final file = await _paths.budgetsFile();
     final rows = await _store.readAll(file);
@@ -36,9 +101,8 @@ class BudgetRepository {
   }
 
   Budget _budgetFromRow(Map<String, String> row) {
-    final values = CsvSchema.budgetColumns
-        .map((column) => row[column] ?? '')
-        .toList();
+    final values =
+        CsvSchema.budgetColumns.map((column) => row[column] ?? '').toList();
     return Budget.fromCsvRow(values);
   }
 

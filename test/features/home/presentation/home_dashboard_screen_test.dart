@@ -1,0 +1,221 @@
+import 'package:budgetious/app/theme.dart';
+import 'package:budgetious/core/domain/category.dart';
+import 'package:budgetious/features/budgets/domain/budget.dart';
+import 'package:budgetious/features/budgets/presentation/providers.dart';
+import 'package:budgetious/features/expenses/domain/expense.dart';
+import 'package:budgetious/features/expenses/presentation/providers.dart';
+import 'package:budgetious/features/home/presentation/home_dashboard_screen.dart';
+import 'package:budgetious/features/home/presentation/providers.dart';
+import 'package:budgetious/features/home/presentation/widgets/category_pie_chart.dart';
+import 'package:budgetious/features/home/presentation/widgets/category_ranking.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  final now = DateTime(2026, 3, 15);
+  final timestamp = DateTime.utc(2026, 1, 1);
+
+  final categories = [
+    Category(
+      id: 'cat-food',
+      name: 'Food',
+      colorValue: 0xFF2A6E47,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      icon: 'groceries',
+    ),
+    Category(
+      id: 'cat-transport',
+      name: 'Transport',
+      colorValue: 0xFF3B6FA8,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      icon: 'transport',
+    ),
+  ];
+
+  Budget budget({
+    required String id,
+    required String categoryId,
+    required double amount,
+  }) {
+    return Budget(
+      id: id,
+      name: id,
+      categoryId: categoryId,
+      amount: amount,
+      periodStart: DateTime(2026, 3, 1),
+      periodEnd: DateTime(2026, 3, 31),
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    );
+  }
+
+  Expense expense(String categoryId, double amount, DateTime spentAt) {
+    return Expense(
+      id: '${categoryId}_${spentAt.day}_$amount',
+      categoryId: categoryId,
+      amount: amount,
+      spentAt: spentAt,
+      createdAt: spentAt,
+      updatedAt: spentAt,
+    );
+  }
+
+  List<Budget> budgets() => [
+        budget(id: 'food', categoryId: 'cat-food', amount: 1000),
+        budget(id: 'transport', categoryId: 'cat-transport', amount: 400),
+      ];
+
+  List<Expense> currentExpenses() => [
+        expense('cat-food', 400, DateTime(2026, 3, 10)),
+        expense('cat-transport', 200, DateTime(2026, 3, 20)),
+      ];
+
+  List<Expense> previousExpenses() => [
+        expense('cat-food', 300, DateTime(2026, 2, 5)),
+      ];
+
+  ProviderContainer containerWith(
+    List<Expense> expenses, {
+    List<Budget>? monthBudgets,
+  }) {
+    return ProviderContainer(
+      overrides: [
+        budgetListProvider.overrideWith((ref) => monthBudgets ?? budgets()),
+        expenseListProvider.overrideWith((ref) => expenses),
+        categoryListProvider.overrideWith((ref) => categories),
+        homeNowProvider.overrideWithValue(now),
+      ],
+    );
+  }
+
+  Widget wrap(ProviderContainer container) {
+    return UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        theme: AppTheme.light,
+        home: const HomeDashboardScreen(),
+      ),
+    );
+  }
+
+  testWidgets('shows the monthly budget and current spend', (tester) async {
+    final container =
+        containerWith([...currentExpenses(), ...previousExpenses()]);
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Monthly budget'), findsOneWidget);
+    expect(find.text(r'$1,400.00'), findsOneWidget);
+    expect(find.text('Spent this month'), findsOneWidget);
+    expect(find.text(r'$600.00'), findsOneWidget);
+  });
+
+  testWidgets('shows a red upward trend when spending increased', (
+    tester,
+  ) async {
+    final container =
+        containerWith([...currentExpenses(), ...previousExpenses()]);
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    final icon = tester.widget<Icon>(find.byIcon(Icons.arrow_upward));
+    expect(icon.color, const Color(0xFFC4483A));
+    expect(find.text('100.0%'), findsOneWidget);
+  });
+
+  testWidgets('shows a green downward trend when spending decreased', (
+    tester,
+  ) async {
+    final container = containerWith([
+      expense('cat-food', 100, DateTime(2026, 3, 10)),
+      expense('cat-food', 400, DateTime(2026, 2, 5)),
+    ]);
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    final icon = tester.widget<Icon>(find.byIcon(Icons.arrow_downward));
+    expect(icon.color, const Color(0xFF2E7D32));
+    expect(find.text('75.0%'), findsOneWidget);
+  });
+
+  testWidgets('renders the progress graph, pie chart and ranking', (
+    tester,
+  ) async {
+    final container =
+        containerWith([...currentExpenses(), ...previousExpenses()]);
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('home-progress-chart')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('home-category-pie')),
+      findsOneWidget,
+    );
+    expect(find.byType(CategoryPieChart), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.byType(CategoryRanking), 300);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CategoryRanking), findsOneWidget);
+    expect(find.text('Category ranking'), findsOneWidget);
+    expect(find.text('Food'), findsWidgets);
+    expect(find.text('Transport'), findsWidgets);
+  });
+
+  testWidgets('category dropdown filters the progress series', (
+    tester,
+  ) async {
+    final container =
+        containerWith([...currentExpenses(), ...previousExpenses()]);
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('All categories'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transport').last);
+    await tester.pumpAndSettle();
+
+    expect(container.read(homeCategoryFilterProvider), 'cat-transport');
+    final series = container.read(homeProgressProvider).valueOrNull;
+    expect(series, isNotNull);
+    expect(series!.budgetLimit, 400);
+    expect(series.currentCumulative.last, 200);
+  });
+
+  testWidgets('shows an empty message when there is no spending', (
+    tester,
+  ) async {
+    final container = containerWith(const [], monthBudgets: const []);
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No spending to chart yet'), findsOneWidget);
+    expect(find.text('No expenses recorded this month.'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('No spending recorded this month.'),
+      300,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No spending recorded this month.'), findsOneWidget);
+  });
+}

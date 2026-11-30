@@ -33,7 +33,7 @@ jobs:
       #   IOS_BUNDLE_ID    - bundle id from the provisioning profile (default: com.example.budgetious)
       #   IOS_EXPORT_METHOD - ad-hoc (default), development, app-store, or enterprise
       HAS_SIGNING: ${{ secrets.APPLE_CERTIFICATE_BASE64 != '' }}
-      IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.example.budgetious' }}
+      IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.jh2nsc.budgetious' }}
       IOS_EXPORT_METHOD: ${{ vars.IOS_EXPORT_METHOD || 'ad-hoc' }}
 
     steps:

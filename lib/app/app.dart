@@ -1,3 +1,4 @@
+import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,12 +10,16 @@ class BudgetiousApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(
+      settingsControllerProvider.select((settings) => settings.themeMode),
+    );
+
     return MaterialApp.router(
       title: 'Budgetious',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       routerConfig: router,
     );
   }

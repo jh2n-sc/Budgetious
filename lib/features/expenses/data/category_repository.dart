@@ -7,8 +7,8 @@ class CategoryRepository {
   CategoryRepository({
     required CsvStore csvStore,
     required StoragePaths storagePaths,
-  }) : _csvStore = csvStore,
-       _storagePaths = storagePaths;
+  })  : _csvStore = csvStore,
+        _storagePaths = storagePaths;
 
   final CsvStore _csvStore;
   final StoragePaths _storagePaths;
@@ -16,11 +16,57 @@ class CategoryRepository {
   Future<List<Category>> fetchCategories() async {
     final file = await _storagePaths.categoriesFile();
     final rows = await _csvStore.readAll(file);
-    return rows.map((row) {
-      final values = CsvSchema.categoryColumns
-          .map((column) => row[column] ?? '')
-          .toList(growable: false);
-      return Category.fromCsvRow(values);
-    }).toList(growable: false);
+    return rows.map((row) => _categoryFromRow(row)).toList(growable: false);
+  }
+
+  /// Upserts a category by id. New ids are appended, existing ids replaced.
+  Future<void> saveCategory(Category category) async {
+    final categories = await fetchCategories();
+    final updated = <Category>[];
+    var replaced = false;
+
+    for (final existing in categories) {
+      if (existing.id == category.id) {
+        updated.add(category);
+        replaced = true;
+      } else {
+        updated.add(existing);
+      }
+    }
+
+    if (!replaced) {
+      updated.add(category);
+    }
+
+    await _writeAll(updated);
+  }
+
+  Future<void> deleteCategory(String id) async {
+    final categories = await fetchCategories();
+    final remaining = categories
+        .where((category) => category.id != id)
+        .toList(growable: false);
+    await _writeAll(remaining);
+  }
+
+  Future<void> _writeAll(List<Category> categories) async {
+    final file = await _storagePaths.categoriesFile();
+    final rows = categories.map(_categoryToRow).toList(growable: false);
+    await _csvStore.writeAll(file, CsvSchema.categoryColumns, rows);
+  }
+
+  Category _categoryFromRow(Map<String, String> row) {
+    final values = CsvSchema.categoryColumns
+        .map((column) => row[column] ?? '')
+        .toList(growable: false);
+    return Category.fromCsvRow(values);
+  }
+
+  Map<String, String> _categoryToRow(Category category) {
+    final values = category.toCsvRow();
+    return {
+      for (var i = 0; i < CsvSchema.categoryColumns.length; i++)
+        CsvSchema.categoryColumns[i]: values[i],
+    };
   }
 }

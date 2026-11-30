@@ -1,6 +1,7 @@
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/budget_label_repository.dart';
@@ -65,8 +66,8 @@ class ExpenseController {
   const ExpenseController({
     required ExpenseRepository repository,
     required void Function() onChanged,
-  }) : _repository = repository,
-       _onChanged = onChanged;
+  })  : _repository = repository,
+        _onChanged = onChanged;
 
   final ExpenseRepository _repository;
   final void Function() _onChanged;
@@ -86,5 +87,72 @@ final expenseControllerProvider = Provider<ExpenseController>((ref) {
   return ExpenseController(
     repository: ref.watch(expenseRepositoryProvider),
     onChanged: () => ref.invalidate(expenseListProvider),
+  );
+});
+
+class CategoryController {
+  const CategoryController({
+    required CategoryRepository repository,
+    required void Function() onChanged,
+  })  : _repository = repository,
+        _onChanged = onChanged;
+
+  final CategoryRepository _repository;
+  final void Function() _onChanged;
+
+  Future<void> save(Category category) async {
+    await _repository.saveCategory(category);
+    _onChanged();
+  }
+
+  Future<Category> create({
+    required String name,
+    required String icon,
+    required int colorValue,
+    DateTime? now,
+  }) async {
+    final timestamp = now ?? DateTime.now();
+    final category = Category(
+      id: 'category-${timestamp.microsecondsSinceEpoch}',
+      name: name,
+      icon: icon,
+      colorValue: colorValue,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    );
+    await save(category);
+    return category;
+  }
+
+  Future<Category> update(
+    Category existing, {
+    required String name,
+    required String icon,
+    required int colorValue,
+    DateTime? now,
+  }) async {
+    final updated = existing.copyWith(
+      name: name,
+      icon: icon,
+      colorValue: colorValue,
+      updatedAt: now ?? DateTime.now(),
+    );
+    await save(updated);
+    return updated;
+  }
+
+  Future<void> delete(String id) async {
+    await _repository.deleteCategory(id);
+    _onChanged();
+  }
+}
+
+final categoryControllerProvider = Provider<CategoryController>((ref) {
+  return CategoryController(
+    repository: ref.watch(categoryRepositoryProvider),
+    onChanged: () {
+      ref.invalidate(expenseCategoriesProvider);
+      ref.invalidate(categoryListProvider);
+    },
   );
 });

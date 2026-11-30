@@ -1,6 +1,8 @@
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
+import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../domain/home_dashboard.dart';
@@ -43,7 +45,7 @@ class BudgetLimitCard extends StatelessWidget {
   }
 }
 
-class SpendTrendCard extends StatelessWidget {
+class SpendTrendCard extends ConsumerWidget {
   const SpendTrendCard({super.key, required this.dashboard});
 
   final HomeDashboard dashboard;
@@ -51,7 +53,10 @@ class SpendTrendCard extends StatelessWidget {
   static const _decreaseColor = Color(0xFF2E7D32);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currencyCode = ref.watch(
+      settingsControllerProvider.select((settings) => settings.currencyCode),
+    );
     final scheme = Theme.of(context).colorScheme;
     final increased = dashboard.spendingIncreased;
     final decreased = dashboard.spendingDecreased;
@@ -102,7 +107,8 @@ class SpendTrendCard extends StatelessWidget {
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
-                  'vs last month (${_compact(context, dashboard.lastSpend)})',
+                  'vs last month '
+                  '(${_compact(dashboard.lastSpend, currencyCode)})',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -116,10 +122,10 @@ class SpendTrendCard extends StatelessWidget {
     );
   }
 
-  static String _compact(BuildContext context, double value) {
+  static String _compact(double value, String currencyCode) {
     return NumberFormat.compactCurrency(
       locale: 'en_US',
-      symbol: r'$',
+      symbol: currencySymbol(currencyCode),
       decimalDigits: 0,
     ).format(value);
   }

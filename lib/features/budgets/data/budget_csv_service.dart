@@ -1,24 +1,108 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
 import 'package:csv/csv.dart';
+import 'package:file_picker/file_picker.dart';
 
 import '../domain/budget.dart';
 
-/// Encodes and decodes budgets as `.csv`, and reads/writes the import and
-/// export folders under the app data directory.
+/// Native open/save dialogs for `.csv` files.
+///
+/// Kept as an interface so the picker can be faked in unit tests and so the
+/// import/export flow never touches `file_picker` from widgets.
+abstract interface class CsvFilePicker {
+  /// Returns the content of a `.csv` file the user picked, or `null` if the
+  /// dialog was cancelled.
+  Future<String?> pickCsvContent({
+    String? dialogTitle,
+    String? initialDirectory,
+  });
+
+  /// Shows a save dialog with [fileName] prefilled and writes [content].
+  ///
+  /// Returns the saved path, or `null` if the dialog was cancelled.
+  Future<String?> saveCsv({
+    required String fileName,
+    required String content,
+    String? dialogTitle,
+    String? initialDirectory,
+  });
+}
+
+/// [CsvFilePicker] backed by the `file_picker` plugin.
+///
+/// `file_picker` ships native implementations for Linux (XDG portal) and
+/// Windows (Win32 common dialogs) as well as Android, iOS and macOS, and its
+/// `saveFile` writes the bytes itself on desktop.
+class FilePickerCsvFilePicker implements CsvFilePicker {
+  const FilePickerCsvFilePicker();
+
+  static const List<String> _extensions = ['csv'];
+
+  @override
+  Future<String?> pickCsvContent({
+    String? dialogTitle,
+    String? initialDirectory,
+  }) async {
+    final result = await FilePicker.pickFiles(
+      dialogTitle: dialogTitle,
+      initialDirectory: initialDirectory,
+      type: FileType.custom,
+      allowedExtensions: _extensions,
+    );
+    if (result == null || result.files.isEmpty) {
+      return null;
+    }
+
+    final file = result.files.first;
+    final path = file.path;
+    if (path != null) {
+      return File(path).readAsString();
+    }
+
+    final bytes = file.bytes;
+    return bytes == null ? null : utf8.decode(bytes);
+  }
+
+  @override
+  Future<String?> saveCsv({
+    required String fileName,
+    required String content,
+    String? dialogTitle,
+    String? initialDirectory,
+  }) {
+    return FilePicker.saveFile(
+      dialogTitle: dialogTitle,
+      fileName: fileName,
+      initialDirectory: initialDirectory,
+      bytes: Uint8List.fromList(utf8.encode(content)),
+      type: FileType.custom,
+      allowedExtensions: _extensions,
+    );
+  }
+}
+
+/// Encodes and decodes budgets as `.csv`, and moves budget CSV files through
+/// the native open/save dialogs.
 class BudgetCsvService {
   BudgetCsvService({
     required StoragePaths paths,
+    CsvFilePicker? picker,
     CsvToListConverter? reader,
     ListToCsvConverter? writer,
   })  : _paths = paths,
+        _picker = picker ?? const FilePickerCsvFilePicker(),
         _reader = reader ??
             const CsvToListConverter(eol: '\n', shouldParseNumbers: false),
         _writer = writer ?? const ListToCsvConverter(eol: '\n');
 
+  static const String defaultFileName = 'budgets.csv';
+
   final StoragePaths _paths;
+  final CsvFilePicker _picker;
   final CsvToListConverter _reader;
   final ListToCsvConverter _writer;
 
@@ -83,30 +167,26 @@ class BudgetCsvService {
     return budgets;
   }
 
-  /// Writes [budgets] to a timestamped file in the exports folder.
-  Future<File> exportToFile(List<Budget> budgets, {DateTime? now}) async {
-    final dir = await _paths.exportsDir();
-    final stamp = _timestamp(now ?? DateTime.now());
-    final file = File('${dir.path}${Platform.pathSeparator}budgets_$stamp.csv');
-    await file.writeAsString(encode(budgets), flush: true);
-    return file;
+  /// Lets the user pick a budget CSV file and returns its content.
+  Future<String?> pickImportContent() async {
+    final dir = await _paths.importsDir();
+    return _picker.pickCsvContent(
+      dialogTitle: 'Import budget CSV',
+      initialDirectory: dir.path,
+    );
   }
 
-  /// CSV files the user has placed in the imports folder, newest first.
-  Future<List<File>> importFiles() async {
-    final dir = await _paths.importsDir();
-    if (!await dir.exists()) {
-      return const [];
-    }
-
-    final files = <File>[];
-    await for (final entity in dir.list()) {
-      if (entity is File && entity.path.toLowerCase().endsWith('.csv')) {
-        files.add(entity);
-      }
-    }
-    files.sort((a, b) => b.path.compareTo(a.path));
-    return files;
+  /// Encodes [budgets] and lets the user choose where to save them.
+  ///
+  /// Returns the saved path, or `null` when the dialog was cancelled.
+  Future<String?> exportWithPicker(List<Budget> budgets) async {
+    final dir = await _paths.exportsDir();
+    return _picker.saveCsv(
+      fileName: defaultFileName,
+      content: encode(budgets),
+      dialogTitle: 'Export budget CSV',
+      initialDirectory: dir.path,
+    );
   }
 
   static DateTime _parseDate(String? raw, DateTime fallback) {
@@ -114,11 +194,5 @@ class BudgetCsvService {
       return fallback;
     }
     return DateTime.tryParse(raw) ?? fallback;
-  }
-
-  static String _timestamp(DateTime time) {
-    String pad(int value) => value.toString().padLeft(2, '0');
-    return '${time.year}${pad(time.month)}${pad(time.day)}_'
-        '${pad(time.hour)}${pad(time.minute)}${pad(time.second)}';
   }
 }

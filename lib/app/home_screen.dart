@@ -30,6 +30,11 @@ class HomeScreen extends StatelessWidget {
             icon: Icon(Icons.cloud_sync_outlined),
             label: 'Sync',
           ),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings),
+            label: 'Settings',
+          ),
         ],
       ),
     );

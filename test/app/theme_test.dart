@@ -19,4 +19,15 @@ void main() {
     expect(AppTheme.light.colorScheme.brightness, Brightness.light);
     expect(AppTheme.dark.colorScheme.brightness, Brightness.dark);
   });
+
+  test('app bars share a consistent bottom separator', () {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      final appBarTheme = theme.appBarTheme;
+      final shape = appBarTheme.shape as Border?;
+      expect(appBarTheme.scrolledUnderElevation, 0);
+      expect(shape, isNotNull);
+      expect(shape!.bottom, isA<BorderSide>());
+      expect(shape.bottom.color, theme.colorScheme.outlineVariant);
+    }
+  });
 }

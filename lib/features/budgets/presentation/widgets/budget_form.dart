@@ -1,5 +1,6 @@
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
+import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_text_field.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -148,73 +149,76 @@ class _BudgetFormState extends State<BudgetForm> {
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.initial == null ? 'New budget' : 'Edit budget',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 16),
-          AppTextField(
-            label: 'Name',
-            controller: _nameController,
-            errorText: _nameError,
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 12),
-          AppTextField(
-            label: 'Amount',
-            controller: _amountController,
-            errorText: _amountError,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            prefixIcon: Icons.payments_outlined,
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            value: _categoryId,
-            decoration: const InputDecoration(
-              labelText: 'Category',
-              border: OutlineInputBorder(),
+      child: AppCard(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.initial == null ? 'New budget' : 'Edit budget',
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            items: [
-              for (final category in widget.categories)
-                DropdownMenuItem(
-                    value: category.id, child: Text(category.name)),
-            ],
-            onChanged: (value) => setState(() => _categoryId = value),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _pickPeriod,
-            icon: const Icon(Icons.calendar_today_outlined, size: 18),
-            label: Text(periodLabel),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              if (widget.onCancel != null) ...[
+            const SizedBox(height: 16),
+            AppTextField(
+              label: 'Name',
+              controller: _nameController,
+              errorText: _nameError,
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: 12),
+            AppTextField(
+              label: 'Amount',
+              controller: _amountController,
+              errorText: _amountError,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              prefixIcon: Icons.payments_outlined,
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: _categoryId,
+              decoration: const InputDecoration(
+                labelText: 'Category',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final category in widget.categories)
+                  DropdownMenuItem(
+                      value: category.id, child: Text(category.name)),
+              ],
+              onChanged: (value) => setState(() => _categoryId = value),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _pickPeriod,
+              icon: const Icon(Icons.calendar_today_outlined, size: 18),
+              label: Text(periodLabel),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                if (widget.onCancel != null) ...[
+                  Expanded(
+                    child: AppButton(
+                      label: 'Cancel',
+                      variant: AppButtonVariant.tertiary,
+                      onPressed: widget.onCancel,
+                      expanded: true,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: AppButton(
-                    label: 'Cancel',
-                    variant: AppButtonVariant.tertiary,
-                    onPressed: widget.onCancel,
+                    label: widget.initial == null ? 'Create' : 'Save',
+                    onPressed: _submit,
                     expanded: true,
                   ),
                 ),
-                const SizedBox(width: 12),
               ],
-              Expanded(
-                child: AppButton(
-                  label: widget.initial == null ? 'Create' : 'Save',
-                  onPressed: _submit,
-                  expanded: true,
-                ),
-              ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

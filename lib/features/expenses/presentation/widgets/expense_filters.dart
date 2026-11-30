@@ -1,5 +1,6 @@
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
+import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -25,106 +26,109 @@ class ExpenseFiltersBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final dateFormat = DateFormat.yMMMd();
 
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        DropdownButton<String?>(
-          value: filters.categoryId,
-          hint: const Text('All categories'),
-          items: [
-            const DropdownMenuItem<String?>(
-              value: null,
-              child: Text('All categories'),
-            ),
-            for (final category in categories)
-              DropdownMenuItem<String?>(
-                value: category.id,
-                child: Text(category.name),
-              ),
-          ],
-          onChanged: (value) => onChanged(
-            ExpenseFilters(
-              categoryId: value,
-              budgetId: filters.budgetId,
-              fromDate: filters.fromDate,
-              toDate: filters.toDate,
-            ),
-          ),
-        ),
-        if (budgets.isNotEmpty)
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
           DropdownButton<String?>(
-            value: filters.budgetId,
-            hint: const Text('All budgets'),
+            value: filters.categoryId,
+            hint: const Text('All categories'),
             items: [
               const DropdownMenuItem<String?>(
                 value: null,
-                child: Text('All budgets'),
+                child: Text('All categories'),
               ),
-              for (final entry in budgets.entries)
+              for (final category in categories)
                 DropdownMenuItem<String?>(
-                  value: entry.key,
-                  child: Text(entry.value),
+                  value: category.id,
+                  child: Text(category.name),
                 ),
             ],
             onChanged: (value) => onChanged(
               ExpenseFilters(
-                categoryId: filters.categoryId,
-                budgetId: value,
+                categoryId: value,
+                budgetId: filters.budgetId,
                 fromDate: filters.fromDate,
                 toDate: filters.toDate,
               ),
             ),
           ),
-        InputChip(
-          label: Text(
-            filters.fromDate == null
-                ? 'From date'
-                : 'From ${dateFormat.format(filters.fromDate!)}',
-          ),
-          onPressed: () => _pickDate(context, isFrom: true),
-          onDeleted: filters.fromDate == null
-              ? null
-              : () => onChanged(
-                  ExpenseFilters(
-                    categoryId: filters.categoryId,
-                    budgetId: filters.budgetId,
-                    toDate: filters.toDate,
-                  ),
+          if (budgets.isNotEmpty)
+            DropdownButton<String?>(
+              value: filters.budgetId,
+              hint: const Text('All budgets'),
+              items: [
+                const DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text('All budgets'),
                 ),
-          deleteIcon: filters.fromDate == null
-              ? null
-              : const Icon(Icons.close, size: 18),
-        ),
-        InputChip(
-          label: Text(
-            filters.toDate == null
-                ? 'To date'
-                : 'To ${dateFormat.format(filters.toDate!)}',
-          ),
-          onPressed: () => _pickDate(context, isFrom: false),
-          onDeleted: filters.toDate == null
-              ? null
-              : () => onChanged(
-                  ExpenseFilters(
-                    categoryId: filters.categoryId,
-                    budgetId: filters.budgetId,
-                    fromDate: filters.fromDate,
+                for (final entry in budgets.entries)
+                  DropdownMenuItem<String?>(
+                    value: entry.key,
+                    child: Text(entry.value),
                   ),
+              ],
+              onChanged: (value) => onChanged(
+                ExpenseFilters(
+                  categoryId: filters.categoryId,
+                  budgetId: value,
+                  fromDate: filters.fromDate,
+                  toDate: filters.toDate,
                 ),
-          deleteIcon: filters.toDate == null
-              ? null
-              : const Icon(Icons.close, size: 18),
-        ),
-        if (onReset != null)
-          AppButton(
-            label: 'Clear',
-            icon: Icons.filter_alt_off_outlined,
-            variant: AppButtonVariant.tertiary,
-            onPressed: onReset,
+              ),
+            ),
+          InputChip(
+            label: Text(
+              filters.fromDate == null
+                  ? 'From date'
+                  : 'From ${dateFormat.format(filters.fromDate!)}',
+            ),
+            onPressed: () => _pickDate(context, isFrom: true),
+            onDeleted: filters.fromDate == null
+                ? null
+                : () => onChanged(
+                      ExpenseFilters(
+                        categoryId: filters.categoryId,
+                        budgetId: filters.budgetId,
+                        toDate: filters.toDate,
+                      ),
+                    ),
+            deleteIcon: filters.fromDate == null
+                ? null
+                : const Icon(Icons.close, size: 18),
           ),
-      ],
+          InputChip(
+            label: Text(
+              filters.toDate == null
+                  ? 'To date'
+                  : 'To ${dateFormat.format(filters.toDate!)}',
+            ),
+            onPressed: () => _pickDate(context, isFrom: false),
+            onDeleted: filters.toDate == null
+                ? null
+                : () => onChanged(
+                      ExpenseFilters(
+                        categoryId: filters.categoryId,
+                        budgetId: filters.budgetId,
+                        fromDate: filters.fromDate,
+                      ),
+                    ),
+            deleteIcon: filters.toDate == null
+                ? null
+                : const Icon(Icons.close, size: 18),
+          ),
+          if (onReset != null)
+            AppButton(
+              label: 'Clear',
+              icon: Icons.filter_alt_off_outlined,
+              variant: AppButtonVariant.tertiary,
+              onPressed: onReset,
+            ),
+        ],
+      ),
     );
   }
 
@@ -160,4 +164,3 @@ class ExpenseFiltersBar extends StatelessWidget {
     }
   }
 }
-

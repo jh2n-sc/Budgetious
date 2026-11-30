@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 import '../domain/sync_status.dart';
 import 'providers.dart';
 import 'widgets/sync_conflict_dialog.dart';
+import 'widgets/sync_csv_archive_card.dart';
 import 'widgets/sync_settings_panel.dart';
 import 'widgets/sync_status_badge.dart';
 
@@ -57,13 +58,14 @@ class SyncScreen extends ConsumerWidget {
               ),
             ],
             const SizedBox(height: 16),
+            const SyncCsvArchiveCard(),
+            const SizedBox(height: 16),
             const SyncSettingsPanel(),
             const SizedBox(height: 16),
             if (syncState.status == SyncStatus.offline)
               const AppEmptyState(
                 title: 'Working offline',
-                message:
-                    'Your budgets and expenses are safe on this device. '
+                message: 'Your budgets and expenses are safe on this device. '
                     'Connect a cloud account and tap Sync now when you are '
                     'ready.',
                 icon: Icons.cloud_off_outlined,
@@ -109,9 +111,7 @@ class _StatusCard extends StatelessWidget {
           ],
           const SizedBox(height: 16),
           AppButton(
-            label: state.status == SyncStatus.syncing
-                ? 'Syncing…'
-                : 'Sync now',
+            label: state.status == SyncStatus.syncing ? 'Syncing…' : 'Sync now',
             icon: Icons.sync,
             expanded: true,
             onPressed: state.status == SyncStatus.syncing ? null : onSyncNow,

@@ -45,6 +45,21 @@ class StoragePaths {
     return _ensure('${dir.path}${Platform.pathSeparator}imports');
   }
 
+  /// Folder timestamped local snapshots are written to before a cloud sync.
+  Future<Directory> backupsDir() async {
+    final dir = await dataDir();
+    return _ensure('${dir.path}${Platform.pathSeparator}backups');
+  }
+
+  /// The local CSV files that participate in cloud sync and backups.
+  Future<List<File>> syncedFiles() async {
+    return [
+      await budgetsFile(),
+      await expensesFile(),
+      await categoriesFile(),
+    ];
+  }
+
   Future<Directory> _ensure(String path) async {
     final dir = Directory(path);
     if (!await dir.exists()) {

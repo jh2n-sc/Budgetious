@@ -1,4 +1,5 @@
 import 'package:budgetious/core/domain/category.dart';
+import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
@@ -23,8 +24,8 @@ class ExpensesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final expenses = ref.watch(filteredExpensesProvider);
     final total = ref.watch(filteredTotalProvider);
-    final categories = ref.watch(expenseCategoriesProvider).valueOrNull ??
-        const <Category>[];
+    final categories =
+        ref.watch(expenseCategoriesProvider).valueOrNull ?? const <Category>[];
     final budgetLabels = ref.watch(expenseBudgetLabelsProvider).valueOrNull ??
         const <String, String>{};
     final filters = ref.watch(expenseFiltersProvider);
@@ -44,6 +45,7 @@ class ExpensesScreen extends ConsumerWidget {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        tooltip: 'Add expense',
         onPressed: () => _openForm(
           context,
           ref,
@@ -65,26 +67,29 @@ class ExpensesScreen extends ConsumerWidget {
                 budgets: budgetLabels,
                 onChanged: (next) =>
                     ref.read(expenseFiltersProvider.notifier).state = next,
-                onReset: () => ref
-                    .read(expenseFiltersProvider.notifier)
-                    .state = const ExpenseFilters(),
+                onReset: () => ref.read(expenseFiltersProvider.notifier).state =
+                    const ExpenseFilters(),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Total',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  total.when(
-                    data: (value) => CurrencyText(amount: value),
-                    loading: () => const AppLoadingIndicator(size: 16),
-                    error: (_, __) => const Text('—'),
-                  ),
-                ],
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: AppCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Total',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    total.when(
+                      data: (value) => CurrencyText(amount: value),
+                      loading: () => const AppLoadingIndicator(size: 16),
+                      error: (_, __) => const Text('—'),
+                    ),
+                  ],
+                ),
               ),
             ),
             Expanded(
@@ -220,17 +225,21 @@ class _ExpenseList extends StatelessWidget {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
       itemCount: expenses.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final expense = expenses[index];
-        return ExpenseListItem(
-          expense: expense,
-          categoryLabel: categoryLabels[expense.categoryId] ?? 'Uncategorized',
-          budgetLabel: expense.budgetId == null
-              ? null
-              : budgetLabels[expense.budgetId],
-          onTap: () => onTap(expense),
-          onDelete: () => onDelete(expense),
+        return AppCard(
+          padding: EdgeInsets.zero,
+          child: ExpenseListItem(
+            expense: expense,
+            categoryLabel:
+                categoryLabels[expense.categoryId] ?? 'Uncategorized',
+            budgetLabel: expense.budgetId == null
+                ? null
+                : budgetLabels[expense.budgetId],
+            onTap: () => onTap(expense),
+            onDelete: () => onDelete(expense),
+          ),
         );
       },
     );

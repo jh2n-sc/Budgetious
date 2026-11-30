@@ -45,13 +45,22 @@ abstract final class AppTheme {
     outlineVariant: Color(0xFF55685A),
   );
 
-  static ThemeData get light => ThemeData(
-    colorScheme: _light,
-    useMaterial3: true,
-  );
+  static ThemeData get light => _theme(_light);
 
-  static ThemeData get dark => ThemeData(
-    colorScheme: _dark,
-    useMaterial3: true,
-  );
+  static ThemeData get dark => _theme(_dark);
+
+  static ThemeData _theme(ColorScheme scheme) {
+    return ThemeData(
+      colorScheme: scheme,
+      useMaterial3: true,
+      appBarTheme: AppBarTheme(
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        shape: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      ),
+    );
+  }
 }

@@ -4,8 +4,13 @@ import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/secure_storage/secure_token_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/features/budgets/data/budget_csv_service.dart';
+import 'package:budgetious/features/budgets/data/budget_repository.dart';
+import 'package:budgetious/features/settings/data/backup_service.dart';
+import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/csv_archive_service.dart';
 import '../data/dropbox_client.dart';
 import '../data/google_drive_client.dart';
 import '../data/remote_csv_store.dart';
@@ -53,6 +58,22 @@ final csvStoreProvider = Provider<CsvStore>((ref) => CsvStore());
 final storagePathsProvider = Provider<StoragePaths>((ref) => StoragePaths());
 
 final syncEngineProvider = Provider<SyncEngine>((ref) => const SyncEngine());
+
+final backupServiceProvider = Provider<BackupService>(
+  (ref) => BackupService(storagePaths: ref.watch(storagePathsProvider)),
+);
+
+final syncCsvArchiveServiceProvider = Provider<SyncCsvArchiveService>((ref) {
+  return SyncCsvArchiveService(
+    paths: ref.watch(storagePathsProvider),
+    store: ref.watch(csvStoreProvider),
+    budgetCsv: BudgetCsvService(paths: ref.watch(storagePathsProvider)),
+    budgets: BudgetRepository(
+      store: ref.watch(csvStoreProvider),
+      paths: ref.watch(storagePathsProvider),
+    ),
+  );
+});
 
 /// The cloud provider the user picked in the settings panel.
 final selectedCloudProviderProvider = StateProvider<CloudProvider>(
@@ -142,9 +163,8 @@ class SyncController extends Notifier<SyncState> {
     try {
       final provider = ref.read(selectedCloudProviderProvider);
       final store = ref.read(remoteCsvStoreProvider);
-      final token = await ref
-          .read(secureTokenStoreProvider)
-          .readToken(provider.id);
+      final token =
+          await ref.read(secureTokenStoreProvider).readToken(provider.id);
       if (token == null || token.isEmpty) {
         state = state.copyWith(
           status: SyncStatus.offline,
@@ -157,6 +177,8 @@ class SyncController extends Notifier<SyncState> {
       final paths = ref.read(storagePathsProvider);
       final engine = ref.read(syncEngineProvider);
       final conflicts = <SyncConflict>[];
+
+      final backupWarning = await _backupBeforeSync();
 
       for (final target in _targets) {
         final file = await target.resolve(paths);
@@ -181,22 +203,50 @@ class SyncController extends Notifier<SyncState> {
         await store.upload(target.fileName, target.headers, merged);
       }
 
+      final conflictMessage = conflicts.isEmpty
+          ? null
+          : '${conflicts.length} conflict(s) resolved by most recent edit.';
+      final message = [
+        if (backupWarning != null) backupWarning,
+        if (conflictMessage != null) conflictMessage,
+      ].join(' ');
+
       state = state.copyWith(
         status: SyncStatus.synced,
         lastSyncedAt: DateTime.now(),
         conflicts: conflicts,
-        message: conflicts.isEmpty
-            ? null
-            : '${conflicts.length} conflict(s) resolved by most recent edit.',
-        clearMessage: conflicts.isEmpty,
+        message: message.isEmpty ? null : message,
+        clearMessage: message.isEmpty,
       );
     } on OfflineException catch (error) {
-      state = state.copyWith(status: SyncStatus.offline, message: error.message);
+      state =
+          state.copyWith(status: SyncStatus.offline, message: error.message);
     } catch (error) {
       state = state.copyWith(
         status: SyncStatus.error,
         message: error.toString(),
       );
+    }
+  }
+
+  /// Snapshots local CSV files before they are merged with remote data.
+  ///
+  /// A backup failure never blocks the sync; a warning is returned so the
+  /// caller can surface it alongside the sync result.
+  Future<String?> _backupBeforeSync() async {
+    final settings = ref.read(settingsControllerProvider);
+    if (!settings.backupBeforeSync) {
+      return null;
+    }
+
+    try {
+      await ref.read(backupServiceProvider).createSnapshot(
+            strategy: settings.backupStrategy,
+            maxCount: settings.backupMaxCount,
+          );
+      return null;
+    } catch (error) {
+      return 'Local backup failed: $error. Continuing sync.';
     }
   }
 }

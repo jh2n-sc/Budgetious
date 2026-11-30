@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
+import 'package:budgetious/core/widgets/currency_text.dart';
+import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show NumberFormat;
@@ -22,6 +24,9 @@ class HomeProgressChart extends ConsumerWidget {
     final categories =
         ref.watch(categoryListProvider).valueOrNull ?? const <Category>[];
     final filter = ref.watch(homeCategoryFilterProvider);
+    final currencyCode = ref.watch(
+      settingsControllerProvider.select((settings) => settings.currencyCode),
+    );
     final scheme = Theme.of(context).colorScheme;
 
     return AppCard(
@@ -74,6 +79,7 @@ class HomeProgressChart extends ConsumerWidget {
                       key: const ValueKey('home-progress-chart'),
                       painter: _ProgressChartPainter(
                         series: series,
+                        currencyCode: currencyCode,
                         ceilingColor: scheme.secondary,
                         currentColor: scheme.primary,
                         lastColor: scheme.outlineVariant,
@@ -103,6 +109,7 @@ class HomeProgressChart extends ConsumerWidget {
 class _ProgressChartPainter extends CustomPainter {
   _ProgressChartPainter({
     required this.series,
+    required this.currencyCode,
     required this.ceilingColor,
     required this.currentColor,
     required this.lastColor,
@@ -112,6 +119,7 @@ class _ProgressChartPainter extends CustomPainter {
   });
 
   final HomeProgressSeries series;
+  final String currencyCode;
   final Color ceilingColor;
   final Color currentColor;
   final Color lastColor;
@@ -149,7 +157,7 @@ class _ProgressChartPainter extends CustomPainter {
         canvas,
         NumberFormat.compactCurrency(
           locale: 'en_US',
-          symbol: r'$',
+          symbol: currencySymbol(currencyCode),
           decimalDigits: 0,
         ).format(maxValue * fraction),
         Offset(plot.left - 6, y),
@@ -305,6 +313,7 @@ class _ProgressChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(_ProgressChartPainter oldDelegate) {
     return oldDelegate.series != series ||
+        oldDelegate.currencyCode != currencyCode ||
         oldDelegate.ceilingColor != ceilingColor ||
         oldDelegate.currentColor != currentColor ||
         oldDelegate.lastColor != lastColor;

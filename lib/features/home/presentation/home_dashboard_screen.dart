@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../../budgets/presentation/providers.dart';
 import '../../expenses/presentation/providers.dart';
+import '../../expenses/presentation/widgets/expense_form.dart';
 import '../domain/home_dashboard.dart';
 import 'providers.dart';
 import 'widgets/category_pie_chart.dart';
@@ -39,6 +40,12 @@ class HomeDashboardScreen extends ConsumerWidget {
             onPressed: () => _refresh(ref),
           ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        tooltip: 'Add expense',
+        onPressed: () => _openQuickAdd(context, ref),
+        icon: const Icon(Icons.add),
+        label: const Text('Add expense'),
       ),
       body: dashboard.when(
         loading: () => const AppLoadingIndicator(fullScreen: true),
@@ -87,6 +94,51 @@ class HomeDashboardScreen extends ConsumerWidget {
     ref.invalidate(expenseListProvider);
     ref.invalidate(categoryListProvider);
     ref.invalidate(homeDashboardProvider);
+  }
+
+  Future<void> _openQuickAdd(BuildContext context, WidgetRef ref) async {
+    final categories = await ref.read(expenseCategoriesProvider.future);
+    if (!context.mounted) {
+      return;
+    }
+    if (categories.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Create a category before adding an expense.'),
+        ),
+      );
+      return;
+    }
+    final budgets = await ref.read(expenseBudgetLabelsProvider.future);
+    if (!context.mounted) {
+      return;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
+        ),
+        child: SingleChildScrollView(
+          child: ExpenseForm(
+            categories: categories,
+            budgets: budgets,
+            onCancel: () => Navigator.of(sheetContext).pop(),
+            onSubmit: (expense) async {
+              await ref.read(expenseControllerProvider).save(expense);
+              if (sheetContext.mounted) {
+                Navigator.of(sheetContext).pop();
+              }
+            },
+          ),
+        ),
+      ),
+    );
   }
 
   List<PieSlice> _buildSlices(

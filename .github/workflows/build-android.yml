@@ -1,0 +1,75 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      split_per_abi:
+        description: 'Build separate APKs per ABI (smaller downloads)'
+        required: false
+        default: false
+        type: boolean
+      google_client_id:
+        description: 'Optional Google OAuth Client ID override (defaults to GOOGLE_CLIENT_ID_ANDROID / GOOGLE_CLIENT_ID secret)'
+        required: false
+        type: string
+      dropbox_client_id:
+        description: 'Optional Dropbox App Key override (defaults to DROPBOX_CLIENT_ID secret)'
+        required: false
+        type: string
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Get Flutter dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        env:
+          GOOGLE_CLIENT_ID: ${{ inputs.google_client_id || secrets.GOOGLE_CLIENT_ID_ANDROID || secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_ANDROID || secrets.GOOGLE_CLIENT_SECRET }}
+          DROPBOX_CLIENT_ID: ${{ inputs.dropbox_client_id || secrets.DROPBOX_CLIENT_ID }}
+          DROPBOX_CLIENT_SECRET: ${{ secrets.DROPBOX_CLIENT_SECRET }}
+        run: |
+          ARGS=(build apk --release)
+          if [ "${{ inputs.split_per_abi }}" = "true" ]; then
+            ARGS+=(--split-per-abi)
+          fi
+          [ -n "$GOOGLE_CLIENT_ID" ] && ARGS+=("--dart-define=GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID")
+          [ -n "$GOOGLE_CLIENT_SECRET" ] && ARGS+=("--dart-define=GOOGLE_CLIENT_SECRET=$GOOGLE_CLIENT_SECRET")
+          [ -n "$DROPBOX_CLIENT_ID" ] && ARGS+=("--dart-define=DROPBOX_CLIENT_ID=$DROPBOX_CLIENT_ID")
+          [ -n "$DROPBOX_CLIENT_SECRET" ] && ARGS+=("--dart-define=DROPBOX_CLIENT_SECRET=$DROPBOX_CLIENT_SECRET")
+          flutter "${ARGS[@]}"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgetious-android-apk
+          path: build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 30

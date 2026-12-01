@@ -56,6 +56,12 @@ class SettingsController extends Notifier<AppSettings> {
     );
   }
 
+  Future<void> setMonthStartDay(int day) {
+    return _update(
+      state.copyWith(monthStartDay: clampMonthStartDay(day)),
+    );
+  }
+
   Future<void> _update(AppSettings settings) async {
     _edited = true;
     state = settings;

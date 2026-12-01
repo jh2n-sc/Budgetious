@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/app_settings.dart';
 import '../providers.dart';
+import '../settings_screen.dart' show compactSegmented;
 
 /// Pre-sync backup controls: on/off, strategy, and retained snapshot count.
 class BackupSettingsCard extends ConsumerWidget {
@@ -41,7 +42,7 @@ class BackupSettingsCard extends ConsumerWidget {
           const Divider(),
           Text('Strategy', style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
-          SegmentedButton<BackupStrategy>(
+          compactSegmented<BackupStrategy>(
             key: const ValueKey('settings-backup-strategy'),
             segments: const [
               ButtonSegment<BackupStrategy>(

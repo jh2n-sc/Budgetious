@@ -1,4 +1,5 @@
 import 'package:budgetious/core/domain/category.dart';
+import 'package:budgetious/core/domain/month_bounds.dart';
 import 'package:budgetious/core/domain/category_icons.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
@@ -12,6 +13,8 @@ import '../../budgets/presentation/providers.dart';
 import '../../expenses/presentation/providers.dart';
 import '../../expenses/presentation/widgets/expense_form.dart';
 import '../../goals/presentation/providers.dart';
+import '../../settings/presentation/providers.dart';
+import '../../sync/presentation/providers.dart';
 import '../domain/home_dashboard.dart';
 import 'providers.dart';
 import 'widgets/category_pie_chart.dart';
@@ -19,13 +22,30 @@ import 'widgets/category_ranking.dart';
 import 'widgets/home_progress_chart.dart';
 import 'widgets/home_summary_cards.dart';
 
-class HomeDashboardScreen extends ConsumerWidget {
+class HomeDashboardScreen extends ConsumerStatefulWidget {
   const HomeDashboardScreen({super.key});
 
   static const _wideBreakpoint = 600.0;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeDashboardScreen> createState() =>
+      _HomeDashboardScreenState();
+}
+
+class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Best-effort cloud check on app open; silent when offline or when no
+    // cloud provider is connected.
+    Future.microtask(
+      () => ref.read(syncControllerProvider.notifier).syncOnStartup(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ref = this.ref;
     final dashboard = ref.watch(homeDashboardProvider);
     final categories =
         ref.watch(categoryListProvider).valueOrNull ?? const <Category>[];
@@ -167,7 +187,16 @@ class _MonthNavigator extends ConsumerWidget {
     final bounds = ref.watch(homeMonthBoundsProvider).valueOrNull;
     final canGoPrevious = bounds?.canGoPrevious(month) ?? false;
     final canGoNext = bounds?.canGoNext(month) ?? false;
+    final startDay = ref.watch(
+      settingsControllerProvider.select((s) => s.monthStartDay),
+    );
     final theme = Theme.of(context);
+    // A budget month starting after day 1 spans two calendar months; show
+    // the covered range instead of a single month name.
+    final label = startDay > 1
+        ? '${DateFormat.MMMd().format(month)}'
+            ' - ${DateFormat.MMMd().format(MonthBounds.nextMonthStart(month, startDay).subtract(const Duration(days: 1)))}'
+        : DateFormat.yMMMM().format(month);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
@@ -180,7 +209,7 @@ class _MonthNavigator extends ConsumerWidget {
           ),
           Expanded(
             child: Text(
-              DateFormat.yMMMM().format(month),
+              label,
               textAlign: TextAlign.center,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,

@@ -2,13 +2,17 @@ name: Build iOS IPA
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    tags:
-      - 'v*'
+    inputs:
+      google_client_id:
+        description: 'Optional Google OAuth Client ID override (defaults to GOOGLE_CLIENT_ID_IOS / GOOGLE_CLIENT_ID secret)'
+        required: false
+        type: string
+      dropbox_client_id:
+        description: 'Optional Dropbox App Key override (defaults to DROPBOX_CLIENT_ID secret)'
+        required: false
+        type: string
 
-# Only one iOS build per ref; a newer push cancels the older run.
+# Manual builds only; a newer dispatch cancels an older still-running one.
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
@@ -30,10 +34,10 @@ jobs:
       #   APPLE_PROVISIONING_PROFILE_BASE64 - base64 of a .mobileprovision
       #   APPLE_TEAM_ID                  - 10-character Apple Developer team id
       # Optional repository variables:
-      #   IOS_BUNDLE_ID    - bundle id from the provisioning profile (default: com.example.budgetious)
+      #   IOS_BUNDLE_ID    - bundle id from the provisioning profile (default: com.jh2n-sc.budgetious)
       #   IOS_EXPORT_METHOD - ad-hoc (default), development, app-store, or enterprise
       HAS_SIGNING: ${{ secrets.APPLE_CERTIFICATE_BASE64 != '' }}
-      IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.jh2nsc.budgetious' }}
+      IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.jh2n-sc.budgetious' }}
       IOS_EXPORT_METHOD: ${{ vars.IOS_EXPORT_METHOD || 'ad-hoc' }}
 
     steps:
@@ -62,11 +66,24 @@ jobs:
           cp -R tool/branding/ios/AppIcon.appiconset ios/Runner/Assets.xcassets/
 
       - name: Apply bundle identifier
-        if: vars.IOS_BUNDLE_ID != ''
+        if: env.IOS_BUNDLE_ID != ''
         run: |
           sed -i '' \
             "s/PRODUCT_BUNDLE_IDENTIFIER = com.example.budgetious/PRODUCT_BUNDLE_IDENTIFIER = ${IOS_BUNDLE_ID}/g" \
             ios/Runner.xcodeproj/project.pbxproj
+
+      - name: Register OAuth URL scheme in Info.plist
+        run: |
+          PLIST="ios/Runner/Info.plist"
+          if ! /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes" "$PLIST" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" "$PLIST"
+          fi
+          if ! grep -q "<string>budgetious</string>" "$PLIST"; then
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLName string app.budgetious.oauth" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string budgetious" "$PLIST"
+          fi
 
       - name: Get Flutter dependencies
         run: flutter pub get
@@ -132,15 +149,36 @@ jobs:
 
       - name: Build signed IPA
         if: env.HAS_SIGNING == 'true'
-        run: flutter build ipa --release --export-options-plist=ios/ExportOptions.plist
+        env:
+          GOOGLE_CLIENT_ID: ${{ inputs.google_client_id || secrets.GOOGLE_CLIENT_ID_IOS || secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_IOS || secrets.GOOGLE_CLIENT_SECRET }}
+          DROPBOX_CLIENT_ID: ${{ inputs.dropbox_client_id || secrets.DROPBOX_CLIENT_ID }}
+          DROPBOX_CLIENT_SECRET: ${{ secrets.DROPBOX_CLIENT_SECRET }}
+        run: |
+          DART_DEFINES=()
+          [ -n "$GOOGLE_CLIENT_ID" ] && DART_DEFINES+=("--dart-define=GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID")
+          [ -n "$GOOGLE_CLIENT_SECRET" ] && DART_DEFINES+=("--dart-define=GOOGLE_CLIENT_SECRET=$GOOGLE_CLIENT_SECRET")
+          [ -n "$DROPBOX_CLIENT_ID" ] && DART_DEFINES+=("--dart-define=DROPBOX_CLIENT_ID=$DROPBOX_CLIENT_ID")
+          [ -n "$DROPBOX_CLIENT_SECRET" ] && DART_DEFINES+=("--dart-define=DROPBOX_CLIENT_SECRET=$DROPBOX_CLIENT_SECRET")
+          flutter build ipa --release --export-options-plist=ios/ExportOptions.plist "${DART_DEFINES[@]}"
 
       - name: Build unsigned IPA
         if: env.HAS_SIGNING != 'true'
+        env:
+          GOOGLE_CLIENT_ID: ${{ inputs.google_client_id || secrets.GOOGLE_CLIENT_ID_IOS || secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_IOS || secrets.GOOGLE_CLIENT_SECRET }}
+          DROPBOX_CLIENT_ID: ${{ inputs.dropbox_client_id || secrets.DROPBOX_CLIENT_ID }}
+          DROPBOX_CLIENT_SECRET: ${{ secrets.DROPBOX_CLIENT_SECRET }}
         run: |
           # --no-codesign produces the .xcarchive but no .ipa, so pack the
           # Runner.app into the Payload/ layout an IPA expects. Unsigned IPAs
           # can be re-signed on install by tools such as Sideloadly or AltStore.
-          flutter build ipa --release --no-codesign
+          DART_DEFINES=()
+          [ -n "$GOOGLE_CLIENT_ID" ] && DART_DEFINES+=("--dart-define=GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID")
+          [ -n "$GOOGLE_CLIENT_SECRET" ] && DART_DEFINES+=("--dart-define=GOOGLE_CLIENT_SECRET=$GOOGLE_CLIENT_SECRET")
+          [ -n "$DROPBOX_CLIENT_ID" ] && DART_DEFINES+=("--dart-define=DROPBOX_CLIENT_ID=$DROPBOX_CLIENT_ID")
+          [ -n "$DROPBOX_CLIENT_SECRET" ] && DART_DEFINES+=("--dart-define=DROPBOX_CLIENT_SECRET=$DROPBOX_CLIENT_SECRET")
+          flutter build ipa --release --no-codesign "${DART_DEFINES[@]}"
           mkdir -p build/ios/ipa
           rm -rf build/ios/unsigned
           mkdir -p build/ios/unsigned/Payload

@@ -11,6 +11,7 @@ class SettingsRepository {
   static const String backupEnabledKey = 'settings.backup_enabled';
   static const String backupStrategyKey = 'settings.backup_strategy';
   static const String backupMaxCountKey = 'settings.backup_max_count';
+  static const String monthStartDayKey = 'settings.month_start_day';
 
   Future<AppSettings> load() async {
     final preferences = await SharedPreferences.getInstance();
@@ -28,6 +29,9 @@ class SettingsRepository {
       backupStrategy:
           backupStrategyFromName(preferences.getString(backupStrategyKey)),
       backupMaxCount: clampBackupCount(storedMaxCount),
+      monthStartDay: clampMonthStartDay(
+        preferences.getInt(monthStartDayKey) ?? defaultMonthStartDay,
+      ),
     );
   }
 
@@ -39,5 +43,6 @@ class SettingsRepository {
     await preferences.setString(
         backupStrategyKey, settings.backupStrategy.name);
     await preferences.setInt(backupMaxCountKey, settings.backupMaxCount);
+    await preferences.setInt(monthStartDayKey, settings.monthStartDay);
   }
 }

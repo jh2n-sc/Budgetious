@@ -7,7 +7,32 @@ import '../../sync/presentation/widgets/sync_section.dart';
 import '../domain/app_settings.dart';
 import 'providers.dart';
 import 'widgets/backup_settings_card.dart';
+import 'widgets/budget_data_card.dart';
 import 'widgets/category_manager_card.dart';
+
+/// Compact segmented-button style: smaller labels (12sp) and icons so the
+/// segments fit on one line even on narrow phones and at larger text scales.
+SegmentedButton<T> compactSegmented<T>({
+  required List<ButtonSegment<T>> segments,
+  required Set<T> selected,
+  ValueChanged<Set<T>>? onSelectionChanged,
+  Key? key,
+}) {
+  return SegmentedButton<T>(
+    key: key,
+    segments: segments,
+    selected: selected,
+    onSelectionChanged: onSelectionChanged,
+    style: const ButtonStyle(
+      textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12)),
+      iconSize: WidgetStatePropertyAll(16.0),
+      visualDensity: VisualDensity(horizontal: -2, vertical: -2),
+      padding: WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      ),
+    ),
+  );
+}
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -74,7 +99,7 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  SegmentedButton<ThemeMode>(
+                  compactSegmented<ThemeMode>(
                     key: const ValueKey('settings-theme-selector'),
                     segments: const [
                       ButtonSegment<ThemeMode>(
@@ -103,6 +128,10 @@ class SettingsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
             const CategoryManagerCard(),
+            const SizedBox(height: 16),
+            const BudgetDataCard(),
+            const SizedBox(height: 16),
+            _MonthStartDayCard(settings: settings),
             const SizedBox(height: 24),
             Padding(
               padding: const EdgeInsets.only(left: 4, bottom: 8),
@@ -115,5 +144,71 @@ class SettingsScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// Picker for the starting day of the budget month (1-31). Start days beyond
+/// a month's length (29-31 in February, 31 in 30-day months) are clamped to
+/// that month's last day; leap years are handled the same way.
+class _MonthStartDayCard extends ConsumerWidget {
+  const _MonthStartDayCard({required this.settings});
+
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final controller = ref.read(settingsControllerProvider.notifier);
+    final day = settings.monthStartDay;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Starting day of the month', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            'Day each new budget month begins. The dashboard resets for the '
+            'new month while previous months stay available via the month '
+            'selector on Home.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          DropdownButton<int>(
+            key: const ValueKey('settings-month-start-day'),
+            value: day,
+            isExpanded: true,
+            items: [
+              for (var d = minMonthStartDay; d <= maxMonthStartDay; d++)
+                DropdownMenuItem<int>(
+                  value: d,
+                  child: Text(
+                    d == 1 ? '1st (calendar month)' : _ordinal(d),
+                  ),
+                ),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                controller.setMonthStartDay(value);
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _ordinal(int day) {
+    if (day >= 11 && day <= 13) {
+      return '${day}th';
+    }
+    return switch (day % 10) {
+      1 => '${day}st',
+      2 => '${day}nd',
+      3 => '${day}rd',
+      _ => '${day}th',
+    };
   }
 }

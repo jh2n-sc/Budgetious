@@ -60,7 +60,13 @@ class ExpenseListItem extends ConsumerWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CurrencyText(amount: expense.amount),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: CurrencyText(amount: expense.amount),
+            ),
+          ),
           if (onDelete != null) ...[
             const SizedBox(width: 8),
             IconButton(

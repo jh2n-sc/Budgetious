@@ -21,6 +21,10 @@ class BudgetiousApp extends ConsumerWidget {
       darkTheme: AppTheme.dark,
       themeMode: themeMode,
       routerConfig: router,
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.2,
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'package:budgetious/core/domain/month_bounds.dart';
+
 import '../../budgets/domain/budget.dart';
 import '../../expenses/domain/expense.dart';
 
@@ -40,6 +42,12 @@ class HomeProgressSeries {
 class HomeDashboard {
   HomeDashboard._({
     required this.now,
+    required this.monthStartDay,
+    required this.currentMonthStart,
+    required this.currentMonthEndExclusive,
+    required this.lastMonthStart,
+    required this.daysInCurrentMonth,
+    required this.daysInLastMonth,
     required this.budgetLimit,
     required this.currentSpend,
     required this.lastSpend,
@@ -52,10 +60,15 @@ class HomeDashboard {
     required DateTime now,
     required List<Budget> budgets,
     required List<Expense> expenses,
+    int monthStartDay = 1,
   }) {
-    final currentStart = DateTime(now.year, now.month);
-    final currentEnd = DateTime(now.year, now.month + 1);
-    final lastStart = DateTime(now.year, now.month - 1);
+    // [now] may be any date inside the displayed budget month; the effective
+    // start is derived from the configured starting day of the month (1-31,
+    // clamped to the month's length, which handles February and leap years).
+    final startDay = MonthBounds.clampStartDay(monthStartDay);
+    final currentStart = MonthBounds.monthStart(now, startDay);
+    final currentEnd = MonthBounds.nextMonthStart(currentStart, startDay);
+    final lastStart = MonthBounds.previousMonthStart(currentStart, startDay);
     final lastEnd = currentStart;
 
     final monthBudgets = budgets
@@ -97,6 +110,12 @@ class HomeDashboard {
 
     return HomeDashboard._(
       now: now,
+      monthStartDay: startDay,
+      currentMonthStart: currentStart,
+      currentMonthEndExclusive: currentEnd,
+      lastMonthStart: lastStart,
+      daysInCurrentMonth: _daysBetween(currentStart, currentEnd),
+      daysInLastMonth: _daysBetween(lastStart, lastEnd),
       budgetLimit: budgetLimit,
       currentSpend: currentSpend,
       lastSpend: lastSpend,
@@ -107,6 +126,28 @@ class HomeDashboard {
   }
 
   final DateTime now;
+
+  /// The configured starting day of the budget month (clamped to 1–31).
+  ///
+  /// Budget periods run from [currentMonthStart] to
+  /// [currentMonthEndExclusive], which only matches calendar months when this
+  /// is 1.
+  final int monthStartDay;
+
+  /// First day of the displayed budget month.
+  final DateTime currentMonthStart;
+
+  /// Exclusive end of the displayed budget month.
+  final DateTime currentMonthEndExclusive;
+
+  /// First day of the budget month before the displayed one.
+  final DateTime lastMonthStart;
+
+  /// Number of days in the displayed budget month.
+  final int daysInCurrentMonth;
+
+  /// Number of days in the previous budget month.
+  final int daysInLastMonth;
 
   /// Sum of every budget whose period overlaps the current month.
   final double budgetLimit;
@@ -138,21 +179,7 @@ class HomeDashboard {
     return value < 0 ? 0 : value;
   }
 
-  DateTime get currentMonthStart => DateTime(now.year, now.month);
-
-  DateTime get currentMonthEndExclusive => DateTime(now.year, now.month + 1);
-
-  DateTime get lastMonthStart => DateTime(now.year, now.month - 1);
-
-  int get daysInCurrentMonth => DateTime(now.year, now.month + 1, 0).day;
-
-  int get daysInLastMonth => DateTime(now.year, now.month, 0).day;
-
   HomeProgressSeries progressFor(String? categoryId) {
-    final currentStart = currentMonthStart;
-    final currentEnd = currentMonthEndExclusive;
-    final lastStart = lastMonthStart;
-
     final limit = categoryId == null
         ? budgetLimit
         : budgets
@@ -166,13 +193,15 @@ class HomeDashboard {
       if (categoryId != null && expense.categoryId != categoryId) {
         continue;
       }
-      if (_isWithin(expense.spentAt, currentStart, currentEnd)) {
-        final index = expense.spentAt.day - 1;
+      if (_isWithin(
+          expense.spentAt, currentMonthStart, currentMonthEndExclusive)) {
+        final index = _dayIndex(expense.spentAt, currentMonthStart);
         if (index >= 0 && index < currentByDay.length) {
           currentByDay[index] += expense.amount;
         }
-      } else if (_isWithin(expense.spentAt, lastStart, currentStart)) {
-        final index = expense.spentAt.day - 1;
+      } else if (_isWithin(
+          expense.spentAt, lastMonthStart, currentMonthStart)) {
+        final index = _dayIndex(expense.spentAt, lastMonthStart);
         if (index >= 0 && index < lastByDay.length) {
           lastByDay[index] += expense.amount;
         }
@@ -196,6 +225,18 @@ class HomeDashboard {
       result[i] = running;
     }
     return result;
+  }
+
+  /// Calendar-day offset of [value] from [start], independent of time of day
+  /// and of DST transitions because both sides are compared in UTC.
+  static int _dayIndex(DateTime value, DateTime start) {
+    return DateTime.utc(value.year, value.month, value.day)
+        .difference(DateTime.utc(start.year, start.month, start.day))
+        .inDays;
+  }
+
+  static int _daysBetween(DateTime start, DateTime endExclusive) {
+    return _dayIndex(endExclusive, start);
   }
 
   static bool _isWithin(DateTime value, DateTime start, DateTime endExclusive) {

@@ -3,10 +3,31 @@ import 'dart:io';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/secure_storage/secure_token_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/features/budgets/presentation/providers.dart'
+    show
+        budgetCreditsProvider,
+        budgetListProvider,
+        budgetSummariesProvider,
+        categoryListProvider,
+        spentByBudgetProvider;
+import 'package:budgetious/features/expenses/presentation/providers.dart'
+    show
+        expenseBudgetLabelsProvider,
+        expenseCategoriesProvider,
+        expenseListProvider;
+import 'package:budgetious/features/goals/presentation/providers.dart'
+    show goalForMonthProvider;
+import 'package:budgetious/features/savings/presentation/providers.dart'
+    show
+        availableLeftoverProvider,
+        savingsPotsProvider,
+        savingsTransactionsProvider;
 import 'package:budgetious/features/settings/data/backup_service.dart';
 import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:budgetious/features/sync/data/remote_csv_store.dart';
+import 'package:budgetious/features/sync/domain/cloud_provider.dart';
+import 'package:budgetious/features/sync/domain/sync_status.dart';
 import 'package:budgetious/features/sync/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,7 +104,10 @@ void main() {
     ).thenAnswer((_) async => null);
   });
 
-  ProviderContainer buildContainer(AppSettings settings) {
+  ProviderContainer buildContainer(
+    AppSettings settings, {
+    List<Override> extraOverrides = const [],
+  }) {
     return ProviderContainer(
       overrides: [
         csvStoreProvider.overrideWithValue(csvStore),
@@ -94,6 +118,7 @@ void main() {
         settingsControllerProvider.overrideWith(
           () => _FixedSettingsController(settings),
         ),
+        ...extraOverrides,
       ],
     );
   }
@@ -151,6 +176,187 @@ void main() {
     expect(
       container.read(syncControllerProvider).message,
       contains('Local backup failed'),
+    );
+  });
+
+  test('syncNow invalidates every provider backed by the synced CSVs',
+      () async {
+    final reads = <String, int>{};
+    int bump(String key) {
+      reads[key] = (reads[key] ?? 0) + 1;
+      return reads[key]!;
+    }
+
+    final container = buildContainer(
+      const AppSettings(backupBeforeSync: false),
+      extraOverrides: [
+        expenseListProvider.overrideWith((ref) async {
+          bump('expenseList');
+          return const [];
+        }),
+        budgetListProvider.overrideWith((ref) async {
+          bump('budgetList');
+          return const [];
+        }),
+        spentByBudgetProvider.overrideWith((ref) async {
+          bump('spentByBudget');
+          return const {};
+        }),
+        budgetSummariesProvider.overrideWith((ref) async {
+          bump('budgetSummaries');
+          return const [];
+        }),
+        savingsPotsProvider.overrideWith((ref) async {
+          bump('savingsPots');
+          return const [];
+        }),
+        availableLeftoverProvider.overrideWith((ref) async {
+          bump('availableLeftover');
+          return 0.0;
+        }),
+        goalForMonthProvider.overrideWith((ref, month) async {
+          bump('goalForMonth');
+          return null;
+        }),
+        categoryListProvider.overrideWith((ref) async {
+          bump('categoryList');
+          return const [];
+        }),
+        expenseCategoriesProvider.overrideWith((ref) async {
+          bump('expenseCategories');
+          return const [];
+        }),
+        expenseBudgetLabelsProvider.overrideWith((ref) async {
+          bump('expenseBudgetLabels');
+          return const {};
+        }),
+        budgetCreditsProvider.overrideWith((ref) async {
+          bump('budgetCredits');
+          return const [];
+        }),
+        savingsTransactionsProvider.overrideWith((ref) async {
+          bump('savingsTransactions');
+          return const [];
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    Future<void> readAll() async {
+      await container.read(expenseListProvider.future);
+      await container.read(budgetListProvider.future);
+      await container.read(spentByBudgetProvider.future);
+      await container.read(budgetSummariesProvider.future);
+      await container.read(savingsPotsProvider.future);
+      await container.read(availableLeftoverProvider.future);
+      await container.read(goalForMonthProvider(DateTime(2024, 1)).future);
+      await container.read(categoryListProvider.future);
+      await container.read(expenseCategoriesProvider.future);
+      await container.read(expenseBudgetLabelsProvider.future);
+      await container.read(budgetCreditsProvider.future);
+      await container.read(savingsTransactionsProvider.future);
+    }
+
+    await readAll();
+    expect(reads.values, everyElement(1), reason: 'each provider read once');
+
+    await container.read(syncControllerProvider.notifier).syncNow();
+    await readAll();
+
+    expect(
+      reads,
+      {
+        'expenseList': 2,
+        'budgetList': 2,
+        'spentByBudget': 2,
+        'budgetSummaries': 2,
+        'savingsPots': 2,
+        'availableLeftover': 2,
+        'goalForMonth': 2,
+        'categoryList': 2,
+        'expenseCategories': 2,
+        'expenseBudgetLabels': 2,
+        'budgetCredits': 2,
+        'savingsTransactions': 2,
+      },
+      reason: 'syncNow must invalidate every CSV-backed provider',
+    );
+    expect(container.read(syncControllerProvider).status, SyncStatus.synced);
+  });
+
+  test('syncOnStartup syncs when only Dropbox has a stored token', () async {
+    when(() => tokenStore.readToken(any())).thenAnswer((invocation) async {
+      final provider = invocation.positionalArguments.first as String;
+      return provider == CloudProvider.dropbox.id ? 'dropbox-token' : null;
+    });
+
+    final container = buildContainer(const AppSettings());
+    addTearDown(container.dispose);
+
+    expect(
+      container.read(selectedCloudProviderProvider),
+      CloudProvider.googleDrive,
+      reason: 'selection defaults to Google Drive on launch',
+    );
+
+    await container.read(syncControllerProvider.notifier).syncOnStartup();
+
+    expect(
+      container.read(selectedCloudProviderProvider),
+      CloudProvider.dropbox,
+    );
+    verify(() => remoteStore.upload(any(), any(), any())).called(7);
+    expect(container.read(syncControllerProvider).status, SyncStatus.synced);
+  });
+
+  test('syncOnStartup keeps the selected provider when it has a token',
+      () async {
+    when(() => tokenStore.readToken(any())).thenAnswer((invocation) async {
+      final provider = invocation.positionalArguments.first as String;
+      return provider == CloudProvider.dropbox.id ? 'dropbox-token' : null;
+    });
+    when(() => tokenStore.readToken(CloudProvider.googleDrive.id))
+        .thenAnswer((_) async => 'drive-token');
+
+    final container = buildContainer(const AppSettings());
+    addTearDown(container.dispose);
+
+    await container.read(syncControllerProvider.notifier).syncOnStartup();
+
+    expect(
+      container.read(selectedCloudProviderProvider),
+      CloudProvider.googleDrive,
+    );
+    verify(() => remoteStore.upload(any(), any(), any())).called(7);
+  });
+
+  test('syncOnStartup stays offline when no provider is connected', () async {
+    when(() => tokenStore.readToken(any())).thenAnswer((_) async => null);
+
+    final container = buildContainer(const AppSettings());
+    addTearDown(container.dispose);
+
+    await container.read(syncControllerProvider.notifier).syncOnStartup();
+
+    verifyNever(() => remoteStore.upload(any(), any(), any()));
+    expect(container.read(syncControllerProvider).status, SyncStatus.idle);
+    expect(
+      container.read(selectedCloudProviderProvider),
+      CloudProvider.googleDrive,
+    );
+  });
+
+  test('syncOnStartup swallows sync errors', () async {
+    when(() => tokenStore.readToken(any())).thenAnswer((_) async => 'token');
+    when(() => remoteStore.download(any()))
+        .thenThrow(const OfflineException('no network'));
+
+    final container = buildContainer(const AppSettings());
+    addTearDown(container.dispose);
+
+    await expectLater(
+      container.read(syncControllerProvider.notifier).syncOnStartup(),
+      completes,
     );
   });
 }

@@ -1,6 +1,8 @@
+import 'package:budgetious/core/domain/month_bounds.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../budgets/presentation/providers.dart';
+import '../../settings/presentation/providers.dart';
 import '../../expenses/presentation/providers.dart';
 import '../domain/home_dashboard.dart';
 
@@ -15,12 +17,20 @@ class HomeMonthController extends Notifier<DateTime> {
   @override
   DateTime build() {
     final now = ref.watch(homeNowProvider);
-    return DateTime(now.year, now.month);
+    // Watch the start day so the dashboard follows the setting, but keep the
+    // month the user navigated to.
+    final startDay =
+        ref.watch(settingsControllerProvider.select((s) => s.monthStartDay));
+    return MonthBounds.monthStart(now, startDay);
   }
 
-  void previous() => state = DateTime(state.year, state.month - 1);
+  /// The current start day, read (not watched) so navigation from a button
+  /// callback never registers a new dependency.
+  int get _startDay => ref.read(settingsControllerProvider).monthStartDay;
 
-  void next() => state = DateTime(state.year, state.month + 1);
+  void previous() => state = MonthBounds.previousMonthStart(state, _startDay);
+
+  void next() => state = MonthBounds.nextMonthStart(state, _startDay);
 }
 
 final homeSelectedMonthProvider =
@@ -42,18 +52,20 @@ class HomeMonthBounds {
 final homeMonthBoundsProvider = FutureProvider<HomeMonthBounds>((ref) async {
   final budgets = await ref.watch(budgetListProvider.future);
   final expenses = await ref.watch(expenseListProvider.future);
+  final startDay =
+      ref.watch(settingsControllerProvider.select((s) => s.monthStartDay));
 
   final months = <DateTime>{};
   for (final budget in budgets) {
-    months.add(DateTime(budget.periodStart.year, budget.periodStart.month));
+    months.add(MonthBounds.monthStart(budget.periodStart, startDay));
   }
   for (final expense in expenses) {
-    months.add(DateTime(expense.spentAt.year, expense.spentAt.month));
+    months.add(MonthBounds.monthStart(expense.spentAt, startDay));
   }
 
   if (months.isEmpty) {
     final now = ref.watch(homeNowProvider);
-    final month = DateTime(now.year, now.month);
+    final month = MonthBounds.monthStart(now, startDay);
     return HomeMonthBounds(earliest: month, latest: month);
   }
 
@@ -68,8 +80,15 @@ final homeDashboardProvider = FutureProvider<HomeDashboard>((ref) async {
   final budgets = await ref.watch(budgetListProvider.future);
   final expenses = await ref.watch(expenseListProvider.future);
   final month = ref.watch(homeSelectedMonthProvider);
+  final startDay =
+      ref.watch(settingsControllerProvider.select((s) => s.monthStartDay));
 
-  return HomeDashboard.from(now: month, budgets: budgets, expenses: expenses);
+  return HomeDashboard.from(
+    now: month,
+    budgets: budgets,
+    expenses: expenses,
+    monthStartDay: startDay,
+  );
 });
 
 final homeProgressProvider = Provider<AsyncValue<HomeProgressSeries>>((ref) {

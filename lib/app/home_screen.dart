@@ -1,41 +1,138 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+class _NavItem {
+  const _NavItem(this.icon, this.filledIcon, this.label);
+
+  final IconData icon;
+  final IconData filledIcon;
+  final String label;
+}
+
+const _navItems = <_NavItem>[
+  _NavItem(Icons.home_outlined, Icons.home, 'Home'),
+  _NavItem(
+    Icons.account_balance_wallet_outlined,
+    Icons.account_balance_wallet,
+    'Budgets',
+  ),
+  _NavItem(Icons.receipt_long_outlined, Icons.receipt_long, 'Expenses'),
+  _NavItem(Icons.savings_outlined, Icons.savings, 'Savings'),
+  _NavItem(Icons.settings_outlined, Icons.settings, 'Settings'),
+];
+
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
+  void _onTap(int index) => navigationShell.goBranch(
+        index,
+        initialLocation: index == navigationShell.currentIndex,
+      );
+
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
       body: navigationShell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: (index) => navigationShell.goBranch(
-          index,
-          initialLocation: index == navigationShell.currentIndex,
+      bottomNavigationBar: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.0,
+        child: Material(
+          color: colorScheme.surface,
+          child: SafeArea(
+            top: false,
+            child: Row(
+              children: [
+                for (var i = 0; i < _navItems.length; i++)
+                  Expanded(
+                    child: _NavDestination(
+                      item: _navItems[i],
+                      selected: i == navigationShell.currentIndex,
+                      colorScheme: colorScheme,
+                      textStyle: textTheme.labelSmall?.copyWith(fontSize: 10) ??
+                          const TextStyle(fontSize: 10),
+                      onTap: () => _onTap(i),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
-          NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            label: 'Budgets',
+      ),
+    );
+  }
+}
+
+class _NavDestination extends StatelessWidget {
+  const _NavDestination({
+    required this.item,
+    required this.selected,
+    required this.colorScheme,
+    required this.textStyle,
+    required this.onTap,
+  });
+
+  final _NavItem item;
+  final bool selected;
+  final ColorScheme colorScheme;
+  final TextStyle textStyle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected
+        ? colorScheme.onSecondaryContainer
+        : colorScheme.onSurfaceVariant;
+    final background =
+        selected ? colorScheme.secondaryContainer : Colors.transparent;
+
+    return Semantics(
+      container: true,
+      selected: selected,
+      button: true,
+      label: item.label,
+      child: SizedBox(
+        height: 60,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(
+                    selected ? item.filledIcon : item.icon,
+                    key: ValueKey(selected),
+                    color: color,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.label,
+                  style: textStyle.copyWith(
+                    color: color,
+                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            label: 'Expenses',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.savings_outlined),
-            label: 'Savings',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Settings',
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -28,6 +28,10 @@ class MoveLeftoverSheet extends ConsumerStatefulWidget {
 }
 
 class _MoveLeftoverSheetState extends ConsumerState<MoveLeftoverSheet> {
+  /// Maximum number of target rows per move. More can be moved with
+  /// additional moves.
+  static const int maxRows = 3;
+
   final List<_AllocationRow> _rows = [_AllocationRow()];
   bool _busy = false;
 
@@ -48,6 +52,9 @@ class _MoveLeftoverSheetState extends ConsumerState<MoveLeftoverSheet> {
   }
 
   void _addRow() {
+    if (_rows.length >= maxRows) {
+      return;
+    }
     setState(() => _rows.add(_AllocationRow()));
   }
 
@@ -150,8 +157,11 @@ class _MoveLeftoverSheetState extends ConsumerState<MoveLeftoverSheet> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Remaining to allocate: ${remaining.toStringAsFixed(2)}',
+                remaining < 0
+                    ? 'Not enough leftover available'
+                    : 'Remaining to allocate: ${remaining.toStringAsFixed(2)}',
                 style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: remaining < 0 ? FontWeight.w600 : FontWeight.w400,
                   color: remaining < 0
                       ? theme.colorScheme.error
                       : theme.colorScheme.onSurfaceVariant,
@@ -178,11 +188,20 @@ class _MoveLeftoverSheetState extends ConsumerState<MoveLeftoverSheet> {
                     ),
                   ),
               if (hasTargets) ...[
-                TextButton.icon(
-                  onPressed: _addRow,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add another target'),
-                ),
+                if (_rows.length < maxRows)
+                  TextButton.icon(
+                    onPressed: _addRow,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add another target'),
+                  )
+                else
+                  Text(
+                    'Up to $maxRows targets per move. '
+                    'Move again for the remainder.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 const SizedBox(height: 8),
               ],
               const SizedBox(height: 8),
@@ -241,13 +260,21 @@ class _AllocationRowEditor extends StatelessWidget {
         Expanded(
           child: DropdownButtonFormField<String>(
             value: row.target,
+            isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Move into',
               border: OutlineInputBorder(),
             ),
             items: [
               for (final entry in targets.entries)
-                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                DropdownMenuItem(
+                  value: entry.key,
+                  child: Text(
+                    entry.value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
             ],
             onChanged: (value) {
               row.target = value;

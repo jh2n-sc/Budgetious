@@ -1,7 +1,9 @@
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/domain/category.dart';
+import 'package:budgetious/core/domain/month_bounds.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
+import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/budget_label_repository.dart';
@@ -47,15 +49,39 @@ final expenseBudgetLabelsProvider = FutureProvider<Map<String, String>>((ref) {
   return ref.watch(budgetLabelRepositoryProvider).fetchBudgetLabels();
 });
 
+/// Default filters: scoped to the current budget month (from its start day
+/// setting) with no explicit to-date. Explicitly picked dates always win.
+ExpenseFilters defaultExpenseFilters(int monthStartDay) {
+  return ExpenseFilters(
+    fromDate: MonthBounds.monthStart(DateTime.now(), monthStartDay),
+  );
+}
+
 final expenseFiltersProvider = StateProvider<ExpenseFilters>((ref) {
-  return const ExpenseFilters();
+  return defaultExpenseFilters(
+    ref.watch(settingsControllerProvider).monthStartDay,
+  );
 });
 
 final filteredExpensesProvider = Provider<AsyncValue<List<Expense>>>((ref) {
   final filters = ref.watch(expenseFiltersProvider);
-  return ref
-      .watch(expenseListProvider)
-      .whenData((expenses) => applyFilters(expenses, filters));
+  final categories =
+      ref.watch(expenseCategoriesProvider).valueOrNull ?? const <Category>[];
+  final categoryLabels = {
+    for (final category in categories) category.id: category.name,
+  };
+  final budgetLabels = ref.watch(expenseBudgetLabelsProvider).valueOrNull ??
+      const <String, String>{};
+  return ref.watch(expenseListProvider).whenData(
+        (expenses) => _sortNewestFirst(
+          applyFilters(
+            expenses,
+            filters,
+            categoryLabels: categoryLabels,
+            budgetLabels: budgetLabels,
+          ),
+        ),
+      );
 });
 
 final filteredTotalProvider = Provider<AsyncValue<double>>((ref) {
@@ -156,3 +182,14 @@ final categoryControllerProvider = Provider<CategoryController>((ref) {
     },
   );
 });
+
+List<Expense> _sortNewestFirst(List<Expense> expenses) {
+  final sorted = [...expenses]..sort((a, b) {
+      final bySpentAt = b.spentAt.compareTo(a.spentAt);
+      if (bySpentAt != 0) {
+        return bySpentAt;
+      }
+      return b.createdAt.compareTo(a.createdAt);
+    });
+  return sorted;
+}

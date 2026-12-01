@@ -6,6 +6,10 @@ import 'package:budgetious/core/secure_storage/secure_token_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
 import 'package:budgetious/features/budgets/data/budget_csv_service.dart';
 import 'package:budgetious/features/budgets/data/budget_repository.dart';
+import 'package:budgetious/features/budgets/presentation/providers.dart';
+import 'package:budgetious/features/expenses/presentation/providers.dart';
+import 'package:budgetious/features/goals/presentation/providers.dart';
+import 'package:budgetious/features/savings/presentation/providers.dart';
 import 'package:budgetious/features/settings/data/backup_service.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -185,6 +189,51 @@ class SyncController extends Notifier<SyncState> {
     );
   }
 
+  /// Best-effort sync on app open: pulls remote changes when a cloud
+  /// provider is already connected. Silent by design (offline-first): a
+  /// missing token or a network error changes nothing locally.
+  ///
+  /// [selectedCloudProviderProvider] is not persisted, so on launch it always
+  /// defaults to Google Drive. A Dropbox-only user therefore falls back to the
+  /// first provider that actually has a stored token.
+  Future<void> syncOnStartup() async {
+    try {
+      final tokenStore = ref.read(secureTokenStoreProvider);
+      final selected = ref.read(selectedCloudProviderProvider);
+
+      if (!await _hasToken(tokenStore, selected)) {
+        final connected = await _firstConnectedProvider(tokenStore);
+        if (connected == null) {
+          // Nobody connected: stay offline, no error surfaced.
+          return;
+        }
+        ref.read(selectedCloudProviderProvider.notifier).state = connected;
+      }
+
+      await syncNow();
+    } catch (_) {
+      // Startup sync must never block or crash the app.
+    }
+  }
+
+  Future<bool> _hasToken(
+      SecureTokenStore tokenStore, CloudProvider provider) async {
+    final token = await tokenStore.readToken(provider.id);
+    return token != null && token.isNotEmpty;
+  }
+
+  /// Returns the first cloud provider that holds a non-empty OAuth token.
+  Future<CloudProvider?> _firstConnectedProvider(
+    SecureTokenStore tokenStore,
+  ) async {
+    for (final provider in CloudProvider.values) {
+      if (await _hasToken(tokenStore, provider)) {
+        return provider;
+      }
+    }
+    return null;
+  }
+
   Future<void> syncNow() async {
     if (state.status.isBusy) {
       return;
@@ -237,6 +286,22 @@ class SyncController extends Notifier<SyncState> {
         await csvStore.writeAll(file, target.headers, merged);
         await store.upload(target.fileName, target.headers, merged);
       }
+
+      // Merged rows were written back into the local CSVs; refresh every
+      // provider that reads them so no view is left stale after a sync.
+      ref
+        ..invalidate(expenseListProvider)
+        ..invalidate(budgetListProvider)
+        ..invalidate(spentByBudgetProvider)
+        ..invalidate(budgetSummariesProvider)
+        ..invalidate(savingsPotsProvider)
+        ..invalidate(availableLeftoverProvider)
+        ..invalidate(goalForMonthProvider)
+        ..invalidate(categoryListProvider)
+        ..invalidate(expenseCategoriesProvider)
+        ..invalidate(expenseBudgetLabelsProvider)
+        ..invalidate(budgetCreditsProvider)
+        ..invalidate(savingsTransactionsProvider);
 
       final conflictMessage = conflicts.isEmpty
           ? null

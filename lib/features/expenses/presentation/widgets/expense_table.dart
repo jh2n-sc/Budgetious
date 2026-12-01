@@ -15,6 +15,7 @@ class ExpenseTable extends ConsumerWidget {
     required this.expenses,
     required this.categoryLabels,
     this.budgetLabels = const {},
+    this.hasSearchQuery = false,
     this.onRowTap,
     this.onRowDelete,
   });
@@ -22,6 +23,7 @@ class ExpenseTable extends ConsumerWidget {
   final List<Expense> expenses;
   final Map<String, String> categoryLabels;
   final Map<String, String> budgetLabels;
+  final bool hasSearchQuery;
   final ValueChanged<Expense>? onRowTap;
   final ValueChanged<Expense>? onRowDelete;
 
@@ -30,6 +32,13 @@ class ExpenseTable extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (expenses.isEmpty) {
+      if (hasSearchQuery) {
+        return const AppEmptyState(
+          title: 'No matching expenses',
+          message: 'Try a different search or clear your filters.',
+          icon: Icons.search_off_outlined,
+        );
+      }
       return const AppEmptyState(
         title: 'No expenses',
         message: 'Add an expense to see it here.',
@@ -80,9 +89,15 @@ class ExpenseTable extends ConsumerWidget {
                   DataCell(
                     Text(
                       expense.note?.isNotEmpty ?? false ? expense.note! : '—',
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  DataCell(CurrencyText(amount: expense.amount)),
+                  DataCell(
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: CurrencyText(amount: expense.amount),
+                    ),
+                  ),
                   if (onRowDelete != null)
                     DataCell(
                       IconButton(

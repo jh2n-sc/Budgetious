@@ -9,8 +9,10 @@ import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../domain/savings_pot.dart';
+import '../domain/savings_transaction.dart';
 import 'providers.dart';
 import 'widgets/move_leftover_sheet.dart';
 import 'widgets/savings_pot_card.dart';
@@ -30,6 +32,13 @@ class SavingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Savings'),
+        actions: [
+          IconButton(
+            tooltip: 'Transaction history',
+            icon: const Icon(Icons.history),
+            onPressed: () => _showHistory(context, ref),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         tooltip: 'Add pot',
@@ -84,9 +93,22 @@ class SavingsScreen extends ConsumerWidget {
 
   Future<void> _refresh(WidgetRef ref) async {
     ref.invalidate(savingsPotsProvider);
+    ref.invalidate(savingsTransactionsProvider);
     ref.invalidate(availableLeftoverProvider);
     ref.invalidate(budgetListProvider);
     ref.invalidate(expenseListProvider);
+  }
+
+  Future<void> _showHistory(BuildContext context, WidgetRef ref) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => const SizedBox(
+        height: 480,
+        child: SavingsHistorySheet(),
+      ),
+    );
   }
 
   Future<void> _addPot(BuildContext context, WidgetRef ref) async {
@@ -279,6 +301,97 @@ class _MoveLeftoverCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Bottom sheet listing timestamped savings transactions, newest first.
+class SavingsHistorySheet extends ConsumerWidget {
+  const SavingsHistorySheet({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final transactions = ref.watch(savingsTransactionsProvider);
+    final pots =
+        ref.watch(savingsPotsProvider).valueOrNull ?? const <SavingsPot>[];
+    final potNames = {for (final pot in pots) pot.id: pot.name};
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Savings history', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            Expanded(
+              child: transactions.when(
+                loading: () => const AppLoadingIndicator(),
+                error: (error, __) => AppEmptyState(
+                  title: 'Could not load history',
+                  message: error.toString(),
+                  icon: Icons.error_outline,
+                ),
+                data: (items) {
+                  if (items.isEmpty) {
+                    return const AppEmptyState(
+                      title: 'No transactions yet',
+                      message:
+                          'Money you add to pots or move from leftover shows '
+                          'up here.',
+                      icon: Icons.history,
+                    );
+                  }
+                  return ListView.builder(
+                    itemCount: items.length,
+                    itemBuilder: (context, index) {
+                      final transaction = items[index];
+                      return _TransactionTile(
+                        transaction: transaction,
+                        potName: potNames[transaction.potId] ?? 'Unknown pot',
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TransactionTile extends StatelessWidget {
+  const _TransactionTile({required this.transaction, required this.potName});
+
+  final SavingsTransaction transaction;
+  final String potName;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final timestamp = DateFormat.yMMMd().add_jm().format(transaction.createdAt);
+
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.savings_outlined),
+      title: Text(potName, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        transaction.note.isEmpty
+            ? timestamp
+            : '${transaction.note} · $timestamp',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: CurrencyText(
+        amount: transaction.amount,
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }

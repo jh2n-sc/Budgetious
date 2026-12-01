@@ -23,8 +23,13 @@ cd budgetious
 flutter config --enable-linux-desktop --enable-windows-desktop
 flutter pub get
 
+# Linux desktop preview (no-root Fedora GTK3 build)
+./tool/build_linux_preview.sh                            # build / rebuild after code changes
+dart run tool/seed_test_data.dart                        # optional: fill with sample data
+./tool/run_linux_preview.sh                              # launch it
+
 # Run
-flutter run -d linux          # desktop preview
+flutter run -d linux          # desktop preview (when system GTK3 dev headers are installed)
 flutter run -d <ios_device>   # iOS simulator/device
 flutter run -d <android_id>   # Android emulator/device
 

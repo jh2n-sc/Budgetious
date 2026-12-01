@@ -177,7 +177,7 @@ class _ProgressChartPainter extends CustomPainter {
     }
 
     if (series.budgetLimit > 0) {
-      _drawDashedLine(
+      _drawSolidLine(
         canvas,
         plot,
         _yFor(series.budgetLimit, maxValue, plot),
@@ -186,7 +186,7 @@ class _ProgressChartPainter extends CustomPainter {
     }
 
     if (goalAmount > 0) {
-      _drawGoalLine(
+      _drawDashedLine(
         canvas,
         plot,
         _yFor(goalAmount, maxValue, plot),
@@ -306,7 +306,7 @@ class _ProgressChartPainter extends CustomPainter {
     }
   }
 
-  void _drawGoalLine(Canvas canvas, Rect plot, double y, Color color) {
+  void _drawSolidLine(Canvas canvas, Rect plot, double y, Color color) {
     final paint = Paint()
       ..color = color
       ..strokeWidth = 2

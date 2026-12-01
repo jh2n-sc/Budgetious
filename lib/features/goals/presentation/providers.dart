@@ -65,6 +65,10 @@ class GoalController {
 final goalControllerProvider = Provider<GoalController>((ref) {
   return GoalController(
     repository: ref.watch(goalRepositoryProvider),
-    onChanged: (month) => ref.invalidate(goalForMonthProvider(month)),
+    // Invalidate the whole family: watchers key on the budget month start,
+    // whose day equals the configured start day, while stored goals normalize
+    // to day 1. Invalidating only the normalized key would leave the widgets
+    // showing a stale goal.
+    onChanged: (_) => ref.invalidate(goalForMonthProvider),
   );
 });

@@ -8,6 +8,7 @@ void main() {
     String? budgetId,
     String categoryId = 'cat-1',
     double amount = 10,
+    String? note = 'note',
     DateTime? spentAt,
   }) {
     final at = DateTime.utc(2026, 3, 15, 12);
@@ -16,7 +17,7 @@ void main() {
       budgetId: budgetId,
       categoryId: categoryId,
       amount: amount,
-      note: 'note',
+      note: note,
       spentAt: spentAt ?? at,
       createdAt: at,
       updatedAt: at,
@@ -88,6 +89,65 @@ void main() {
       expect(identical(result, expenses), isFalse);
       expect(expenses, hasLength(3));
     });
+
+    test('filters by search query across note, category, budget, and amount',
+        () {
+      final searchable = [
+        buildExpense(
+          id: 'coffee',
+          categoryId: 'cat-food',
+          budgetId: 'bud-dining',
+          amount: 4.5,
+          note: 'Morning Latte',
+        ),
+        buildExpense(
+          id: 'train',
+          categoryId: 'cat-transit',
+          budgetId: 'bud-commute',
+          amount: 25,
+          note: null,
+        ),
+      ];
+      const categories = {'cat-food': 'Food & Drink', 'cat-transit': 'Transit'};
+      const budgets = {'bud-dining': 'Dining Out', 'bud-commute': 'Commute'};
+
+      expect(
+        applyFilters(
+          searchable,
+          const ExpenseFilters(searchQuery: 'latte'),
+          categoryLabels: categories,
+          budgetLabels: budgets,
+        ).map((e) => e.id),
+        ['coffee'],
+      );
+      expect(
+        applyFilters(
+          searchable,
+          const ExpenseFilters(searchQuery: '  TRANSIT '),
+          categoryLabels: categories,
+          budgetLabels: budgets,
+        ).map((e) => e.id),
+        ['train'],
+      );
+      expect(
+        applyFilters(
+          searchable,
+          const ExpenseFilters(searchQuery: 'dining'),
+          categoryLabels: categories,
+          budgetLabels: budgets,
+        ).map((e) => e.id),
+        ['coffee'],
+      );
+      expect(
+        applyFilters(
+          searchable,
+          const ExpenseFilters(searchQuery: '4.50'),
+          categoryLabels: categories,
+          budgetLabels: budgets,
+        ).map((e) => e.id),
+        ['coffee'],
+      );
+    });
   });
 
   group('totalSpent', () {
@@ -115,6 +175,8 @@ void main() {
         ExpenseFilters(fromDate: DateTime.utc(2026)).isActive,
         isTrue,
       );
+      expect(const ExpenseFilters(searchQuery: '   ').isActive, isFalse);
+      expect(const ExpenseFilters(searchQuery: 'coffee').isActive, isTrue);
     });
 
     test('value equality', () {

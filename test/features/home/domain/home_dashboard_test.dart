@@ -216,4 +216,176 @@ void main() {
     );
     expect(overspent.leftover, 0);
   });
+
+  group('configurable month start day', () {
+    // With start day 25 the budget month holding Mar 15 2026 runs from
+    // Feb 25 to Mar 25, and the previous one from Jan 25 to Feb 25.
+    HomeDashboard buildWithStartDay({
+      int monthStartDay = 25,
+      List<Expense>? withExpenses,
+    }) {
+      return HomeDashboard.from(
+        now: now,
+        budgets: budgets,
+        expenses: withExpenses ?? expenses,
+        monthStartDay: monthStartDay,
+      );
+    }
+
+    test('month bounds follow the configured start day', () {
+      final dashboard = buildWithStartDay();
+
+      expect(dashboard.currentMonthStart, DateTime(2026, 2, 25));
+      expect(dashboard.currentMonthEndExclusive, DateTime(2026, 3, 25));
+      expect(dashboard.lastMonthStart, DateTime(2026, 1, 25));
+      expect(dashboard.daysInCurrentMonth, 28);
+      expect(dashboard.daysInLastMonth, 31);
+    });
+
+    test('spending is bucketed by budget month, not calendar month', () {
+      final dashboard = buildWithStartDay(
+        withExpenses: [
+          expense(
+            id: 'feb-26',
+            categoryId: 'cat-food',
+            amount: 40,
+            spentAt: DateTime(2026, 2, 26),
+          ),
+          expense(
+            id: 'early-feb',
+            categoryId: 'cat-food',
+            amount: 60,
+            spentAt: DateTime(2026, 2, 20),
+          ),
+          expense(
+            id: 'mar-2',
+            categoryId: 'cat-food',
+            amount: 100,
+            spentAt: DateTime(2026, 3, 2),
+          ),
+          expense(
+            id: 'mar-20',
+            categoryId: 'cat-food',
+            amount: 30,
+            spentAt: DateTime(2026, 3, 20),
+          ),
+          expense(
+            id: 'mar-25',
+            categoryId: 'cat-food',
+            amount: 999,
+            spentAt: DateTime(2026, 3, 25),
+          ),
+        ],
+      );
+
+      // Feb 20 belongs to the previous budget month; Feb 26 and the March
+      // dates up to Mar 24 belong to the current one.
+      expect(dashboard.currentSpend, 170);
+      expect(dashboard.lastSpend, 60);
+      expect(dashboard.categorySpending.single.amount, 170);
+    });
+
+    test('progress indices are relative to the budget month start', () {
+      final series = buildWithStartDay(
+        withExpenses: [
+          expense(
+            id: 'early-feb',
+            categoryId: 'cat-food',
+            amount: 60,
+            spentAt: DateTime(2026, 2, 20),
+          ),
+          expense(
+            id: 'mar-2',
+            categoryId: 'cat-food',
+            amount: 100,
+            spentAt: DateTime(2026, 3, 2),
+          ),
+          expense(
+            id: 'mar-20',
+            categoryId: 'cat-food',
+            amount: 30,
+            spentAt: DateTime(2026, 3, 20),
+          ),
+        ],
+      ).progressFor(null);
+
+      expect(series.daysInCurrentMonth, 28);
+      expect(series.daysInLastMonth, 31);
+
+      // Feb 25 -> Mar 2 is day 5, Feb 25 -> Mar 20 is day 23.
+      expect(series.currentCumulative[4], 0);
+      expect(series.currentCumulative[5], 100);
+      expect(series.currentCumulative[22], 100);
+      expect(series.currentCumulative[23], 130);
+      expect(series.currentCumulative.last, 130);
+
+      // Jan 25 -> Feb 20 is day 26.
+      expect(series.lastCumulative[25], 0);
+      expect(series.lastCumulative[26], 60);
+      expect(series.lastCumulative.last, 60);
+    });
+
+    test('progress series keeps the category ceiling', () {
+      final series = buildWithStartDay().progressFor('cat-food');
+
+      // Both monthly budgets (Mar 1-31 and Feb 1-28) overlap the shifted
+      // Feb 25 - Mar 25 window, so their amounts add up.
+      expect(series.budgetLimit, 1999);
+      expect(
+          buildWithStartDay(monthStartDay: 1)
+              .progressFor('cat-food')
+              .budgetLimit,
+          1000);
+    });
+
+    test('start day 31 in February does not skip a month', () {
+      final dashboard = HomeDashboard.from(
+        now: DateTime(2026, 2, 15),
+        budgets: const [],
+        expenses: [
+          expense(
+            id: 'jan-31',
+            categoryId: 'cat-food',
+            amount: 10,
+            spentAt: DateTime(2026, 1, 31),
+          ),
+          expense(
+            id: 'feb-27',
+            categoryId: 'cat-food',
+            amount: 20,
+            spentAt: DateTime(2026, 2, 27),
+          ),
+          expense(
+            id: 'mar-2',
+            categoryId: 'cat-food',
+            amount: 40,
+            spentAt: DateTime(2026, 3, 2),
+          ),
+        ],
+        monthStartDay: 31,
+      );
+
+      expect(dashboard.currentMonthStart, DateTime(2026, 1, 31));
+      expect(dashboard.currentMonthEndExclusive, DateTime(2026, 2, 28));
+      expect(dashboard.lastMonthStart, DateTime(2025, 12, 31));
+      expect(dashboard.daysInCurrentMonth, 28);
+      expect(dashboard.currentSpend, 30);
+      expect(dashboard.lastSpend, 0);
+    });
+
+    test('start day 1 keeps calendar months', () {
+      final dashboard = buildWithStartDay(monthStartDay: 1);
+
+      expect(dashboard.currentMonthStart, DateTime(2026, 3, 1));
+      expect(dashboard.currentMonthEndExclusive, DateTime(2026, 4, 1));
+      expect(dashboard.lastMonthStart, DateTime(2026, 2, 1));
+      expect(dashboard.daysInCurrentMonth, 31);
+      expect(dashboard.daysInLastMonth, 28);
+    });
+
+    test('monthStartDay is exposed clamped', () {
+      expect(buildWithStartDay().monthStartDay, 25);
+      expect(buildWithStartDay(monthStartDay: 99).monthStartDay, 31);
+    });
+  });
 }

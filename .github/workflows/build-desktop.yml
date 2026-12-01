@@ -33,7 +33,7 @@ jobs:
   build-windows:
     if: ${{ inputs.build_windows }}
     name: Build Windows
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 45
 
     steps:
@@ -92,7 +92,7 @@ jobs:
   build-linux:
     if: ${{ inputs.build_linux }}
     name: Build Linux
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
 
     steps:

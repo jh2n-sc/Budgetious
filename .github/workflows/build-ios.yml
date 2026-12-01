@@ -74,16 +74,33 @@ jobs:
 
       - name: Register OAuth URL scheme in Info.plist
         run: |
-          PLIST="ios/Runner/Info.plist"
-          if ! /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes" "$PLIST" >/dev/null 2>&1; then
-            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" "$PLIST"
-          fi
-          if ! grep -q "<string>budgetious</string>" "$PLIST"; then
-            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" "$PLIST"
-            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLName string app.budgetious.oauth" "$PLIST"
-            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$PLIST"
-            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string budgetious" "$PLIST"
-          fi
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+
+          plist_path = Path("ios/Runner/Info.plist")
+          with plist_path.open("rb") as f:
+              data = plistlib.load(f)
+
+          url_types = data.setdefault("CFBundleURLTypes", [])
+          has_scheme = any(
+              "budgetious" in entry.get("CFBundleURLSchemes", [])
+              for entry in url_types
+              if isinstance(entry, dict)
+          )
+          if not has_scheme:
+              url_types.append(
+                  {
+                      "CFBundleTypeRole": "Editor",
+                      "CFBundleURLName": "app.budgetious.oauth",
+                      "CFBundleURLSchemes": ["budgetious"],
+                  }
+              )
+              with plist_path.open("wb") as f:
+                  plistlib.dump(data, f)
+
+          print("CFBundleURLTypes:", data.get("CFBundleURLTypes"))
+          PY
 
       - name: Get Flutter dependencies
         run: flutter pub get

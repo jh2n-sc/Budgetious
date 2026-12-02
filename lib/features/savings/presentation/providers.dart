@@ -304,6 +304,7 @@ final savingsControllerProvider = Provider<SavingsController>((ref) {
     onChanged: () {
       ref.invalidate(savingsPotsProvider);
       ref.invalidate(savingsTransactionsProvider);
+      ref.invalidate(availableLeftoverProvider);
     },
   );
 });
@@ -375,6 +376,12 @@ final leftoverControllerProvider = Provider<LeftoverController>((ref) {
     repository: ref.watch(leftoverRepositoryProvider),
     savings: ref.watch(savingsControllerProvider),
     budgetCredits: ref.watch(budgetCreditControllerProvider),
-    onChanged: () => ref.invalidate(availableLeftoverProvider),
+    onChanged: () {
+      ref.invalidate(availableLeftoverProvider);
+      ref.invalidate(savingsPotsProvider);
+      ref.invalidate(savingsTransactionsProvider);
+      ref.invalidate(budgetCreditsProvider);
+      ref.invalidate(budgetSummariesProvider);
+    },
   );
 });

@@ -11,6 +11,8 @@ import '../../expenses/presentation/providers.dart';
 import '../../expenses/presentation/widgets/add_expense_fab.dart';
 import '../../goals/presentation/providers.dart';
 import '../../goals/presentation/widgets/monthly_goal_card.dart';
+import '../../home/presentation/providers.dart';
+import '../../savings/presentation/providers.dart';
 import '../domain/budget.dart';
 import 'providers.dart';
 import 'widgets/budget_form.dart';
@@ -164,9 +166,7 @@ class BudgetsScreen extends ConsumerWidget {
       return;
     }
     await ref.read(budgetRepositoryProvider).addMoney(budget.id, amount);
-    ref.invalidate(budgetListProvider);
-    ref.invalidate(spentByBudgetProvider);
-    ref.invalidate(budgetSummariesProvider);
+    _invalidateBudgetDependents(ref);
   }
 
   /// Smooth, borderless bottom-sheet prompt for a single amount. Returns the
@@ -274,10 +274,7 @@ class BudgetsScreen extends ConsumerWidget {
     );
 
     await ref.read(budgetRepositoryProvider).saveBudget(budget);
-    ref.invalidate(budgetListProvider);
-    ref.invalidate(spentByBudgetProvider);
-    ref.invalidate(budgetSummariesProvider);
-    ref.invalidate(expenseBudgetLabelsProvider);
+    _invalidateBudgetDependents(ref);
     navigator.pop();
   }
 
@@ -297,10 +294,18 @@ class BudgetsScreen extends ConsumerWidget {
     }
 
     await ref.read(budgetRepositoryProvider).deleteBudget(budget.id);
-    ref.invalidate(budgetListProvider);
-    ref.invalidate(spentByBudgetProvider);
-    ref.invalidate(budgetSummariesProvider);
-    ref.invalidate(expenseBudgetLabelsProvider);
+    _invalidateBudgetDependents(ref);
+  }
+
+  void _invalidateBudgetDependents(WidgetRef ref) {
+    ref
+      ..invalidate(budgetListProvider)
+      ..invalidate(spentByBudgetProvider)
+      ..invalidate(budgetSummariesProvider)
+      ..invalidate(expenseBudgetLabelsProvider)
+      ..invalidate(availableLeftoverProvider)
+      ..invalidate(homeDashboardProvider)
+      ..invalidate(homeMonthBoundsProvider);
   }
 }
 

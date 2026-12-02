@@ -1,7 +1,7 @@
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_text_field.dart';
-import 'package:budgetious/features/budgets/domain/budget.dart';
+import 'package:budgetious/features/savings/domain/savings_pot.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -13,16 +13,22 @@ class ExpenseForm extends StatefulWidget {
     this.initial,
     required this.categories,
     this.budgets = const {},
-    this.budgetItems = const [],
+    this.savingsPots = const [],
     required this.onSubmit,
+    this.onSubmitWithSavings,
     this.onCancel,
   });
 
   final Expense? initial;
   final List<Category> categories;
   final Map<String, String> budgets;
-  final List<Budget> budgetItems;
+  final List<SavingsPot> savingsPots;
   final ValueChanged<Expense> onSubmit;
+
+  /// Optional callback invoked instead of [onSubmit] when the caller wants to
+  /// know which savings pot (if any) should fund this expense.
+  final void Function(Expense expense, String? savingsPotId)?
+      onSubmitWithSavings;
   final VoidCallback? onCancel;
 
   @override
@@ -38,25 +44,21 @@ class _ExpenseFormState extends State<ExpenseForm> {
   late final TextEditingController _noteController;
   String? _categoryId;
   String? _budgetId;
+  String? _savingsPotId;
   late DateTime _spentAt;
   String? _amountError;
 
-  Map<String, String> get _budgetOptions {
-    if (widget.budgetItems.isNotEmpty) {
-      return {
-        for (final budget in widget.budgetItems) budget.id: budget.name,
-      };
-    }
-    return widget.budgets;
-  }
+  List<SavingsPot> get _fundedPots =>
+      widget.savingsPots.where((pot) => pot.amount > 0).toList(growable: false);
 
-  String? _categoryForBudget(String? budgetId) {
-    if (budgetId == null) {
+  SavingsPot? get _selectedPot {
+    final id = _savingsPotId;
+    if (id == null) {
       return null;
     }
-    for (final budget in widget.budgetItems) {
-      if (budget.id == budgetId) {
-        return budget.categoryId;
+    for (final pot in _fundedPots) {
+      if (pot.id == id) {
+        return pot;
       }
     }
     return null;
@@ -70,22 +72,11 @@ class _ExpenseFormState extends State<ExpenseForm> {
       text: initial == null ? '' : initial.amount.toStringAsFixed(2),
     );
     _noteController = TextEditingController(text: initial?.note ?? '');
+    _categoryId = initial?.categoryId;
+    _budgetId = initial?.budgetId;
     _spentAt = initial?.spentAt ?? DateTime.now();
-
-    final budgetOptions = _budgetOptions;
-    if (budgetOptions.isNotEmpty) {
-      final initialBudgetId = initial?.budgetId;
-      _budgetId = (initialBudgetId != null &&
-              budgetOptions.containsKey(initialBudgetId))
-          ? initialBudgetId
-          : budgetOptions.keys.first;
-      _categoryId = _categoryForBudget(_budgetId) ??
-          initial?.categoryId ??
-          (widget.categories.isNotEmpty ? widget.categories.first.id : null);
-    } else {
-      _budgetId = null;
-      _categoryId = initial?.categoryId ??
-          (widget.categories.isNotEmpty ? widget.categories.first.id : null);
+    if (_categoryId == null && widget.categories.isNotEmpty) {
+      _categoryId = widget.categories.first.id;
     }
   }
 
@@ -98,8 +89,9 @@ class _ExpenseFormState extends State<ExpenseForm> {
 
   @override
   Widget build(BuildContext context) {
-    final budgetOptions = _budgetOptions;
-    final useBudgets = budgetOptions.isNotEmpty;
+    final fundedPots = _fundedPots;
+    final showSavingsOption = widget.initial == null && fundedPots.isNotEmpty;
+    final paidFromSavings = _savingsPotId != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -123,41 +115,73 @@ class _ExpenseFormState extends State<ExpenseForm> {
           },
         ),
         const SizedBox(height: 16),
-        if (useBudgets)
-          DropdownButtonFormField<String>(
+        DropdownButtonFormField<String>(
+          value: _categoryId,
+          decoration: const InputDecoration(
+            labelText: 'Category',
+            border: _roundedBorder,
+          ),
+          isExpanded: true,
+          items: [
+            for (final category in widget.categories)
+              DropdownMenuItem(value: category.id, child: Text(category.name)),
+          ],
+          onChanged: (value) => setState(() => _categoryId = value),
+        ),
+        if (widget.budgets.isNotEmpty && !paidFromSavings) ...[
+          const SizedBox(height: 16),
+          DropdownButtonFormField<String?>(
             value: _budgetId,
             decoration: const InputDecoration(
-              labelText: 'Budget',
+              labelText: 'Budget (optional)',
               border: _roundedBorder,
             ),
             isExpanded: true,
             items: [
-              for (final entry in budgetOptions.entries)
-                DropdownMenuItem<String>(
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text('No budget'),
+              ),
+              for (final entry in widget.budgets.entries)
+                DropdownMenuItem<String?>(
                   value: entry.key,
                   child: Text(entry.value),
                 ),
             ],
-            onChanged: (value) => setState(() {
-              _budgetId = value;
-              _categoryId = _categoryForBudget(value) ?? _categoryId;
-            }),
-          )
-        else
-          DropdownButtonFormField<String>(
-            value: _categoryId,
+            onChanged: (value) => setState(() => _budgetId = value),
+          ),
+        ],
+        if (showSavingsOption) ...[
+          const SizedBox(height: 16),
+          DropdownButtonFormField<String?>(
+            value: _savingsPotId,
             decoration: const InputDecoration(
-              labelText: 'Category',
+              labelText: 'Take from savings (optional)',
               border: _roundedBorder,
             ),
             isExpanded: true,
             items: [
-              for (final category in widget.categories)
-                DropdownMenuItem(
-                    value: category.id, child: Text(category.name)),
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text('Do not use savings'),
+              ),
+              for (final pot in fundedPots)
+                DropdownMenuItem<String?>(
+                  value: pot.id,
+                  child: Text(
+                    '${pot.name} (${pot.amount.toStringAsFixed(2)})',
+                  ),
+                ),
             ],
-            onChanged: (value) => setState(() => _categoryId = value),
+            onChanged: (value) => setState(() {
+              _savingsPotId = value;
+              if (value != null) {
+                _budgetId = null;
+              }
+              _amountError = null;
+            }),
           ),
+        ],
         const SizedBox(height: 16),
         InkWell(
           onTap: _pickDate,
@@ -224,7 +248,15 @@ class _ExpenseFormState extends State<ExpenseForm> {
       return;
     }
 
-    final categoryId = _categoryForBudget(_budgetId) ?? _categoryId;
+    final selectedPot = _selectedPot;
+    if (selectedPot != null && amount > selectedPot.amount) {
+      setState(
+        () => _amountError = 'Exceeds "${selectedPot.name}" savings balance',
+      );
+      return;
+    }
+
+    final categoryId = _categoryId;
     if (categoryId == null) {
       return;
     }
@@ -233,17 +265,22 @@ class _ExpenseFormState extends State<ExpenseForm> {
     final note = _noteController.text.trim();
     final initial = widget.initial;
 
-    widget.onSubmit(
-      Expense(
-        id: initial?.id ?? now.microsecondsSinceEpoch.toString(),
-        budgetId: _budgetId,
-        categoryId: categoryId,
-        amount: amount,
-        note: note.isEmpty ? null : note,
-        spentAt: _spentAt,
-        createdAt: initial?.createdAt ?? now,
-        updatedAt: now,
-      ),
+    final expense = Expense(
+      id: initial?.id ?? now.microsecondsSinceEpoch.toString(),
+      budgetId: selectedPot != null ? null : _budgetId,
+      categoryId: categoryId,
+      amount: amount,
+      note: note.isEmpty ? null : note,
+      spentAt: _spentAt,
+      createdAt: initial?.createdAt ?? now,
+      updatedAt: now,
     );
+
+    final withSavings = widget.onSubmitWithSavings;
+    if (withSavings != null) {
+      withSavings(expense, _savingsPotId);
+    } else {
+      widget.onSubmit(expense);
+    }
   }
 }

@@ -10,9 +10,14 @@ import 'package:budgetious/features/expenses/presentation/providers.dart';
 import 'package:budgetious/features/expenses/presentation/widgets/expense_form.dart';
 import 'package:budgetious/features/home/presentation/home_dashboard_screen.dart';
 import 'package:budgetious/features/home/presentation/providers.dart';
+import 'package:budgetious/features/savings/domain/savings_pot.dart';
+import 'package:budgetious/features/savings/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _MockSavingsController extends Mock implements SavingsController {}
 
 class _FakeExpenseRepository extends ExpenseRepository {
   _FakeExpenseRepository()
@@ -56,6 +61,7 @@ void main() {
           expenseBudgetLabelsProvider.overrideWith(
             (ref) => const <String, String>{},
           ),
+          savingsPotsProvider.overrideWith((ref) => const <SavingsPot>[]),
           expenseRepositoryProvider.overrideWithValue(repository),
           homeNowProvider.overrideWithValue(DateTime(2026, 3, 15)),
         ],
@@ -97,9 +103,18 @@ void main() {
     expect(find.byType(ExpenseForm), findsNothing);
   });
 
-  testWidgets('home FAB uses budgets instead of categories when budgets exist',
+  testWidgets('home FAB shows Category, Budget, and Take from savings options',
       (tester) async {
     final repository = _FakeExpenseRepository();
+    final savingsController = _MockSavingsController();
+    when(
+      () => savingsController.withdraw(
+        any(),
+        any(),
+        note: any(named: 'note'),
+      ),
+    ).thenAnswer((_) async {});
+
     final budgets = [
       Budget(
         id: 'budget-groceries',
@@ -108,6 +123,15 @@ void main() {
         amount: 500,
         periodStart: DateTime(2026, 3, 1),
         periodEnd: DateTime(2026, 3, 31),
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      ),
+    ];
+    final pots = [
+      SavingsPot(
+        id: 'pot-1',
+        name: 'Emergency',
+        amount: 200,
         createdAt: timestamp,
         updatedAt: timestamp,
       ),
@@ -123,6 +147,8 @@ void main() {
           expenseBudgetLabelsProvider.overrideWith(
             (ref) => const {'budget-groceries': 'Monthly groceries'},
           ),
+          savingsPotsProvider.overrideWith((ref) => pots),
+          savingsControllerProvider.overrideWithValue(savingsController),
           expenseRepositoryProvider.overrideWithValue(repository),
           homeNowProvider.overrideWithValue(DateTime(2026, 3, 15)),
         ],
@@ -138,17 +164,29 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ExpenseForm), findsOneWidget);
-    expect(find.text('Budget'), findsOneWidget);
-    expect(find.text('Category'), findsNothing);
-    expect(find.text('Monthly groceries'), findsOneWidget);
+    expect(find.text('Category'), findsOneWidget);
+    expect(find.text('Budget (optional)'), findsOneWidget);
+    expect(find.text('Take from savings (optional)'), findsOneWidget);
+
+    // Choose to pay from savings pot.
+    await tester.tap(find.text('Do not use savings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Emergency (200.00)').last);
+    await tester.pumpAndSettle();
+
+    // Budget dropdown hides when paid from savings.
+    expect(find.text('Budget (optional)'), findsNothing);
 
     await tester.enterText(find.widgetWithText(TextField, 'Amount'), '45.00');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
     expect(repository.saved, hasLength(1));
-    expect(repository.saved.single.budgetId, 'budget-groceries');
+    expect(repository.saved.single.budgetId, isNull);
     expect(repository.saved.single.categoryId, 'cat-food');
     expect(repository.saved.single.amount, 45.0);
+    verify(
+      () => savingsController.withdraw('pot-1', 45.0, note: 'Expense'),
+    ).called(1);
   });
 }

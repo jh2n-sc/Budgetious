@@ -1,4 +1,5 @@
-import 'package:budgetious/features/budgets/presentation/providers.dart';
+import 'package:budgetious/features/savings/domain/savings_pot.dart';
+import 'package:budgetious/features/savings/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,31 +7,42 @@ import '../../domain/expense.dart';
 import '../providers.dart';
 import 'expense_form.dart';
 
-/// Opens the add/edit expense sheet with the budgets and categories the
-/// form needs. Returns once the sheet is closed.
+/// Opens the add/edit expense sheet with the categories, budget labels, and
+/// savings pots the form needs. Returns once the sheet is closed.
 Future<void> showAddExpenseSheet(
   BuildContext context,
   WidgetRef ref, {
   Expense? initial,
 }) async {
-  final budgetItems = await ref.read(budgetListProvider.future);
-  if (!context.mounted) {
-    return;
-  }
   final categories = await ref.read(expenseCategoriesProvider.future);
   if (!context.mounted) {
     return;
   }
-  if (initial == null && budgetItems.isEmpty && categories.isEmpty) {
+  if (initial == null && categories.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Create a budget or category before adding an expense.'),
+        content: Text('Create a category before adding an expense.'),
       ),
     );
     return;
   }
 
-  final budgets = {for (final b in budgetItems) b.id: b.name};
+  final budgets = await ref.read(expenseBudgetLabelsProvider.future);
+  if (!context.mounted) {
+    return;
+  }
+
+  var savingsPots = const <SavingsPot>[];
+  if (initial == null) {
+    try {
+      savingsPots = await ref.read(savingsPotsProvider.future);
+    } catch (_) {
+      savingsPots = const <SavingsPot>[];
+    }
+    if (!context.mounted) {
+      return;
+    }
+  }
 
   await showModalBottomSheet<void>(
     context: context,
@@ -49,10 +61,18 @@ Future<void> showAddExpenseSheet(
             initial: initial,
             categories: categories,
             budgets: budgets,
-            budgetItems: budgetItems,
+            savingsPots: savingsPots,
             onCancel: () => Navigator.of(sheetContext).pop(),
-            onSubmit: (expense) async {
+            onSubmit: (_) {},
+            onSubmitWithSavings: (expense, savingsPotId) async {
               await ref.read(expenseControllerProvider).save(expense);
+              if (savingsPotId != null) {
+                await ref.read(savingsControllerProvider).withdraw(
+                      savingsPotId,
+                      expense.amount,
+                      note: expense.note ?? 'Expense',
+                    );
+              }
               if (sheetContext.mounted) {
                 Navigator.of(sheetContext).pop();
               }

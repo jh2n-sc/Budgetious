@@ -3,6 +3,8 @@ import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/domain/month_bounds.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
+import 'package:budgetious/features/home/presentation/providers.dart';
+import 'package:budgetious/features/savings/presentation/providers.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -46,6 +48,7 @@ final expenseCategoriesProvider = FutureProvider<List<Category>>((ref) {
 });
 
 final expenseBudgetLabelsProvider = FutureProvider<Map<String, String>>((ref) {
+  ref.watch(budgetListProvider);
   return ref.watch(budgetLabelRepositoryProvider).fetchBudgetLabels();
 });
 
@@ -116,6 +119,9 @@ final expenseControllerProvider = Provider<ExpenseController>((ref) {
       ref.invalidate(expenseListProvider);
       ref.invalidate(spentByBudgetProvider);
       ref.invalidate(budgetSummariesProvider);
+      ref.invalidate(availableLeftoverProvider);
+      ref.invalidate(homeDashboardProvider);
+      ref.invalidate(homeMonthBoundsProvider);
     },
   );
 });
@@ -183,6 +189,7 @@ final categoryControllerProvider = Provider<CategoryController>((ref) {
     onChanged: () {
       ref.invalidate(expenseCategoriesProvider);
       ref.invalidate(categoryListProvider);
+      ref.invalidate(homeDashboardProvider);
     },
   );
 });

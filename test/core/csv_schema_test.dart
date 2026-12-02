@@ -2,8 +2,8 @@ import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('schema version is 5', () {
-    expect(CsvSchema.schemaVersion, 5);
+  test('schema version is 6', () {
+    expect(CsvSchema.schemaVersion, 6);
   });
 
   test('budget columns match the canonical layout', () {
@@ -30,6 +30,7 @@ void main() {
       'spentAt',
       'createdAt',
       'updatedAt',
+      'title',
     ]);
   });
 

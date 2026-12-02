@@ -59,6 +59,7 @@ class ExpenseTable extends ConsumerWidget {
             color: theme.colorScheme.onSurfaceVariant,
           ),
           columns: [
+            const DataColumn(label: Text('Title')),
             const DataColumn(label: Text('Category')),
             const DataColumn(label: Text('Budget')),
             const DataColumn(label: Text('Date')),
@@ -72,6 +73,12 @@ class ExpenseTable extends ConsumerWidget {
                 onSelectChanged:
                     onRowTap == null ? null : (_) => onRowTap!(expense),
                 cells: [
+                  DataCell(
+                    Text(
+                      expense.title?.isNotEmpty ?? false ? expense.title! : '—',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                   DataCell(
                     _CategoryCell(
                       label: categoryLabels[expense.categoryId] ?? '—',

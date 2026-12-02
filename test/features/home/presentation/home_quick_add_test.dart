@@ -103,7 +103,8 @@ void main() {
     expect(find.byType(ExpenseForm), findsNothing);
   });
 
-  testWidgets('home FAB shows Category, Budget, and Take from savings options',
+  testWidgets(
+      'home FAB swaps the budget dropdown for savings pots when "Use savings" is checked',
       (tester) async {
     final repository = _FakeExpenseRepository();
     final savingsController = _MockSavingsController();
@@ -166,19 +167,25 @@ void main() {
     expect(find.byType(ExpenseForm), findsOneWidget);
     expect(find.text('Category'), findsOneWidget);
     expect(find.text('Budget (optional)'), findsOneWidget);
-    expect(find.text('Take from savings (optional)'), findsOneWidget);
+    expect(find.text('Use savings'), findsOneWidget);
 
-    // Choose to pay from savings pot.
-    await tester.tap(find.text('Do not use savings'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Emergency (200.00)').last);
+    // Pay from the savings pot instead of a budget.
+    await tester.tap(find.text('Use savings'));
     await tester.pumpAndSettle();
 
-    // Budget dropdown hides when paid from savings.
+    // The budget dropdown becomes the savings pot dropdown.
     expect(find.text('Budget (optional)'), findsNothing);
+    expect(find.text('Savings pot'), findsOneWidget);
+    expect(find.text('Emergency (200.00)'), findsOneWidget);
 
     await tester.enterText(find.widgetWithText(TextField, 'Amount'), '45.00');
-    await tester.tap(find.text('Save'));
+    await tester.drag(
+        find.byType(SingleChildScrollView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    final saveButton = find.widgetWithText(FilledButton, 'Save');
+    await tester.ensureVisible(saveButton);
+    await tester.pumpAndSettle();
+    await tester.tap(saveButton);
     await tester.pumpAndSettle();
 
     expect(repository.saved, hasLength(1));

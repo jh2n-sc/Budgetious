@@ -1,11 +1,10 @@
-import 'package:budgetious/core/csv/csv_schema.dart';
-
 class Expense {
   const Expense({
     required this.id,
     this.budgetId,
     required this.categoryId,
     required this.amount,
+    this.title,
     this.note,
     required this.spentAt,
     required this.createdAt,
@@ -16,6 +15,7 @@ class Expense {
   final String? budgetId;
   final String categoryId;
   final double amount;
+  final String? title;
   final String? note;
   final DateTime spentAt;
   final DateTime createdAt;
@@ -26,6 +26,7 @@ class Expense {
     String? budgetId,
     String? categoryId,
     double? amount,
+    String? title,
     String? note,
     DateTime? spentAt,
     DateTime? createdAt,
@@ -36,6 +37,7 @@ class Expense {
       budgetId: budgetId ?? this.budgetId,
       categoryId: categoryId ?? this.categoryId,
       amount: amount ?? this.amount,
+      title: title ?? this.title,
       note: note ?? this.note,
       spentAt: spentAt ?? this.spentAt,
       createdAt: createdAt ?? this.createdAt,
@@ -49,6 +51,7 @@ class Expense {
       'budgetId': budgetId,
       'categoryId': categoryId,
       'amount': amount,
+      'title': title,
       'note': note,
       'spentAt': spentAt.toIso8601String(),
       'createdAt': createdAt.toIso8601String(),
@@ -62,6 +65,7 @@ class Expense {
       budgetId: _optionalString(map['budgetId']),
       categoryId: map['categoryId'] as String,
       amount: _parseDouble(map['amount']),
+      title: _optionalString(map['title']),
       note: _optionalString(map['note']),
       spentAt: DateTime.parse(map['spentAt'] as String),
       createdAt: DateTime.parse(map['createdAt'] as String),
@@ -79,14 +83,16 @@ class Expense {
       spentAt.toIso8601String(),
       createdAt.toIso8601String(),
       updatedAt.toIso8601String(),
+      title ?? '',
     ];
   }
 
   factory Expense.fromCsvRow(List<String> row) {
-    if (row.length < CsvSchema.expenseColumns.length) {
+    const legacyColumnCount = 8;
+    if (row.length < legacyColumnCount) {
       throw ArgumentError(
-        'Invalid expense CSV row: expected '
-        '${CsvSchema.expenseColumns.length} columns, got ${row.length}.',
+        'Invalid expense CSV row: expected at least '
+        '$legacyColumnCount columns, got ${row.length}.',
       );
     }
 
@@ -99,6 +105,7 @@ class Expense {
       spentAt: DateTime.parse(row[5]),
       createdAt: DateTime.parse(row[6]),
       updatedAt: DateTime.parse(row[7]),
+      title: row.length > legacyColumnCount ? _optionalString(row[8]) : null,
     );
   }
 

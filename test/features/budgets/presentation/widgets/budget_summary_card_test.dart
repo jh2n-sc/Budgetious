@@ -51,7 +51,7 @@ void main() {
     expect(find.text('No budget selected'), findsOneWidget);
   });
 
-  testWidgets('renders remaining and spent for a loaded budget',
+  testWidgets('renders remaining and starting budget for a loaded budget',
       (tester) async {
     await tester.pumpWidget(
       wrap(
@@ -65,9 +65,9 @@ void main() {
     expect(find.text('Food'), findsOneWidget);
     expect(find.text('Groceries'), findsOneWidget);
     expect(find.text('Remaining'), findsOneWidget);
-    expect(find.text('Spent'), findsOneWidget);
+    expect(find.text('Budget'), findsOneWidget);
     expect(find.textContaining('300.00'), findsOneWidget);
-    expect(find.textContaining('200.00'), findsOneWidget);
+    expect(find.textContaining('500.00'), findsOneWidget);
     expect(find.text('Over budget'), findsNothing);
   });
 

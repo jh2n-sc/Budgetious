@@ -18,12 +18,13 @@ void main() {
     icon: 'groceries',
   );
 
-  Expense buildExpense({String? note, String? budgetId}) {
+  Expense buildExpense({String? title, String? note, String? budgetId}) {
     return Expense(
       id: 'exp-1',
       budgetId: budgetId,
       categoryId: category.id,
       amount: 24.5,
+      title: title,
       note: note,
       spentAt: spentAt,
       createdAt: spentAt,
@@ -42,6 +43,7 @@ void main() {
 
   Future<void> pumpItem(
     WidgetTester tester, {
+    String? title,
     String? note,
     String? budgetLabel,
     VoidCallback? onTap,
@@ -50,7 +52,7 @@ void main() {
     return tester.pumpWidget(
       wrap(
         ExpenseListItem(
-          expense: buildExpense(note: note),
+          expense: buildExpense(title: title, note: note),
           categoryLabel: 'Groceries',
           budgetLabel: budgetLabel,
           onTap: onTap,
@@ -112,8 +114,7 @@ void main() {
     expect(tapped, isTrue);
   });
 
-  testWidgets('uses note as title and places category + date below amount row',
-      (
+  testWidgets('uses expense title as row title and shows note below meta row', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
@@ -122,7 +123,8 @@ void main() {
 
     await pumpItem(
       tester,
-      note: 'Beef steak muah',
+      title: 'Beef steak muah',
+      note: 'Dinner with friends at the steakhouse',
       budgetLabel: 'Food budget',
       onDelete: () {},
     );
@@ -132,8 +134,13 @@ void main() {
     final metaRect = tester.getRect(
       find.text('Groceries • Mar 15, 2026 • Food budget'),
     );
+    final noteRect = tester.getRect(
+      find.text('Dinner with friends at the steakhouse'),
+    );
 
     expect(metaRect.top, greaterThan(amountRect.bottom));
+    expect(noteRect.top, greaterThan(metaRect.bottom));
     expect(metaRect.left, closeTo(titleRect.left, 0.5));
+    expect(noteRect.left, closeTo(titleRect.left, 0.5));
   });
 }

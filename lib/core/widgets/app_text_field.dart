@@ -11,6 +11,9 @@ class AppTextField extends StatefulWidget {
     this.suffixIcon,
     this.obscureText = false,
     this.keyboardType,
+    this.maxLength,
+    this.minLines,
+    this.maxLines = 1,
     this.onChanged,
     this.textInputAction,
     this.onSubmitted,
@@ -24,6 +27,9 @@ class AppTextField extends StatefulWidget {
   final Widget? suffixIcon;
   final bool obscureText;
   final TextInputType? keyboardType;
+  final int? maxLength;
+  final int? minLines;
+  final int? maxLines;
   final ValueChanged<String>? onChanged;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onSubmitted;
@@ -65,6 +71,9 @@ class _AppTextFieldState extends State<AppTextField> {
       focusNode: _focusNode,
       obscureText: widget.obscureText,
       keyboardType: widget.keyboardType,
+      maxLength: widget.maxLength,
+      minLines: widget.minLines,
+      maxLines: widget.maxLines,
       textInputAction: widget.textInputAction,
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,

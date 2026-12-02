@@ -73,6 +73,7 @@ void main() {
       spentAt.toIso8601String(),
       createdAt.toIso8601String(),
       updatedAt.toIso8601String(),
+      '',
     ]);
     expect(CsvSchema.expenseColumns.length, expense.toCsvRow().length);
   });

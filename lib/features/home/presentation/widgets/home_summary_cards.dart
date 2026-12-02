@@ -105,7 +105,7 @@ class SpendTrendCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  'leftover',
+                  'left',
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
                         color: pillColor,
                       ),

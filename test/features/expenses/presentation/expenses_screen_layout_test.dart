@@ -68,7 +68,7 @@ void main() {
     await pumpScreen(tester);
 
     final totalLabel = tester.getRect(find.text('Total'));
-    final rowTitle = tester.getRect(find.text('Note exp-1').first);
+    final rowTitle = tester.getRect(find.text('Groceries').first);
 
     expect(totalLabel.left, closeTo(rowTitle.left, 0.5));
   });

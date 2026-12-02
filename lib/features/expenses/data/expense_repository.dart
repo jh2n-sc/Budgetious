@@ -59,8 +59,16 @@ class ExpenseRepository {
   }
 
   Expense _expenseFromRow(Map<String, String> row) {
+    final hasTitleColumn = row.containsKey('title');
+    final migratedRow = hasTitleColumn
+        ? row
+        : <String, String>{
+            ...row,
+            'title': row['note'] ?? '',
+            'note': '',
+          };
     final values = CsvSchema.expenseColumns
-        .map((column) => row[column] ?? '')
+        .map((column) => migratedRow[column] ?? '')
         .toList(growable: false);
     return Expense.fromCsvRow(values);
   }

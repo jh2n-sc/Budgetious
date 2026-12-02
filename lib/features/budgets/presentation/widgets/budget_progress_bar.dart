@@ -5,12 +5,17 @@ class BudgetProgressBar extends StatelessWidget {
     super.key,
     required this.remainingRatio,
     this.overBudget = false,
+    this.categoryColor,
   });
 
   /// Fraction of the budget remaining (`1.0` when nothing is spent, `0.0`
   /// when depleted or overspent).
   final double remainingRatio;
   final bool overBudget;
+
+  /// Colour of the budget's category. When given, the bar is filled with it so
+  /// the bar matches the category chip shown on the same card.
+  final Color? categoryColor;
 
   @override
   Widget build(BuildContext context) {
@@ -21,6 +26,8 @@ class BudgetProgressBar extends StatelessWidget {
     final Color color;
     if (isDepleted) {
       color = scheme.error;
+    } else if (categoryColor != null) {
+      color = categoryColor!;
     } else if (clamped <= 0.25) {
       color = scheme.secondary;
     } else {

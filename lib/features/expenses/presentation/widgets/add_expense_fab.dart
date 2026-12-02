@@ -70,7 +70,7 @@ Future<void> showAddExpenseSheet(
                 await ref.read(savingsControllerProvider).withdraw(
                       savingsPotId,
                       expense.amount,
-                      note: expense.note ?? 'Expense',
+                      note: expense.title ?? expense.note ?? 'Expense',
                     );
               }
               if (sheetContext.mounted) {

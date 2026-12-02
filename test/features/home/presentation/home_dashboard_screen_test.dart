@@ -182,7 +182,7 @@ void main() {
     await tester.pumpWidget(wrap(container));
     await tester.pumpAndSettle();
 
-    expect(find.text('leftover'), findsOneWidget);
+    expect(find.text('left'), findsOneWidget);
     expect(find.text(r'$1,150.00'), findsOneWidget);
     expect(find.byIcon(Icons.account_balance_wallet_outlined), findsOneWidget);
   });
@@ -198,7 +198,7 @@ void main() {
     await tester.pumpWidget(wrap(container));
     await tester.pumpAndSettle();
 
-    expect(find.text('leftover'), findsOneWidget);
+    expect(find.text('left'), findsOneWidget);
     expect(find.text(r'$0.00'), findsOneWidget);
     expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
   });

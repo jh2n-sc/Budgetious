@@ -95,6 +95,10 @@ bool _matchesQuery(
   required Map<String, String> categoryLabels,
   required Map<String, String> budgetLabels,
 }) {
+  final title = expense.title;
+  if (title != null && title.toLowerCase().contains(query)) {
+    return true;
+  }
   final note = expense.note;
   if (note != null && note.toLowerCase().contains(query)) {
     return true;

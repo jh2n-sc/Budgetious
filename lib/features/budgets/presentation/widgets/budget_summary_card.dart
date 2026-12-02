@@ -105,14 +105,14 @@ class BudgetSummaryCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    'Spent',
+                    'Budget',
                     style: Theme.of(context)
                         .textTheme
                         .labelSmall
                         ?.copyWith(color: scheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 2),
-                  CurrencyText(amount: value.totalSpent),
+                  CurrencyText(amount: value.budget.amount),
                 ],
               ),
             ],
@@ -121,6 +121,9 @@ class BudgetSummaryCard extends ConsumerWidget {
           BudgetProgressBar(
             remainingRatio: value.remainingRatio,
             overBudget: value.isOverBudget,
+            categoryColor: category == null
+                ? null
+                : CategoryIcons.colorFor(category.colorValue),
           ),
           if (value.isOverBudget) ...[
             const SizedBox(height: 6),

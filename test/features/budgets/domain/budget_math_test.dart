@@ -44,6 +44,21 @@ void main() {
 
     expect(summary.remaining, -100);
     expect(summary.spentRatio, 1);
+    expect(summary.remainingRatio, 0);
     expect(summary.isOverBudget, isTrue);
+  });
+
+  test('remainingRatio is 1 when unspent, tracks remaining, and clamps to 0',
+      () {
+    expect(BudgetMath.remainingRatio(budget, 0), 1.0);
+    expect(BudgetMath.remainingRatio(budget, 200), 0.6);
+    expect(BudgetMath.remainingRatio(budget, 500), 0.0);
+    expect(BudgetMath.remainingRatio(budget, 650), 0.0);
+    expect(BudgetMath.remainingRatio(budget.copyWith(amount: 0), 0), 0.0);
+
+    final credited =
+        BudgetSummary(budget: budget, totalSpent: 250, credit: 500);
+    expect(credited.remainingRatio, 0.75);
+    expect(BudgetSummary(budget: budget, totalSpent: 0).remainingRatio, 1.0);
   });
 }

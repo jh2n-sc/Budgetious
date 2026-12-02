@@ -3,21 +3,25 @@ import 'package:flutter/material.dart';
 class BudgetProgressBar extends StatelessWidget {
   const BudgetProgressBar({
     super.key,
-    required this.ratio,
+    required this.remainingRatio,
     this.overBudget = false,
   });
 
-  final double ratio;
+  /// Fraction of the budget remaining (`1.0` when nothing is spent, `0.0`
+  /// when depleted or overspent).
+  final double remainingRatio;
   final bool overBudget;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final clamped = remainingRatio.clamp(0.0, 1.0).toDouble();
+    final isDepleted = overBudget || clamped <= 0.0;
 
     final Color color;
-    if (overBudget || ratio >= 1.0) {
+    if (isDepleted) {
       color = scheme.error;
-    } else if (ratio >= 0.75) {
+    } else if (clamped <= 0.25) {
       color = scheme.secondary;
     } else {
       color = scheme.primary;
@@ -26,9 +30,10 @@ class BudgetProgressBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(999),
       child: LinearProgressIndicator(
-        value: ratio.clamp(0.0, 1.0).toDouble(),
+        value: overBudget ? 0.0 : clamped,
         minHeight: 8,
-        backgroundColor: scheme.surfaceContainerHighest,
+        backgroundColor:
+            isDepleted ? scheme.errorContainer : scheme.surfaceContainerHighest,
         color: color,
       ),
     );

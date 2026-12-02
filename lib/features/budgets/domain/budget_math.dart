@@ -12,6 +12,15 @@ abstract final class BudgetMath {
     return (totalSpent / budget.amount).clamp(0.0, 1.0).toDouble();
   }
 
+  static double remainingRatio(Budget budget, double totalSpent) {
+    if (budget.amount <= 0) {
+      return 0.0;
+    }
+    return ((budget.amount - totalSpent) / budget.amount)
+        .clamp(0.0, 1.0)
+        .toDouble();
+  }
+
   static bool isOverBudget(Budget budget, double totalSpent) {
     return totalSpent > budget.amount;
   }
@@ -37,6 +46,13 @@ class BudgetSummary {
       return totalSpent > 0 ? 1.0 : 0.0;
     }
     return (totalSpent / availableAmount).clamp(0.0, 1.0).toDouble();
+  }
+
+  double get remainingRatio {
+    if (availableAmount <= 0) {
+      return 0.0;
+    }
+    return (remaining / availableAmount).clamp(0.0, 1.0).toDouble();
   }
 
   bool get isOverBudget => totalSpent > availableAmount;

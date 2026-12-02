@@ -25,20 +25,22 @@ void main() {
     return tester.widget<ListView>(find.byType(ListView));
   }
 
-  Color progressColor(WidgetTester tester) {
-    final indicator = tester.widget<LinearProgressIndicator>(
+  LinearProgressIndicator progressIndicator(WidgetTester tester) {
+    return tester.widget<LinearProgressIndicator>(
       find.byType(LinearProgressIndicator),
     );
-    return indicator.color!;
   }
 
-  Widget wrapProgress(double ratio, {bool overBudget = false}) {
+  Widget wrapProgress(double remainingRatio, {bool overBudget = false}) {
     return MaterialApp(
       theme: AppTheme.light,
       home: Scaffold(
         body: Padding(
           padding: const EdgeInsets.all(16),
-          child: BudgetProgressBar(ratio: ratio, overBudget: overBudget),
+          child: BudgetProgressBar(
+            remainingRatio: remainingRatio,
+            overBudget: overBudget,
+          ),
         ),
       ),
     );
@@ -68,31 +70,57 @@ void main() {
     expect(padding.bottom, 88);
   });
 
-  testWidgets('BudgetProgressBar is emerald below 75%', (tester) async {
-    await tester.pumpWidget(wrapProgress(0.4));
-    expect(progressColor(tester), AppTheme.light.colorScheme.primary);
-  });
-
-  testWidgets('BudgetProgressBar is warm amber from 75%', (tester) async {
-    await tester.pumpWidget(wrapProgress(0.8));
-    expect(progressColor(tester), AppTheme.light.colorScheme.secondary);
-  });
-
-  testWidgets('BudgetProgressBar is error at or above 100%', (tester) async {
+  testWidgets('BudgetProgressBar is full emerald when nothing is spent',
+      (tester) async {
     await tester.pumpWidget(wrapProgress(1.0));
-    expect(progressColor(tester), AppTheme.light.colorScheme.error);
+    final indicator = progressIndicator(tester);
+    expect(indicator.value, 1.0);
+    expect(indicator.color, AppTheme.light.colorScheme.primary);
+    expect(
+      indicator.backgroundColor,
+      AppTheme.light.colorScheme.surfaceContainerHighest,
+    );
   });
 
-  testWidgets('BudgetProgressBar is error when over budget', (tester) async {
+  testWidgets('BudgetProgressBar stays emerald above 25% remaining',
+      (tester) async {
+    await tester.pumpWidget(wrapProgress(0.6));
+    final indicator = progressIndicator(tester);
+    expect(indicator.value, 0.6);
+    expect(indicator.color, AppTheme.light.colorScheme.primary);
+  });
+
+  testWidgets('BudgetProgressBar is warm amber at or below 25% remaining',
+      (tester) async {
+    await tester.pumpWidget(wrapProgress(0.2));
+    final indicator = progressIndicator(tester);
+    expect(indicator.value, 0.2);
+    expect(indicator.color, AppTheme.light.colorScheme.secondary);
+  });
+
+  testWidgets('BudgetProgressBar is empty error track when depleted',
+      (tester) async {
+    await tester.pumpWidget(wrapProgress(0.0));
+    final indicator = progressIndicator(tester);
+    expect(indicator.value, 0.0);
+    expect(indicator.color, AppTheme.light.colorScheme.error);
+    expect(
+        indicator.backgroundColor, AppTheme.light.colorScheme.errorContainer);
+  });
+
+  testWidgets('BudgetProgressBar is empty error track when over budget',
+      (tester) async {
     await tester.pumpWidget(wrapProgress(0.5, overBudget: true));
-    expect(progressColor(tester), AppTheme.light.colorScheme.error);
+    final indicator = progressIndicator(tester);
+    expect(indicator.value, 0.0);
+    expect(indicator.color, AppTheme.light.colorScheme.error);
+    expect(
+        indicator.backgroundColor, AppTheme.light.colorScheme.errorContainer);
   });
 
   testWidgets('BudgetProgressBar is at least 8px tall', (tester) async {
-    await tester.pumpWidget(wrapProgress(0.4));
-    final indicator = tester.widget<LinearProgressIndicator>(
-      find.byType(LinearProgressIndicator),
-    );
+    await tester.pumpWidget(wrapProgress(0.6));
+    final indicator = progressIndicator(tester);
     expect(indicator.minHeight, 8);
   });
 }

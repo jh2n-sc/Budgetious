@@ -95,5 +95,40 @@ void main() {
 
     expect(find.text('Over budget'), findsOneWidget);
     expect(find.textContaining('100.00'), findsOneWidget);
+    final indicator = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(indicator.value, 0.0);
+  });
+
+  testWidgets('progress bar is full when nothing is spent and drains on spend',
+      (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        BudgetSummaryCard(
+          summary: BudgetSummary(budget: buildBudget(), totalSpent: 0),
+        ),
+      ),
+    );
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      1.0,
+    );
+
+    await tester.pumpWidget(
+      wrap(
+        BudgetSummaryCard(
+          summary: BudgetSummary(budget: buildBudget(), totalSpent: 200),
+        ),
+      ),
+    );
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      0.6,
+    );
   });
 }

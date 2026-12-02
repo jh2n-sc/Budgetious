@@ -119,7 +119,7 @@ class BudgetSummaryCard extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           BudgetProgressBar(
-            ratio: value.spentRatio,
+            remainingRatio: value.remainingRatio,
             overBudget: value.isOverBudget,
           ),
           if (value.isOverBudget) ...[

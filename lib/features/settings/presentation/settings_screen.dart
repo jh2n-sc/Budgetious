@@ -34,6 +34,44 @@ SegmentedButton<T> compactSegmented<T>({
   );
 }
 
+/// Card title with a soft colored leading icon badge, keeping the Settings
+/// screen lively and scannable without changing labels or actions.
+class SettingsCardTitle extends StatelessWidget {
+  const SettingsCardTitle({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.background,
+    required this.foreground,
+  });
+
+  final IconData icon;
+  final String title;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 18, color: foreground),
+        ),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ),
+      ],
+    );
+  }
+}
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -53,7 +91,12 @@ class SettingsScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Currency', style: theme.textTheme.titleMedium),
+                  SettingsCardTitle(
+                    icon: Icons.payments_outlined,
+                    title: 'Currency',
+                    background: theme.colorScheme.primaryContainer,
+                    foreground: theme.colorScheme.onPrimaryContainer,
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     'Amounts throughout the app use the selected currency.',
@@ -90,7 +133,12 @@ class SettingsScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Appearance', style: theme.textTheme.titleMedium),
+                  SettingsCardTitle(
+                    icon: Icons.palette_outlined,
+                    title: 'Appearance',
+                    background: theme.colorScheme.tertiaryContainer,
+                    foreground: theme.colorScheme.onTertiaryContainer,
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     'Choose whether Budgetious follows the system theme.',
@@ -165,7 +213,12 @@ class _MonthStartDayCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Starting day of the month', style: theme.textTheme.titleMedium),
+          SettingsCardTitle(
+            icon: Icons.calendar_month_outlined,
+            title: 'Starting day of the month',
+            background: theme.colorScheme.primaryContainer,
+            foreground: theme.colorScheme.onPrimaryContainer,
+          ),
           const SizedBox(height: 4),
           Text(
             'Day each new budget month begins. The dashboard resets for the '
@@ -184,9 +237,7 @@ class _MonthStartDayCard extends ConsumerWidget {
               for (var d = minMonthStartDay; d <= maxMonthStartDay; d++)
                 DropdownMenuItem<int>(
                   value: d,
-                  child: Text(
-                    d == 1 ? '1st (calendar month)' : _ordinal(d),
-                  ),
+                  child: Text(d == 1 ? '1st (calendar month)' : _ordinal(d)),
                 ),
             ],
             onChanged: (value) {

@@ -23,21 +23,25 @@ class BudgetLimitCard extends StatelessWidget {
           _Label(
             icon: Icons.savings_outlined,
             text: 'Monthly budget',
-            color: scheme.onSurfaceVariant,
+            background: scheme.primaryContainer,
+            foreground: scheme.onPrimaryContainer,
+            labelColor: scheme.onSurfaceVariant,
           ),
           const SizedBox(height: 10),
           CurrencyText(
             amount: amount,
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+            style: Theme.of(context)
+                .textTheme
+                .headlineMedium
+                ?.copyWith(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 4),
           Text(
             'Fixed ceiling for this month',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ],
       ),
@@ -49,8 +53,6 @@ class SpendTrendCard extends ConsumerWidget {
   const SpendTrendCard({super.key, required this.dashboard});
 
   final HomeDashboard dashboard;
-
-  static const _decreaseColor = Color(0xFF2E7D32);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -67,7 +69,7 @@ class SpendTrendCard extends ConsumerWidget {
       trendColor = scheme.error;
       trendIcon = Icons.arrow_upward;
     } else if (decreased) {
-      trendColor = _decreaseColor;
+      trendColor = scheme.primary;
       trendIcon = Icons.arrow_downward;
     } else {
       trendColor = scheme.onSurfaceVariant;
@@ -83,35 +85,51 @@ class SpendTrendCard extends ConsumerWidget {
           _Label(
             icon: Icons.receipt_long_outlined,
             text: 'Spent this month',
-            color: scheme.onSurfaceVariant,
+            background: scheme.tertiaryContainer,
+            foreground: scheme.onTertiaryContainer,
+            labelColor: scheme.onSurfaceVariant,
           ),
           const SizedBox(height: 10),
           CurrencyText(
             amount: dashboard.currentSpend,
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+            style: Theme.of(context)
+                .textTheme
+                .headlineMedium
+                ?.copyWith(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              Icon(trendIcon, size: 18, color: trendColor),
-              const SizedBox(width: 4),
-              Text(
-                '${percent.toStringAsFixed(1)}%',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: trendColor,
-                      fontWeight: FontWeight.w600,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: trendColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(trendIcon, size: 16, color: trendColor),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${percent.toStringAsFixed(1)}%',
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: trendColor,
+                            fontWeight: FontWeight.w600,
+                          ),
                     ),
+                  ],
+                ),
               ),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
                   'vs last month '
                   '(${_compact(dashboard.lastSpend, currencyCode)})',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -132,23 +150,40 @@ class SpendTrendCard extends ConsumerWidget {
 }
 
 class _Label extends StatelessWidget {
-  const _Label({required this.icon, required this.text, required this.color});
+  const _Label({
+    required this.icon,
+    required this.text,
+    required this.background,
+    required this.foreground,
+    required this.labelColor,
+  });
 
   final IconData icon;
   final String text;
-  final Color color;
+  final Color background;
+  final Color foreground;
+  final Color labelColor;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(width: 6),
+        Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, size: 16, color: foreground),
+        ),
+        const SizedBox(width: 8),
         Text(
           text,
-          style: Theme.of(
-            context,
-          ).textTheme.labelMedium?.copyWith(color: color),
+          style: Theme.of(context)
+              .textTheme
+              .labelMedium
+              ?.copyWith(color: labelColor),
         ),
       ],
     );

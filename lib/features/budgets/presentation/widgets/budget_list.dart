@@ -23,7 +23,7 @@ class BudgetList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       itemCount: summaries.length,
       separatorBuilder: (context, index) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
@@ -47,8 +47,6 @@ class BudgetList extends StatelessWidget {
                         tooltip: 'Add money',
                         iconSize: 20,
                         visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
                         icon: const Icon(Icons.add_circle_outline),
                         onPressed: () => addMoney(budget),
                       ),
@@ -57,8 +55,6 @@ class BudgetList extends StatelessWidget {
                         tooltip: 'Delete budget',
                         iconSize: 20,
                         visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
                         icon: const Icon(Icons.delete_outline),
                         onPressed: () => remove(budget),
                       ),

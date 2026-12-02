@@ -41,23 +41,33 @@ class HomeScreen extends StatelessWidget {
       bottomNavigationBar: MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.0,
         child: Material(
-          color: colorScheme.surface,
+          color: colorScheme.surfaceContainerLow,
           child: SafeArea(
             top: false,
-            child: Row(
-              children: [
-                for (var i = 0; i < _navItems.length; i++)
-                  Expanded(
-                    child: _NavDestination(
-                      item: _navItems[i],
-                      selected: i == navigationShell.currentIndex,
-                      colorScheme: colorScheme,
-                      textStyle: textTheme.labelSmall?.copyWith(fontSize: 10) ??
-                          const TextStyle(fontSize: 10),
-                      onTap: () => _onTap(i),
-                    ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.45),
                   ),
-              ],
+                ),
+              ),
+              child: Row(
+                children: [
+                  for (var i = 0; i < _navItems.length; i++)
+                    Expanded(
+                      child: _NavDestination(
+                        item: _navItems[i],
+                        selected: i == navigationShell.currentIndex,
+                        colorScheme: colorScheme,
+                        textStyle:
+                            textTheme.labelSmall?.copyWith(fontSize: 10) ??
+                                const TextStyle(fontSize: 10),
+                        onTap: () => _onTap(i),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -83,11 +93,7 @@ class _NavDestination extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected
-        ? colorScheme.onSecondaryContainer
-        : colorScheme.onSurfaceVariant;
-    final background =
-        selected ? colorScheme.secondaryContainer : Colors.transparent;
+    final color = selected ? colorScheme.primary : colorScheme.onSurfaceVariant;
 
     return Semantics(
       container: true,
@@ -104,7 +110,7 @@ class _NavDestination extends StatelessWidget {
             margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             padding: const EdgeInsets.symmetric(vertical: 4),
             decoration: BoxDecoration(
-              color: background,
+              color: Colors.transparent,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Column(

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../expenses/presentation/providers.dart';
+import '../settings_screen.dart' show SettingsCardTitle;
 import 'category_editor_form.dart';
 
 /// Lists categories and lets the user create, edit, or delete them.
@@ -30,9 +31,11 @@ class CategoryManagerCard extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  'Categories',
-                  style: theme.textTheme.titleMedium,
+                child: SettingsCardTitle(
+                  icon: Icons.category_outlined,
+                  title: 'Categories',
+                  background: theme.colorScheme.secondaryContainer,
+                  foreground: theme.colorScheme.onSecondaryContainer,
                 ),
               ),
               AppButton(
@@ -80,11 +83,7 @@ class CategoryManagerCard extends ConsumerWidget {
                   for (final category in items)
                     _CategoryTile(
                       category: category,
-                      onTap: () => _openEditor(
-                        context,
-                        ref,
-                        initial: category,
-                      ),
+                      onTap: () => _openEditor(context, ref, initial: category),
                       onDelete: () => _delete(context, ref, category),
                     ),
                 ],

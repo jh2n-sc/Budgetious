@@ -20,14 +20,46 @@ void main() {
     expect(AppTheme.dark.colorScheme.brightness, Brightness.dark);
   });
 
-  test('app bars share a consistent bottom separator', () {
+  test('app bars are seamless with the page canvas', () {
     for (final theme in [AppTheme.light, AppTheme.dark]) {
       final appBarTheme = theme.appBarTheme;
-      final shape = appBarTheme.shape as Border?;
+      expect(appBarTheme.shape, isNull);
+      expect(appBarTheme.elevation, 0);
       expect(appBarTheme.scrolledUnderElevation, 0);
-      expect(shape, isNotNull);
-      expect(shape!.bottom, isA<BorderSide>());
-      expect(shape.bottom.color, theme.colorScheme.outlineVariant);
+      expect(appBarTheme.surfaceTintColor, Colors.transparent);
+      expect(
+        appBarTheme.backgroundColor,
+        theme.colorScheme.surfaceContainerLowest,
+      );
+      expect(
+        theme.scaffoldBackgroundColor,
+        theme.colorScheme.surfaceContainerLowest,
+      );
     }
+  });
+
+  test('light theme exposes warm container tokens', () {
+    final scheme = AppTheme.light.colorScheme;
+    expect(scheme.surfaceContainerLowest, const Color(0xFFF3F7F4));
+    expect(scheme.surface, const Color(0xFFFFFFFF));
+    expect(scheme.surfaceContainerLow, const Color(0xFFF7FAF8));
+    expect(scheme.secondaryContainer, const Color(0xFFFFF0C2));
+    expect(scheme.onSecondaryContainer, const Color(0xFF3A2A00));
+    expect(scheme.tertiaryContainer, const Color(0xFFDCEAFF));
+    expect(scheme.onTertiaryContainer, const Color(0xFF102A47));
+    expect(scheme.errorContainer, const Color(0xFFFFDAD6));
+    expect(scheme.onErrorContainer, const Color(0xFF410002));
+  });
+
+  test('dark theme exposes deep elevated container tokens', () {
+    final scheme = AppTheme.dark.colorScheme;
+    expect(scheme.surfaceContainerLowest, const Color(0xFF0A0E0C));
+    expect(scheme.surfaceContainer, const Color(0xFF151C18));
+    expect(scheme.secondaryContainer, const Color(0xFF433100));
+    expect(scheme.onSecondaryContainer, const Color(0xFFFFE08D));
+    expect(scheme.tertiaryContainer, const Color(0xFF1C3552));
+    expect(scheme.onTertiaryContainer, const Color(0xFFD0E4FF));
+    expect(scheme.errorContainer, const Color(0xFF5C1D18));
+    expect(scheme.onErrorContainer, const Color(0xFFFFDAD6));
   });
 }

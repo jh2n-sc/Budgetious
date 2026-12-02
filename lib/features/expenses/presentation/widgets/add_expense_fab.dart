@@ -1,3 +1,4 @@
+import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,30 +6,31 @@ import '../../domain/expense.dart';
 import '../providers.dart';
 import 'expense_form.dart';
 
-/// Opens the add/edit expense sheet with the categories and budget labels the
+/// Opens the add/edit expense sheet with the budgets and categories the
 /// form needs. Returns once the sheet is closed.
 Future<void> showAddExpenseSheet(
   BuildContext context,
   WidgetRef ref, {
   Expense? initial,
 }) async {
+  final budgetItems = await ref.read(budgetListProvider.future);
+  if (!context.mounted) {
+    return;
+  }
   final categories = await ref.read(expenseCategoriesProvider.future);
   if (!context.mounted) {
     return;
   }
-  if (initial == null && categories.isEmpty) {
+  if (initial == null && budgetItems.isEmpty && categories.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Create a category before adding an expense.'),
+        content: Text('Create a budget or category before adding an expense.'),
       ),
     );
     return;
   }
 
-  final budgets = await ref.read(expenseBudgetLabelsProvider.future);
-  if (!context.mounted) {
-    return;
-  }
+  final budgets = {for (final b in budgetItems) b.id: b.name};
 
   await showModalBottomSheet<void>(
     context: context,
@@ -47,6 +49,7 @@ Future<void> showAddExpenseSheet(
             initial: initial,
             categories: categories,
             budgets: budgets,
+            budgetItems: budgetItems,
             onCancel: () => Navigator.of(sheetContext).pop(),
             onSubmit: (expense) async {
               await ref.read(expenseControllerProvider).save(expense);

@@ -2,6 +2,7 @@ import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/features/expenses/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/budget_credit_repository.dart';
@@ -51,6 +52,8 @@ final budgetListProvider = FutureProvider<List<Budget>>(
 
 final spentByBudgetProvider = FutureProvider<Map<String, double>>((ref) async {
   final budgets = await ref.watch(budgetListProvider.future);
+  // Recompute whenever expenses change so budget remaining/spent stay live.
+  ref.watch(expenseListProvider);
   return ref.watch(budgetSpendSourceProvider).fetchSpentByBudget(budgets);
 });
 

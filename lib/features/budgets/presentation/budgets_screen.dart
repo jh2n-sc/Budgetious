@@ -7,6 +7,7 @@ import 'package:budgetious/core/widgets/app_text_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../expenses/presentation/providers.dart';
 import '../../expenses/presentation/widgets/add_expense_fab.dart';
 import '../../goals/presentation/providers.dart';
 import '../../goals/presentation/widgets/monthly_goal_card.dart';
@@ -276,6 +277,7 @@ class BudgetsScreen extends ConsumerWidget {
     ref.invalidate(budgetListProvider);
     ref.invalidate(spentByBudgetProvider);
     ref.invalidate(budgetSummariesProvider);
+    ref.invalidate(expenseBudgetLabelsProvider);
     navigator.pop();
   }
 
@@ -298,6 +300,7 @@ class BudgetsScreen extends ConsumerWidget {
     ref.invalidate(budgetListProvider);
     ref.invalidate(spentByBudgetProvider);
     ref.invalidate(budgetSummariesProvider);
+    ref.invalidate(expenseBudgetLabelsProvider);
   }
 }
 

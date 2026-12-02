@@ -2,6 +2,7 @@ import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/features/budgets/domain/budget.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/expenses/data/expense_repository.dart';
 import 'package:budgetious/features/expenses/domain/expense.dart';
@@ -94,5 +95,60 @@ void main() {
     expect(repository.saved.single.categoryId, 'cat-food');
     expect(repository.saved.single.amount, 12.5);
     expect(find.byType(ExpenseForm), findsNothing);
+  });
+
+  testWidgets('home FAB uses budgets instead of categories when budgets exist',
+      (tester) async {
+    final repository = _FakeExpenseRepository();
+    final budgets = [
+      Budget(
+        id: 'budget-groceries',
+        name: 'Monthly groceries',
+        categoryId: 'cat-food',
+        amount: 500,
+        periodStart: DateTime(2026, 3, 1),
+        periodEnd: DateTime(2026, 3, 31),
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          budgetListProvider.overrideWith((ref) => budgets),
+          expenseListProvider.overrideWith((ref) => const <Expense>[]),
+          categoryListProvider.overrideWith((ref) => categories),
+          expenseCategoriesProvider.overrideWith((ref) => categories),
+          expenseBudgetLabelsProvider.overrideWith(
+            (ref) => const {'budget-groceries': 'Monthly groceries'},
+          ),
+          expenseRepositoryProvider.overrideWithValue(repository),
+          homeNowProvider.overrideWithValue(DateTime(2026, 3, 15)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const HomeDashboardScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ExpenseForm), findsOneWidget);
+    expect(find.text('Budget'), findsOneWidget);
+    expect(find.text('Category'), findsNothing);
+    expect(find.text('Monthly groceries'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), '45.00');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(repository.saved, hasLength(1));
+    expect(repository.saved.single.budgetId, 'budget-groceries');
+    expect(repository.saved.single.categoryId, 'cat-food');
+    expect(repository.saved.single.amount, 45.0);
   });
 }

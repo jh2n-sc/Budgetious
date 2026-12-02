@@ -1,6 +1,7 @@
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_text_field.dart';
+import 'package:budgetious/features/budgets/domain/budget.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -12,6 +13,7 @@ class ExpenseForm extends StatefulWidget {
     this.initial,
     required this.categories,
     this.budgets = const {},
+    this.budgetItems = const [],
     required this.onSubmit,
     this.onCancel,
   });
@@ -19,6 +21,7 @@ class ExpenseForm extends StatefulWidget {
   final Expense? initial;
   final List<Category> categories;
   final Map<String, String> budgets;
+  final List<Budget> budgetItems;
   final ValueChanged<Expense> onSubmit;
   final VoidCallback? onCancel;
 
@@ -38,6 +41,27 @@ class _ExpenseFormState extends State<ExpenseForm> {
   late DateTime _spentAt;
   String? _amountError;
 
+  Map<String, String> get _budgetOptions {
+    if (widget.budgetItems.isNotEmpty) {
+      return {
+        for (final budget in widget.budgetItems) budget.id: budget.name,
+      };
+    }
+    return widget.budgets;
+  }
+
+  String? _categoryForBudget(String? budgetId) {
+    if (budgetId == null) {
+      return null;
+    }
+    for (final budget in widget.budgetItems) {
+      if (budget.id == budgetId) {
+        return budget.categoryId;
+      }
+    }
+    return null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -46,11 +70,22 @@ class _ExpenseFormState extends State<ExpenseForm> {
       text: initial == null ? '' : initial.amount.toStringAsFixed(2),
     );
     _noteController = TextEditingController(text: initial?.note ?? '');
-    _categoryId = initial?.categoryId;
-    _budgetId = initial?.budgetId;
     _spentAt = initial?.spentAt ?? DateTime.now();
-    if (_categoryId == null && widget.categories.isNotEmpty) {
-      _categoryId = widget.categories.first.id;
+
+    final budgetOptions = _budgetOptions;
+    if (budgetOptions.isNotEmpty) {
+      final initialBudgetId = initial?.budgetId;
+      _budgetId = (initialBudgetId != null &&
+              budgetOptions.containsKey(initialBudgetId))
+          ? initialBudgetId
+          : budgetOptions.keys.first;
+      _categoryId = _categoryForBudget(_budgetId) ??
+          initial?.categoryId ??
+          (widget.categories.isNotEmpty ? widget.categories.first.id : null);
+    } else {
+      _budgetId = null;
+      _categoryId = initial?.categoryId ??
+          (widget.categories.isNotEmpty ? widget.categories.first.id : null);
     }
   }
 
@@ -63,6 +98,9 @@ class _ExpenseFormState extends State<ExpenseForm> {
 
   @override
   Widget build(BuildContext context) {
+    final budgetOptions = _budgetOptions;
+    final useBudgets = budgetOptions.isNotEmpty;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -85,42 +123,41 @@ class _ExpenseFormState extends State<ExpenseForm> {
           },
         ),
         const SizedBox(height: 16),
-        DropdownButtonFormField<String>(
-          value: _categoryId,
-          decoration: const InputDecoration(
-            labelText: 'Category',
-            border: _roundedBorder,
-          ),
-          isExpanded: true,
-          items: [
-            for (final category in widget.categories)
-              DropdownMenuItem(value: category.id, child: Text(category.name)),
-          ],
-          onChanged: (value) => setState(() => _categoryId = value),
-        ),
-        if (widget.budgets.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          DropdownButtonFormField<String?>(
+        if (useBudgets)
+          DropdownButtonFormField<String>(
             value: _budgetId,
             decoration: const InputDecoration(
-              labelText: 'Budget (optional)',
+              labelText: 'Budget',
               border: _roundedBorder,
             ),
             isExpanded: true,
             items: [
-              const DropdownMenuItem<String?>(
-                value: null,
-                child: Text('No budget'),
-              ),
-              for (final entry in widget.budgets.entries)
-                DropdownMenuItem<String?>(
+              for (final entry in budgetOptions.entries)
+                DropdownMenuItem<String>(
                   value: entry.key,
                   child: Text(entry.value),
                 ),
             ],
-            onChanged: (value) => setState(() => _budgetId = value),
+            onChanged: (value) => setState(() {
+              _budgetId = value;
+              _categoryId = _categoryForBudget(value) ?? _categoryId;
+            }),
+          )
+        else
+          DropdownButtonFormField<String>(
+            value: _categoryId,
+            decoration: const InputDecoration(
+              labelText: 'Category',
+              border: _roundedBorder,
+            ),
+            isExpanded: true,
+            items: [
+              for (final category in widget.categories)
+                DropdownMenuItem(
+                    value: category.id, child: Text(category.name)),
+            ],
+            onChanged: (value) => setState(() => _categoryId = value),
           ),
-        ],
         const SizedBox(height: 16),
         InkWell(
           onTap: _pickDate,
@@ -187,7 +224,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
       return;
     }
 
-    final categoryId = _categoryId;
+    final categoryId = _categoryForBudget(_budgetId) ?? _categoryId;
     if (categoryId == null) {
       return;
     }

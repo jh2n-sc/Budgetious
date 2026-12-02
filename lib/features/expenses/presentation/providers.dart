@@ -112,7 +112,11 @@ class ExpenseController {
 final expenseControllerProvider = Provider<ExpenseController>((ref) {
   return ExpenseController(
     repository: ref.watch(expenseRepositoryProvider),
-    onChanged: () => ref.invalidate(expenseListProvider),
+    onChanged: () {
+      ref.invalidate(expenseListProvider);
+      ref.invalidate(spentByBudgetProvider);
+      ref.invalidate(budgetSummariesProvider);
+    },
   );
 });
 

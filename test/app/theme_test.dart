@@ -20,20 +20,104 @@ void main() {
     expect(AppTheme.dark.colorScheme.brightness, Brightness.dark);
   });
 
-  test('app bars are seamless with the page canvas', () {
+  test('app bars have a soft theme-matched bottom border', () {
     for (final theme in [AppTheme.light, AppTheme.dark]) {
       final appBarTheme = theme.appBarTheme;
-      expect(appBarTheme.shape, isNull);
+      final scheme = theme.colorScheme;
+      final shape = appBarTheme.shape;
+
+      expect(appBarTheme.backgroundColor, scheme.surfaceContainerLow);
+      expect(appBarTheme.foregroundColor, scheme.onSurface);
+      expect(shape, isA<Border>());
+      expect(
+        shape,
+        Border(
+          bottom: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: 0.45),
+            width: 1,
+          ),
+        ),
+      );
       expect(appBarTheme.elevation, 0);
       expect(appBarTheme.scrolledUnderElevation, 0);
       expect(appBarTheme.surfaceTintColor, Colors.transparent);
+      expect(theme.scaffoldBackgroundColor, scheme.surfaceContainerLowest);
+    }
+  });
+
+  test('bottom sheets share a rounded, tint-free surface', () {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      final bottomSheetTheme = theme.bottomSheetTheme;
+      final scheme = theme.colorScheme;
+      final shape = bottomSheetTheme.shape;
+
+      expect(bottomSheetTheme.backgroundColor, scheme.surface);
+      expect(bottomSheetTheme.surfaceTintColor, Colors.transparent);
+      expect(bottomSheetTheme.showDragHandle, isTrue);
+      expect(shape, isA<RoundedRectangleBorder>());
       expect(
-        appBarTheme.backgroundColor,
-        theme.colorScheme.surfaceContainerLowest,
+        (shape! as RoundedRectangleBorder).borderRadius,
+        const BorderRadius.vertical(top: Radius.circular(24)),
       );
+    }
+  });
+
+  test('dialogs share a rounded, tint-free surface', () {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      final dialogTheme = theme.dialogTheme;
+      final scheme = theme.colorScheme;
+      final shape = dialogTheme.shape;
+
+      expect(dialogTheme.backgroundColor, scheme.surface);
+      expect(dialogTheme.surfaceTintColor, Colors.transparent);
+      expect(dialogTheme.elevation, 2);
+      expect(shape, isA<RoundedRectangleBorder>());
       expect(
-        theme.scaffoldBackgroundColor,
-        theme.colorScheme.surfaceContainerLowest,
+        (shape! as RoundedRectangleBorder).borderRadius,
+        BorderRadius.circular(24),
+      );
+    }
+  });
+
+  test('input decoration borders are rounded and theme-tinted', () {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      final inputTheme = theme.inputDecorationTheme;
+      const radius = BorderRadius.all(Radius.circular(12));
+
+      final border = inputTheme.border;
+      expect(border, isA<OutlineInputBorder>());
+      expect((border! as OutlineInputBorder).borderRadius, radius);
+
+      final enabledBorder = inputTheme.enabledBorder;
+      expect(enabledBorder, isA<OutlineInputBorder>());
+      expect((enabledBorder! as OutlineInputBorder).borderRadius, radius);
+      expect(
+        enabledBorder.borderSide,
+        BorderSide(color: theme.colorScheme.outline),
+      );
+
+      final focusedBorder = inputTheme.focusedBorder;
+      expect(focusedBorder, isA<OutlineInputBorder>());
+      expect((focusedBorder! as OutlineInputBorder).borderRadius, radius);
+      expect(
+        focusedBorder.borderSide,
+        BorderSide(color: theme.colorScheme.primary, width: 2),
+      );
+
+      final errorBorder = inputTheme.errorBorder;
+      expect(errorBorder, isA<OutlineInputBorder>());
+      expect((errorBorder! as OutlineInputBorder).borderRadius, radius);
+      expect(
+        errorBorder.borderSide,
+        BorderSide(color: theme.colorScheme.error),
+      );
+
+      final focusedErrorBorder = inputTheme.focusedErrorBorder;
+      expect(focusedErrorBorder, isA<OutlineInputBorder>());
+      expect((focusedErrorBorder! as OutlineInputBorder).borderRadius, radius);
+      expect(
+        focusedErrorBorder.borderSide,
+        BorderSide(color: theme.colorScheme.error, width: 2),
       );
     }
   });

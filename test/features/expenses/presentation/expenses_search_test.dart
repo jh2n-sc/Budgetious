@@ -130,4 +130,22 @@ void main() {
     expect(find.byType(InputChip), findsNothing);
     expect(find.text('Subway pass'), findsOneWidget);
   });
+
+  testWidgets('search field uses a rounded filled outline', (tester) async {
+    await tester.pumpWidget(buildSubject());
+    await tester.pumpAndSettle();
+
+    final searchField = tester.widget<TextField>(find.byType(TextField));
+    final decoration = searchField.decoration;
+
+    expect(decoration, isNotNull);
+    expect(decoration!.filled, isTrue);
+
+    final border = decoration.border;
+    expect(border, isA<OutlineInputBorder>());
+    expect(
+      (border! as OutlineInputBorder).borderRadius,
+      BorderRadius.circular(16),
+    );
+  });
 }

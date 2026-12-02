@@ -77,55 +77,59 @@ class _CategoryEditorFormState extends State<CategoryEditorForm> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.initial == null ? 'New category' : 'Edit category',
-            style: theme.textTheme.titleLarge,
-          ),
-          const SizedBox(height: 16),
-          AppTextField(
-            label: 'Name',
-            controller: _nameController,
-            errorText: _nameError,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _submit(),
-          ),
-          const SizedBox(height: 20),
-          IconColorPicker(
-            selectedIcon: _icon,
-            selectedColorValue: _colorValue,
-            onIconChanged: (icon) => setState(() => _icon = icon),
-            onColorChanged: (color) => setState(() => _colorValue = color),
-          ),
-          const SizedBox(height: 24),
-          Row(
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (widget.onCancel != null) ...[
-                Expanded(
-                  child: AppButton(
-                    label: 'Cancel',
-                    variant: AppButtonVariant.tertiary,
-                    onPressed: widget.onCancel,
-                    expanded: true,
+              Text(
+                widget.initial == null ? 'New category' : 'Edit category',
+                style: theme.textTheme.titleLarge,
+              ),
+              const SizedBox(height: 16),
+              AppTextField(
+                label: 'Name',
+                controller: _nameController,
+                errorText: _nameError,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
+              ),
+              const SizedBox(height: 20),
+              IconColorPicker(
+                selectedIcon: _icon,
+                selectedColorValue: _colorValue,
+                onIconChanged: (icon) => setState(() => _icon = icon),
+                onColorChanged: (color) => setState(() => _colorValue = color),
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  if (widget.onCancel != null) ...[
+                    Expanded(
+                      child: AppButton(
+                        label: 'Cancel',
+                        variant: AppButtonVariant.tertiary,
+                        onPressed: widget.onCancel,
+                        expanded: true,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: AppButton(
+                      label: widget.initial == null ? 'Create' : 'Save',
+                      onPressed: _submit,
+                      expanded: true,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: AppButton(
-                  label: widget.initial == null ? 'Create' : 'Save',
-                  onPressed: _submit,
-                  expanded: true,
-                ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -77,6 +77,7 @@ class _ExpenseFiltersBarState extends State<ExpenseFiltersBar> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final filters = widget.filters;
     final filterCount = activeFilterCount(filters, widget.monthStartDay);
 
@@ -110,7 +111,26 @@ class _ExpenseFiltersBarState extends State<ExpenseFiltersBar> {
                           },
                         ),
                   isDense: true,
-                  border: const OutlineInputBorder(),
+                  filled: true,
+                  fillColor: scheme.brightness == Brightness.dark
+                      ? scheme.surfaceContainer
+                      : scheme.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide(
+                      color: scheme.outlineVariant.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide(
+                      color: scheme.outlineVariant.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide(color: scheme.primary, width: 2),
+                  ),
                 ),
                 onChanged: (value) => widget.onChanged(
                   ExpenseFilters(
@@ -329,9 +349,11 @@ class _ExpenseFiltersDialogState extends State<ExpenseFiltersDialog> {
               const SizedBox(height: 16),
               DropdownButtonFormField<String?>(
                 value: effectiveCategoryId,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Category',
-                  border: OutlineInputBorder(),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
                 items: [
                   const DropdownMenuItem<String?>(
@@ -350,9 +372,11 @@ class _ExpenseFiltersDialogState extends State<ExpenseFiltersDialog> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String?>(
                   value: effectiveBudgetId,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Budget',
-                    border: OutlineInputBorder(),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   items: [
                     const DropdownMenuItem<String?>(
@@ -473,11 +497,13 @@ class _DateField extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(12),
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
-          border: const OutlineInputBorder(),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           suffixIcon: onClear == null
               ? const Icon(Icons.calendar_today_outlined)
               : IconButton(

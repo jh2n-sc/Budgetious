@@ -1,5 +1,4 @@
 import 'package:budgetious/core/widgets/app_button.dart';
-import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 
 import '../../domain/sync_engine.dart';
@@ -52,8 +51,12 @@ class SyncConflictDialog extends StatelessWidget {
                           ? 'remote'
                           : 'local';
 
-                  return AppCard(
+                  return Container(
                     padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

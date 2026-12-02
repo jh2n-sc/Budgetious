@@ -53,29 +53,21 @@ class ExpensesScreen extends ConsumerWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: AppCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
+                // Trailing space comes from the amount column below, so the
+                // total amount lines up with the amounts in the rows.
+                padding: const EdgeInsets.fromLTRB(16, 12, 0, 12),
                 child: Row(
                   children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        Icons.receipt_long_outlined,
-                        size: 20,
-                        color:
-                            Theme.of(context).colorScheme.onSecondaryContainer,
-                      ),
+                    _TotalBadge(
+                      background:
+                          Theme.of(context).colorScheme.secondaryContainer,
+                      foreground:
+                          Theme.of(context).colorScheme.onSecondaryContainer,
                     ),
-                    const SizedBox(width: 12),
+                    // Matches the title gap of the rows below.
+                    const SizedBox(width: 16),
                     Expanded(
                       child: Text(
                         'Total',
@@ -87,6 +79,7 @@ class ExpensesScreen extends ConsumerWidget {
                       loading: () => const AppLoadingIndicator(size: 16),
                       error: (_, __) => const Text('—'),
                     ),
+                    const SizedBox(width: expenseAmountColumnInset),
                   ],
                 ),
               ),
@@ -160,6 +153,29 @@ class ExpensesScreen extends ConsumerWidget {
     if (confirmed ?? false) {
       await ref.read(expenseControllerProvider).delete(expense.id);
     }
+  }
+}
+
+class _TotalBadge extends StatelessWidget {
+  const _TotalBadge({required this.background, required this.foreground});
+
+  final Color background;
+  final Color foreground;
+
+  /// Matches the 40pt leading avatar of an expense row so labels align.
+  static const double _size = 40;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: _size,
+      height: _size,
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(Icons.receipt_long_outlined, size: 20, color: foreground),
+    );
   }
 }
 

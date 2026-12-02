@@ -53,46 +53,49 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
     };
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Home'),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(48),
-          child: _MonthNavigator(),
-        ),
-      ),
+      appBar: AppBar(title: const Text('Home')),
       floatingActionButton: const AddExpenseFab(),
       body: SafeArea(
-        child: dashboard.when(
-          loading: () => const AppLoadingIndicator(fullScreen: true),
-          error: (error, __) => AppEmptyState(
-            title: 'Could not load your dashboard',
-            message: error.toString(),
-            icon: Icons.error_outline,
-            action: TextButton(
-              onPressed: () => _refresh(ref),
-              child: const Text('Retry'),
-            ),
-          ),
-          data: (data) => RefreshIndicator(
-            onRefresh: () async => _refresh(ref),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-              children: [
-                _SummaryCards(dashboard: data),
-                const SizedBox(height: 16),
-                const _GoalCard(),
-                const SizedBox(height: 16),
-                const HomeProgressChart(),
-                const SizedBox(height: 16),
-                CategoryPieChart(slices: _buildSlices(data, categoryIndex)),
-                const SizedBox(height: 16),
-                CategoryRanking(
-                  spending: data.categorySpending,
-                  categories: categoryIndex,
+        child: Column(
+          children: [
+            const _MonthNavigator(),
+            Expanded(
+              child: dashboard.when(
+                loading: () => const AppLoadingIndicator(fullScreen: true),
+                error: (error, __) => AppEmptyState(
+                  title: 'Could not load your dashboard',
+                  message: error.toString(),
+                  icon: Icons.error_outline,
+                  action: TextButton(
+                    onPressed: () => _refresh(ref),
+                    child: const Text('Retry'),
+                  ),
                 ),
-              ],
+                data: (data) => RefreshIndicator(
+                  onRefresh: () async => _refresh(ref),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 88),
+                    children: [
+                      _SummaryCards(dashboard: data),
+                      const SizedBox(height: 16),
+                      const _GoalCard(),
+                      const SizedBox(height: 16),
+                      const HomeProgressChart(),
+                      const SizedBox(height: 16),
+                      CategoryPieChart(
+                        slices: _buildSlices(data, categoryIndex),
+                      ),
+                      const SizedBox(height: 16),
+                      CategoryRanking(
+                        spending: data.categorySpending,
+                        categories: categoryIndex,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -146,7 +149,7 @@ class _MonthNavigator extends ConsumerWidget {
         : DateFormat.yMMMM().format(month);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
       child: Row(
         children: [
           IconButton(

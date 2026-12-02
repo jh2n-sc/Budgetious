@@ -9,6 +9,13 @@ import 'package:intl/intl.dart';
 import '../../domain/expense.dart';
 import '../providers.dart';
 
+/// Distance from a row card's trailing edge to the right edge of its amount:
+/// the tile's content padding plus the delete action and the gap before it.
+///
+/// Summary cards above the list reserve the same width so every amount lines
+/// up in one column.
+const double expenseAmountColumnInset = 80;
+
 class ExpenseListItem extends ConsumerWidget {
   const ExpenseListItem({
     super.key,

@@ -193,7 +193,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final icon = tester.widget<Icon>(find.byIcon(Icons.arrow_downward));
-    expect(icon.color, const Color(0xFF2E7D32));
+    expect(icon.color, AppTheme.light.colorScheme.primary);
     expect(find.text('75.0%'), findsOneWidget);
   });
 

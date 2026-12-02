@@ -15,10 +15,20 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final fill = scheme.brightness == Brightness.dark
+        ? scheme.surfaceContainer
+        : scheme.surface;
+    final border = BorderSide(
+      color: scheme.outlineVariant.withValues(alpha: 0.45),
+      width: 1,
+    );
 
     return Material(
-      color: scheme.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      color: fill,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: border,
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,

@@ -14,13 +14,22 @@ class BudgetProgressBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
+    final Color color;
+    if (overBudget || ratio >= 1.0) {
+      color = scheme.error;
+    } else if (ratio >= 0.75) {
+      color = scheme.secondary;
+    } else {
+      color = scheme.primary;
+    }
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(999),
       child: LinearProgressIndicator(
         value: ratio.clamp(0.0, 1.0).toDouble(),
-        minHeight: 6,
+        minHeight: 8,
         backgroundColor: scheme.surfaceContainerHighest,
-        color: overBudget ? scheme.error : scheme.primary,
+        color: color,
       ),
     );
   }

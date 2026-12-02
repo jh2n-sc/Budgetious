@@ -42,12 +42,12 @@ class BudgetSummaryCard extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final remainingStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
           fontWeight: FontWeight.w600,
-          color: value.isOverBudget ? scheme.error : scheme.onSurface,
+          color: value.isOverBudget ? scheme.error : scheme.primary,
         );
 
     return AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -60,9 +60,10 @@ class BudgetSummaryCard extends ConsumerWidget {
                   children: [
                     Text(
                       value.budget.name,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     if (value.budget.type == BudgetType.offBudget) ...[
                       const SizedBox(height: 4),
@@ -91,9 +92,10 @@ class BudgetSummaryCard extends ConsumerWidget {
                 children: [
                   Text(
                     'Remaining',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelSmall
+                        ?.copyWith(color: scheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 2),
                   CurrencyText(amount: value.remaining, style: remainingStyle),
@@ -104,9 +106,10 @@ class BudgetSummaryCard extends ConsumerWidget {
                 children: [
                   Text(
                     'Spent',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelSmall
+                        ?.copyWith(color: scheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 2),
                   CurrencyText(amount: value.totalSpent),
@@ -123,9 +126,10 @@ class BudgetSummaryCard extends ConsumerWidget {
             const SizedBox(height: 6),
             Text(
               'Over budget',
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: scheme.error,
-                  ),
+              style: Theme.of(context)
+                  .textTheme
+                  .labelMedium
+                  ?.copyWith(color: scheme.error),
             ),
           ],
         ],
@@ -163,9 +167,10 @@ class _TypeBadge extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: Theme.of(
-          context,
-        ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+        style: Theme.of(context)
+            .textTheme
+            .labelSmall
+            ?.copyWith(color: scheme.onSurfaceVariant),
       ),
     );
   }
@@ -202,9 +207,10 @@ class _CategoryChip extends StatelessWidget {
           const SizedBox(width: 4),
           Text(
             label,
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: foreground),
+            style: Theme.of(context)
+                .textTheme
+                .labelSmall
+                ?.copyWith(color: foreground),
           ),
         ],
       ),

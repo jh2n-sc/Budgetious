@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/app_settings.dart';
 import '../providers.dart';
-import '../settings_screen.dart' show compactSegmented;
+import '../settings_screen.dart' show SettingsCardTitle, compactSegmented;
 
 /// Pre-sync backup controls: on/off, strategy, and retained snapshot count.
 class BackupSettingsCard extends ConsumerWidget {
@@ -21,7 +21,12 @@ class BackupSettingsCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Local backups', style: theme.textTheme.titleMedium),
+          SettingsCardTitle(
+            icon: Icons.backup_outlined,
+            title: 'Local backups',
+            background: theme.colorScheme.tertiaryContainer,
+            foreground: theme.colorScheme.onTertiaryContainer,
+          ),
           const SizedBox(height: 4),
           Text(
             'Snapshot your CSV files before each cloud sync so a merge can '

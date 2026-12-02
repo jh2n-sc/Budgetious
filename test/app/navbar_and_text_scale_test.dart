@@ -46,7 +46,7 @@ AnimatedContainer _destinationBox(WidgetTester tester, String label) {
 }
 
 void main() {
-  testWidgets('active destination paints a box covering icon and label', (
+  testWidgets('active destination has no highlight pill but a primary tint', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -56,52 +56,33 @@ void main() {
 
     final scheme = AppTheme.light.colorScheme;
 
+    // No colored pill behind the active destination.
     final active = _destinationBox(tester, 'Home');
     final activeDecoration = active.decoration! as BoxDecoration;
-    expect(activeDecoration.color, scheme.secondaryContainer);
-    expect(activeDecoration.borderRadius, BorderRadius.circular(12));
+    expect(activeDecoration.color, Colors.transparent);
+    expect(activeDecoration.color, isNot(scheme.secondaryContainer));
 
-    // The highlight is a real box: it contains both the icon and the label.
-    final boxRect = tester.getRect(
-      find
-          .ancestor(
-            of: find.text('Home'),
-            matching: find.byType(AnimatedContainer),
-          )
-          .first,
-    );
-    final iconRect = tester.getRect(find.byIcon(Icons.home));
-    final labelRect = tester.getRect(find.text('Home'));
-    expect(boxRect.contains(iconRect.topLeft), isTrue);
-    expect(boxRect.contains(iconRect.bottomRight), isTrue);
-    expect(boxRect.contains(labelRect.topLeft), isTrue);
-    expect(boxRect.contains(labelRect.bottomRight), isTrue);
-    expect(boxRect.top, lessThan(iconRect.top));
-    expect(boxRect.bottom, greaterThan(labelRect.bottom));
+    // Selected icon is filled and the label is bold, both in the primary hue.
+    expect(tester.widget<Icon>(find.byIcon(Icons.home)).color, scheme.primary);
+    final activeLabel = tester.widget<Text>(find.text('Home'));
+    expect(activeLabel.style?.color, scheme.primary);
+    expect(activeLabel.style?.fontWeight, FontWeight.bold);
 
-    // Selected icon and label use the matching "on" colour for contrast.
-    expect(tester.widget<Icon>(find.byIcon(Icons.home)).color,
-        scheme.onSecondaryContainer);
-    expect(
-      tester.widget<Text>(find.text('Home')).style?.color,
-      scheme.onSecondaryContainer,
-    );
-
-    // Unselected destinations stay transparent with muted content.
+    // Unselected destinations use outlined icons and muted normal-weight text.
     final inactive = _destinationBox(tester, 'Budgets');
     expect((inactive.decoration! as BoxDecoration).color, Colors.transparent);
     expect(
-        tester
-            .widget<Icon>(find.byIcon(Icons.account_balance_wallet_outlined))
-            .color,
-        scheme.onSurfaceVariant);
-    expect(
-      tester.widget<Text>(find.text('Budgets')).style?.color,
+      tester
+          .widget<Icon>(find.byIcon(Icons.account_balance_wallet_outlined))
+          .color,
       scheme.onSurfaceVariant,
     );
+    final inactiveLabel = tester.widget<Text>(find.text('Budgets'));
+    expect(inactiveLabel.style?.color, scheme.onSurfaceVariant);
+    expect(inactiveLabel.style?.fontWeight, FontWeight.normal);
   });
 
-  testWidgets('tapping another destination moves the highlight box', (
+  testWidgets('tapping another destination moves the primary tint', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -114,17 +95,31 @@ void main() {
       (_destinationBox(tester, 'Budgets').decoration! as BoxDecoration).color,
       Colors.transparent,
     );
+    expect(
+      tester
+          .widget<Icon>(find.byIcon(Icons.account_balance_wallet_outlined))
+          .color,
+      scheme.onSurfaceVariant,
+    );
 
     await tester.tap(find.text('Budgets'));
     await tester.pumpAndSettle();
 
     expect(
       (_destinationBox(tester, 'Budgets').decoration! as BoxDecoration).color,
-      scheme.secondaryContainer,
+      Colors.transparent,
     );
     expect(
-      (_destinationBox(tester, 'Home').decoration! as BoxDecoration).color,
-      Colors.transparent,
+      tester.widget<Icon>(find.byIcon(Icons.account_balance_wallet)).color,
+      scheme.primary,
+    );
+    expect(
+      tester.widget<Text>(find.text('Budgets')).style?.color,
+      scheme.primary,
+    );
+    expect(
+      tester.widget<Text>(find.text('Home')).style?.color,
+      scheme.onSurfaceVariant,
     );
   });
 

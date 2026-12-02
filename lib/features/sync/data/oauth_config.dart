@@ -25,7 +25,29 @@ abstract final class OAuthConfig {
   static String get redirectUri =>
       _isMobile ? mobileRedirectUri : loopbackRedirectUri;
 
-  static String redirectUriFor(CloudProvider provider) => redirectUri;
+  /// Computes Google's reversed-client-ID scheme (e.g.
+  /// `com.googleusercontent.apps.123-abc`) from a Google OAuth client ID.
+  static String? googleReversedClientIdScheme(String clientId) {
+    if (clientId.isEmpty || !clientId.endsWith('.apps.googleusercontent.com')) {
+      return null;
+    }
+    return clientId.split('.').reversed.join('.');
+  }
+
+  static String get googleMobileRedirectUri {
+    final reversed = googleReversedClientIdScheme(googleClientId);
+    return reversed == null ? mobileRedirectUri : '$reversed:/oauth2redirect';
+  }
+
+  static String redirectUriFor(CloudProvider provider) {
+    if (!_isMobile) {
+      return loopbackRedirectUri;
+    }
+    return switch (provider) {
+      CloudProvider.googleDrive => googleMobileRedirectUri,
+      CloudProvider.dropbox => mobileRedirectUri,
+    };
+  }
 
   /// The OAuth client settings for [provider].
   static OAuthClientConfig forProvider(CloudProvider provider) {
@@ -36,7 +58,7 @@ abstract final class OAuthConfig {
           authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
           tokenEndpoint: 'https://oauth2.googleapis.com/token',
           scope: 'https://www.googleapis.com/auth/drive.appdata',
-          redirectUri: redirectUri,
+          redirectUri: redirectUriFor(CloudProvider.googleDrive),
         ),
       CloudProvider.dropbox => OAuthClientConfig(
           clientId: dropboxClientId,
@@ -45,7 +67,7 @@ abstract final class OAuthConfig {
           authorizationEndpoint: 'https://www.dropbox.com/oauth2/authorize',
           tokenEndpoint: 'https://api.dropboxapi.com/oauth2/token',
           scope: 'files.content.read files.content.write',
-          redirectUri: redirectUri,
+          redirectUri: redirectUriFor(CloudProvider.dropbox),
         ),
     };
   }

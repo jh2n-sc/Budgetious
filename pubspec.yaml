@@ -21,7 +21,6 @@ dependencies:
   url_launcher: ^6.2.5
   crypto: ^3.0.3
   app_links: ^6.3.2
-
 dev_dependencies:
   flutter_test:
     sdk: flutter

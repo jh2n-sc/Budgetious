@@ -69,7 +69,10 @@ class OAuthFlow {
 
     final callback = config.redirectUri.startsWith('http')
         ? await _loopback.captureCallback(authorizationUri)
-        : await _deepLink.captureCallback(authorizationUri);
+        : await _deepLink.captureCallback(
+            authorizationUri,
+            redirectUri: Uri.parse(config.redirectUri),
+          );
 
     if (callback == null) {
       return null;

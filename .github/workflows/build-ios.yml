@@ -73,8 +73,11 @@ jobs:
             ios/Runner.xcodeproj/project.pbxproj
 
       - name: Register OAuth URL scheme in Info.plist
+        env:
+          GOOGLE_CLIENT_ID: ${{ inputs.google_client_id || secrets.GOOGLE_CLIENT_ID_IOS || secrets.GOOGLE_CLIENT_ID }}
         run: |
           python3 - <<'PY'
+          import os
           import plistlib
           from pathlib import Path
 
@@ -83,23 +86,155 @@ jobs:
               data = plistlib.load(f)
 
           url_types = data.setdefault("CFBundleURLTypes", [])
-          has_scheme = any(
-              "budgetious" in entry.get("CFBundleURLSchemes", [])
-              for entry in url_types
-              if isinstance(entry, dict)
-          )
-          if not has_scheme:
+
+          def ensure_scheme(url_name: str, scheme: str) -> bool:
+              has_scheme = any(
+                  scheme in entry.get("CFBundleURLSchemes", [])
+                  for entry in url_types
+                  if isinstance(entry, dict)
+              )
+              if has_scheme:
+                  return False
               url_types.append(
                   {
                       "CFBundleTypeRole": "Editor",
-                      "CFBundleURLName": "app.budgetious.oauth",
-                      "CFBundleURLSchemes": ["budgetious"],
+                      "CFBundleURLName": url_name,
+                      "CFBundleURLSchemes": [scheme],
                   }
               )
+              return True
+
+          changed = ensure_scheme("app.budgetious.oauth", "budgetious")
+          google_client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+          if google_client_id.endswith(".apps.googleusercontent.com"):
+              reversed_scheme = ".".join(reversed(google_client_id.split(".")))
+              changed = ensure_scheme("app.budgetious.google.oauth", reversed_scheme) or changed
+
+          if data.get("FlutterDeepLinkingEnabled") is not False:
+              data["FlutterDeepLinkingEnabled"] = False
+              changed = True
+
+          if changed:
               with plist_path.open("wb") as f:
                   plistlib.dump(data, f)
 
           print("CFBundleURLTypes:", data.get("CFBundleURLTypes"))
+          print("FlutterDeepLinkingEnabled:", data.get("FlutterDeepLinkingEnabled"))
+          PY
+
+      - name: Configure native iOS ASWebAuthenticationSession
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          app_delegate = Path("ios/Runner/AppDelegate.swift")
+          existing = app_delegate.read_text(encoding="utf-8")
+          uses_implicit_engine = "FlutterImplicitEngineDelegate" in existing
+
+          if uses_implicit_engine:
+              code = """\
+          import AuthenticationServices
+          import Flutter
+          import UIKit
+
+          @main
+          @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, ASWebAuthenticationPresentationContextProviding {
+            private var authSession: ASWebAuthenticationSession?
+
+            override func application(
+              _ application: UIApplication,
+              didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+            ) -> Bool {
+              return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+            }
+
+            func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+              GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+              let channel = FlutterMethodChannel(
+                name: "app.budgetious/web_auth",
+                binaryMessenger: engineBridge.applicationRegistrar.messenger()
+              )
+              registerWebAuth(on: channel)
+            }
+          """
+          else:
+              code = """\
+          import AuthenticationServices
+          import Flutter
+          import UIKit
+
+          @main
+          @objc class AppDelegate: FlutterAppDelegate, ASWebAuthenticationPresentationContextProviding {
+            private var authSession: ASWebAuthenticationSession?
+
+            override func application(
+              _ application: UIApplication,
+              didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+            ) -> Bool {
+              GeneratedPluginRegistrant.register(with: self)
+              if let controller = window?.rootViewController as? FlutterViewController {
+                let channel = FlutterMethodChannel(
+                  name: "app.budgetious/web_auth",
+                  binaryMessenger: controller.binaryMessenger
+                )
+                registerWebAuth(on: channel)
+              }
+              return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+            }
+          """
+
+          shared = """
+            private func registerWebAuth(on channel: FlutterMethodChannel) {
+              channel.setMethodCallHandler { [weak self] call, result in
+                guard call.method == "authenticate",
+                      let args = call.arguments as? [String: Any],
+                      let urlString = args["url"] as? String,
+                      let scheme = args["callbackScheme"] as? String,
+                      let url = URL(string: urlString) else {
+                  result(FlutterError(code: "INVALID_ARGS", message: "Expected url and callbackScheme", details: nil))
+                  return
+                }
+                let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] callbackURL, error in
+                  self?.authSession = nil
+                  if let callbackURL = callbackURL {
+                    result(callbackURL.absoluteString)
+                  } else if let authError = error as? ASWebAuthenticationSessionError,
+                            authError.code == .canceledLogin {
+                    result(nil)
+                  } else if let error = error {
+                    result(FlutterError(code: "AUTH_ERROR", message: error.localizedDescription, details: nil))
+                  } else {
+                    result(nil)
+                  }
+                }
+                if let self = self {
+                  session.presentationContextProvider = self
+                }
+                session.prefersEphemeralWebBrowserSession = false
+                self?.authSession = session
+                if !session.start() {
+                  self?.authSession = nil
+                  result(FlutterError(code: "START_FAILED", message: "Could not start authentication session", details: nil))
+                }
+              }
+            }
+
+            func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+              let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+              if let window = scenes.flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) {
+                return window
+              }
+              if let scene = scenes.first {
+                return ASPresentationAnchor(windowScene: scene)
+              }
+              return ASPresentationAnchor()
+            }
+          }
+          """
+
+          import textwrap
+          app_delegate.write_text(textwrap.dedent(code) + textwrap.dedent(shared), encoding="utf-8")
+          print("Configured ASWebAuthenticationSession in AppDelegate.swift (implicit_engine=", uses_implicit_engine, ")")
           PY
 
       - name: Get Flutter dependencies
@@ -168,7 +303,7 @@ jobs:
         if: env.HAS_SIGNING == 'true'
         env:
           GOOGLE_CLIENT_ID: ${{ inputs.google_client_id || secrets.GOOGLE_CLIENT_ID_IOS || secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_IOS || secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_IOS }}
           DROPBOX_CLIENT_ID: ${{ inputs.dropbox_client_id || secrets.DROPBOX_CLIENT_ID }}
           DROPBOX_CLIENT_SECRET: ${{ secrets.DROPBOX_CLIENT_SECRET }}
         run: |
@@ -183,7 +318,7 @@ jobs:
         if: env.HAS_SIGNING != 'true'
         env:
           GOOGLE_CLIENT_ID: ${{ inputs.google_client_id || secrets.GOOGLE_CLIENT_ID_IOS || secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_IOS || secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_IOS }}
           DROPBOX_CLIENT_ID: ${{ inputs.dropbox_client_id || secrets.DROPBOX_CLIENT_ID }}
           DROPBOX_CLIENT_SECRET: ${{ secrets.DROPBOX_CLIENT_SECRET }}
         run: |

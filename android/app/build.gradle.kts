@@ -1,7 +1,26 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val dartDefineValues = mutableMapOf<String, String>()
+if (project.hasProperty("dart-defines")) {
+    project.property("dart-defines").toString().split(",").forEach { encoded ->
+        val decoded = String(Base64.getDecoder().decode(encoded), Charsets.UTF_8)
+        val idx = decoded.indexOf('=')
+        if (idx > 0) {
+            dartDefineValues[decoded.substring(0, idx)] = decoded.substring(idx + 1)
+        }
+    }
+}
+val googleClientId = dartDefineValues["GOOGLE_CLIENT_ID"].orEmpty()
+val googleReversedClientId = if (googleClientId.endsWith(".apps.googleusercontent.com")) {
+    googleClientId.split(".").reversed().joinToString(".")
+} else {
+    "com.googleusercontent.apps.unconfigured"
 }
 
 android {
@@ -27,6 +46,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["googleReversedClientId"] = googleReversedClientId
     }
 
     buildTypes {

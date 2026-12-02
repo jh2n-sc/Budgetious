@@ -285,4 +285,20 @@ void main() {
 
     expect(find.text('No spending recorded this month.'), findsOneWidget);
   });
+
+  testWidgets('places the month navigator below the AppBar border', (
+    tester,
+  ) async {
+    final container = containerWith(currentExpenses());
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    final appBar = tester.widget<AppBar>(find.byType(AppBar));
+    expect(appBar.bottom, isNull);
+    final appBarBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
+    final monthTop = tester.getTopLeft(find.text('March 2026')).dy;
+    expect(monthTop, greaterThanOrEqualTo(appBarBottom));
+  });
 }

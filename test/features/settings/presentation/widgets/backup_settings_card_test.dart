@@ -1,0 +1,267 @@
+import 'dart:io';
+
+import 'package:budgetious/features/settings/data/backup_service.dart';
+import 'package:budgetious/features/settings/data/settings_repository.dart';
+import 'package:budgetious/features/settings/domain/app_settings.dart';
+import 'package:budgetious/features/settings/presentation/providers.dart';
+import 'package:budgetious/features/settings/presentation/widgets/backup_settings_card.dart';
+import 'package:budgetious/features/sync/data/csv_archive_service.dart';
+import 'package:budgetious/features/sync/presentation/providers.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+class MockBackupService extends Mock implements BackupService {}
+
+class MockAppDataArchiveService extends Mock implements AppDataArchiveService {}
+
+class _InMemorySettingsRepository extends SettingsRepository {
+  AppSettings stored = const AppSettings();
+
+  @override
+  Future<AppSettings> load() async => stored;
+
+  @override
+  Future<void> save(AppSettings settings) async {
+    stored = settings;
+  }
+}
+
+void main() {
+  setUpAll(() {
+    registerFallbackValue(
+      BackupSnapshot(
+        directory: Directory('/tmp/backups/fallback'),
+        createdAt: DateTime.utc(2026),
+      ),
+    );
+    registerFallbackValue(BackupStrategy.timestamped);
+  });
+
+  BackupSnapshot snapshot(String name, {int fileCount = 3}) {
+    return BackupSnapshot(
+      directory: Directory('/tmp/backups/$name'),
+      createdAt: DateTime.utc(2026, 5, 1, 12),
+      fileCount: fileCount,
+    );
+  }
+
+  Future<List<BackupSnapshot>> Function() snapshotsOf(
+    List<BackupSnapshot> list,
+  ) {
+    return () async => list;
+  }
+
+  Future<void> pumpCard(
+    WidgetTester tester, {
+    required MockBackupService backupService,
+    required MockAppDataArchiveService archiveService,
+    required Future<List<BackupSnapshot>> Function() snapshots,
+  }) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsRepositoryProvider
+              .overrideWithValue(_InMemorySettingsRepository()),
+          backupServiceProvider.overrideWithValue(backupService),
+          backupSnapshotsProvider.overrideWith(
+            (ref) => snapshots(),
+          ),
+          appDataArchiveServiceProvider.overrideWithValue(archiveService),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(child: BackupSettingsCard()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('empty snapshot list shows the guidance text', (tester) async {
+    await pumpCard(
+      tester,
+      backupService: MockBackupService(),
+      archiveService: MockAppDataArchiveService(),
+      snapshots: snapshotsOf(const []),
+    );
+
+    expect(find.text('Saved snapshots'), findsOneWidget);
+    expect(find.textContaining('No snapshots yet.'), findsOneWidget);
+  });
+
+  testWidgets('a load failure shows a quiet caption instead of an error',
+      (tester) async {
+    await pumpCard(
+      tester,
+      backupService: MockBackupService(),
+      archiveService: MockAppDataArchiveService(),
+      snapshots: () async => throw StateError('no path_provider'),
+    );
+
+    expect(find.text('Could not load snapshots.'), findsOneWidget);
+  });
+
+  testWidgets('snapshots render newest first with an export action each',
+      (tester) async {
+    final newest = snapshot('20260501-120000-000000000');
+    final oldest = snapshot('20260401-090000-000000000', fileCount: 0);
+    await pumpCard(
+      tester,
+      backupService: MockBackupService(),
+      archiveService: MockAppDataArchiveService(),
+      snapshots: snapshotsOf([newest, oldest]),
+    );
+
+    expect(find.byKey(const ValueKey('snapshot-20260501-120000-000000000')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('snapshot-20260401-090000-000000000')),
+        findsOneWidget);
+
+    // Newest first: the 2026-05-01 snapshot is rendered above the older one.
+    final newestY = tester
+        .getTopLeft(
+          find.byKey(const ValueKey('snapshot-20260501-120000-000000000')),
+        )
+        .dy;
+    final oldestY = tester
+        .getTopLeft(
+          find.byKey(const ValueKey('snapshot-20260401-090000-000000000')),
+        )
+        .dy;
+    expect(newestY, lessThan(oldestY));
+
+    expect(find.byTooltip('Export snapshot'), findsNWidgets(2));
+    expect(find.text('3 table(s)'), findsOneWidget);
+    // A snapshot whose folder could not be counted falls back to its name.
+    expect(find.text('20260401-090000-000000000'), findsOneWidget);
+  });
+
+  testWidgets('tapping Export exports that snapshot and confirms the path',
+      (tester) async {
+    final newest = snapshot('20260501-120000-000000000');
+    final archiveService = MockAppDataArchiveService();
+    when(() => archiveService.exportSnapshot(any())).thenAnswer(
+      (_) async => '/chosen/budgetious-snapshot-20260501-120000-000000000.zip',
+    );
+
+    await pumpCard(
+      tester,
+      backupService: MockBackupService(),
+      archiveService: archiveService,
+      snapshots: snapshotsOf([newest]),
+    );
+
+    await tester.tap(find.byTooltip('Export snapshot'));
+    await tester.pumpAndSettle();
+
+    verify(() => archiveService.exportSnapshot(newest)).called(1);
+    expect(
+      find.textContaining('Exported snapshot to '),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a cancelled export reports the cancellation', (tester) async {
+    final archiveService = MockAppDataArchiveService();
+    when(() => archiveService.exportSnapshot(any()))
+        .thenAnswer((_) async => null);
+
+    await pumpCard(
+      tester,
+      backupService: MockBackupService(),
+      archiveService: archiveService,
+      snapshots: snapshotsOf([snapshot('20260501-120000-000000000')]),
+    );
+
+    await tester.tap(find.byTooltip('Export snapshot'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Export cancelled.'), findsOneWidget);
+  });
+
+  testWidgets('a failing export surfaces the error', (tester) async {
+    final archiveService = MockAppDataArchiveService();
+    when(() => archiveService.exportSnapshot(any()))
+        .thenThrow(const FileSystemException('disk full'));
+
+    await pumpCard(
+      tester,
+      backupService: MockBackupService(),
+      archiveService: archiveService,
+      snapshots: snapshotsOf([snapshot('20260501-120000-000000000')]),
+    );
+
+    await tester.tap(find.byTooltip('Export snapshot'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Export failed:'), findsOneWidget);
+  });
+
+  testWidgets('Snapshot now creates a snapshot and refreshes the list',
+      (tester) async {
+    final created = snapshot(
+      '20260502-080000-000000000',
+      fileCount: 2,
+    );
+    var calls = 0;
+    final backupService = MockBackupService();
+    when(
+      () => backupService.createSnapshot(
+        strategy: any(named: 'strategy'),
+        maxCount: any(named: 'maxCount'),
+      ),
+    ).thenAnswer((_) async {
+      calls++;
+      return created;
+    });
+
+    await pumpCard(
+      tester,
+      backupService: backupService,
+      archiveService: MockAppDataArchiveService(),
+      // The provider is re-read after invalidation, so the list grows.
+      snapshots: () async => calls == 0 ? const [] : [created],
+    );
+
+    expect(find.textContaining('No snapshots yet.'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('settings-snapshot-now')));
+    await tester.pumpAndSettle();
+
+    verify(
+      () => backupService.createSnapshot(
+        strategy: BackupStrategy.timestamped,
+        maxCount: defaultBackupCount,
+      ),
+    ).called(1);
+    expect(find.text('Snapshot created.'), findsOneWidget);
+    expect(find.text('2 table(s)'), findsOneWidget);
+    expect(find.textContaining('No snapshots yet.'), findsNothing);
+  });
+
+  testWidgets('Snapshot now reports when there is nothing to snapshot',
+      (tester) async {
+    final backupService = MockBackupService();
+    when(
+      () => backupService.createSnapshot(
+        strategy: any(named: 'strategy'),
+        maxCount: any(named: 'maxCount'),
+      ),
+    ).thenAnswer((_) async => null);
+
+    await pumpCard(
+      tester,
+      backupService: backupService,
+      archiveService: MockAppDataArchiveService(),
+      snapshots: snapshotsOf(const []),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('settings-snapshot-now')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No local data to snapshot yet.'), findsOneWidget);
+  });
+}

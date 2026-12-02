@@ -1,17 +1,39 @@
+import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
+import 'package:budgetious/core/widgets/app_loading_indicator.dart';
+import 'package:budgetious/features/settings/data/backup_service.dart';
+import 'package:budgetious/features/sync/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../domain/app_settings.dart';
 import '../providers.dart';
 import '../settings_screen.dart' show SettingsCardTitle, compactSegmented;
 
-/// Pre-sync backup controls: on/off, strategy, and retained snapshot count.
-class BackupSettingsCard extends ConsumerWidget {
+/// Pre-sync backup controls plus the list of saved local snapshots.
+///
+/// Holds only UI state (which action is busy); reading/writing snapshots and
+/// packing them into ZIPs stays in `BackupService` and
+/// `AppDataArchiveService`, reached through providers.
+class BackupSettingsCard extends ConsumerStatefulWidget {
   const BackupSettingsCard({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BackupSettingsCard> createState() => _BackupSettingsCardState();
+}
+
+class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
+  /// Snapshot folder name currently being exported, if any.
+  String? _exportingSnapshot;
+
+  /// True while `Snapshot now` is running.
+  bool _creatingSnapshot = false;
+
+  bool get _busy => _creatingSnapshot || _exportingSnapshot != null;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final settings = ref.watch(settingsControllerProvider);
     final controller = ref.read(settingsControllerProvider.notifier);
@@ -99,8 +121,164 @@ class BackupSettingsCard extends ConsumerWidget {
                 ),
               ),
             ),
+          const Divider(),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Saved snapshots',
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+              AppButton(
+                key: const ValueKey('settings-snapshot-now'),
+                label: 'Snapshot now',
+                icon: Icons.add_circle_outline,
+                variant: AppButtonVariant.tertiary,
+                onPressed: _busy ? null : () => _createSnapshot(settings),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _buildSnapshotList(theme),
         ],
       ),
     );
+  }
+
+  Widget _buildSnapshotList(ThemeData theme) {
+    final snapshots = ref.watch(backupSnapshotsProvider);
+
+    return snapshots.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: AppLoadingIndicator(size: 20),
+      ),
+      // A test or an unsupported platform has no path_provider, so a failure
+      // stays a quiet caption instead of a red error block.
+      error: (_, __) => Text(
+        'Could not load snapshots.',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      data: (list) {
+        if (list.isEmpty) {
+          return Text(
+            'No snapshots yet. Snapshots are created automatically before '
+            'cloud syncs and ZIP imports.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final snapshot in list) _buildSnapshotTile(theme, snapshot),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildSnapshotTile(ThemeData theme, BackupSnapshot snapshot) {
+    final subtitle = snapshot.fileCount > 0
+        ? '${snapshot.fileCount} table(s)'
+        : snapshot.name;
+
+    return ListTile(
+      key: ValueKey('snapshot-${snapshot.name}'),
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      leading: Icon(
+        Icons.history,
+        size: 20,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+      title: Text(
+        DateFormat.yMMMd().add_jm().format(snapshot.createdAt.toLocal()),
+        style: theme.textTheme.bodyMedium,
+      ),
+      subtitle: Text(subtitle, style: theme.textTheme.bodySmall),
+      trailing: IconButton(
+        key: ValueKey('snapshot-export-${snapshot.name}'),
+        tooltip: 'Export snapshot',
+        icon: const Icon(Icons.file_upload_outlined),
+        onPressed: _busy ? null : () => _exportSnapshot(snapshot),
+      ),
+    );
+  }
+
+  Future<void> _createSnapshot(AppSettings settings) async {
+    if (_busy) {
+      return;
+    }
+    setState(() => _creatingSnapshot = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final snapshot = await ref.read(backupServiceProvider).createSnapshot(
+            strategy: settings.backupStrategy,
+            maxCount: settings.backupMaxCount,
+          );
+      ref.invalidate(backupSnapshotsProvider);
+      if (!mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            snapshot == null
+                ? 'No local data to snapshot yet.'
+                : 'Snapshot created.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(content: Text('Snapshot failed: $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _creatingSnapshot = false);
+      }
+    }
+  }
+
+  Future<void> _exportSnapshot(BackupSnapshot snapshot) async {
+    if (_busy) {
+      return;
+    }
+    setState(() => _exportingSnapshot = snapshot.name);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final path = await ref
+          .read(appDataArchiveServiceProvider)
+          .exportSnapshot(snapshot);
+      if (!mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            path == null ? 'Export cancelled.' : 'Exported snapshot to $path',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      messenger.showSnackBar(SnackBar(content: Text('Export failed: $error')));
+    } finally {
+      if (mounted) {
+        setState(() => _exportingSnapshot = null);
+      }
+    }
   }
 }

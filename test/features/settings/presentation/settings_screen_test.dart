@@ -4,7 +4,9 @@ import 'package:budgetious/features/expenses/presentation/providers.dart';
 import 'package:budgetious/features/settings/data/settings_repository.dart';
 import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
+import 'package:budgetious/features/settings/data/backup_service.dart';
 import 'package:budgetious/features/settings/presentation/settings_screen.dart';
+import 'package:budgetious/features/sync/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,11 +36,11 @@ void main() {
         overrides: [
           settingsRepositoryProvider.overrideWithValue(repository),
           expenseCategoriesProvider.overrideWith((ref) => const <Category>[]),
+          // No `path_provider` in tests: keep the snapshot list resolved and
+          // deterministic instead of hitting the platform channel.
+          backupSnapshotsProvider.overrideWith((ref) => <BackupSnapshot>[]),
         ],
-        child: MaterialApp(
-          theme: AppTheme.light,
-          home: const SettingsScreen(),
-        ),
+        child: MaterialApp(theme: AppTheme.light, home: const SettingsScreen()),
       ),
     );
     await tester.pumpAndSettle();

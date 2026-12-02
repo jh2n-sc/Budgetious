@@ -163,6 +163,11 @@ void main() {
     // Once in the goal card title and once in the progress chart legend.
     expect(find.text('Monthly goal'), findsNWidgets(2));
     expect(find.text('No goal set'), findsOneWidget);
+
+    // The goal is read-only on Home; it is edited on the Budgets screen.
+    expect(find.byTooltip('Edit goal'), findsNothing);
+    expect(find.byTooltip('Set goal'), findsNothing);
+    expect(find.byIcon(Icons.edit_outlined), findsNothing);
   });
 
   testWidgets('shows a red upward trend when spending increased', (

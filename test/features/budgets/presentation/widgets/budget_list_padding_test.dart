@@ -65,7 +65,7 @@ void main() {
     expect(padding.left, 16);
     expect(padding.right, 16);
     expect(padding.top, 12);
-    expect(padding.bottom, 24);
+    expect(padding.bottom, 88);
   });
 
   testWidgets('BudgetProgressBar is emerald below 75%', (tester) async {

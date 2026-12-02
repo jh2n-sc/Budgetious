@@ -1,6 +1,5 @@
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
-import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_text_field.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -48,6 +47,10 @@ class BudgetForm extends StatefulWidget {
 }
 
 class _BudgetFormState extends State<BudgetForm> {
+  static const _roundedBorder = OutlineInputBorder(
+    borderRadius: BorderRadius.all(Radius.circular(12)),
+  );
+
   final _nameController = TextEditingController();
   final _amountController = TextEditingController();
 
@@ -153,9 +156,9 @@ class _BudgetFormState extends State<BudgetForm> {
         ? 'Select period'
         : '${dateFormat.format(period.start)} – ${dateFormat.format(period.end)}';
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: AppCard(
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -176,8 +179,9 @@ class _BudgetFormState extends State<BudgetForm> {
               label: 'Amount',
               controller: _amountController,
               errorText: _amountError,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               prefixIcon: Icons.payments_outlined,
             ),
             const SizedBox(height: 12),
@@ -185,12 +189,15 @@ class _BudgetFormState extends State<BudgetForm> {
               value: _categoryId,
               decoration: const InputDecoration(
                 labelText: 'Category',
-                border: OutlineInputBorder(),
+                border: _roundedBorder,
               ),
+              isExpanded: true,
               items: [
                 for (final category in widget.categories)
                   DropdownMenuItem(
-                      value: category.id, child: Text(category.name)),
+                    value: category.id,
+                    child: Text(category.name),
+                  ),
               ],
               onChanged: (value) => setState(() => _categoryId = value),
             ),

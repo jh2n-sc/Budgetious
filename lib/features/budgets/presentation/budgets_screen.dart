@@ -3,9 +3,13 @@ import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
+import 'package:budgetious/core/widgets/app_text_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../expenses/presentation/widgets/add_expense_fab.dart';
+import '../../goals/presentation/providers.dart';
+import '../../goals/presentation/widgets/monthly_goal_card.dart';
 import '../domain/budget.dart';
 import 'providers.dart';
 import 'widgets/budget_form.dart';
@@ -17,13 +21,24 @@ class BudgetsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final summaries = ref.watch(budgetSummariesProvider);
+    final month = ref.watch(currentBudgetMonthProvider);
+    final goalAmount =
+        ref.watch(goalForMonthProvider(month)).valueOrNull?.amount ?? 0;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Budgets')),
+      floatingActionButton: const AddExpenseFab(),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: MonthlyGoalCard(
+                amount: goalAmount,
+                onEdit: () => _editGoal(context, ref, month, goalAmount),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
               child: AppButton(
@@ -110,6 +125,90 @@ class BudgetsScreen extends ConsumerWidget {
     return latest;
   }
 
+  /// Sets (or clears, when the amount is not positive) the goal for [month].
+  Future<void> _editGoal(
+    BuildContext context,
+    WidgetRef ref,
+    DateTime month,
+    double currentAmount,
+  ) async {
+    final amount = await _showAmountSheet(
+      context,
+      title: 'Monthly goal',
+      label: 'Goal amount',
+      submitLabel: 'Save',
+      initialAmount: currentAmount > 0 ? currentAmount : null,
+      onClear: currentAmount > 0
+          ? () => ref.read(goalControllerProvider).setGoal(month, 0)
+          : null,
+    );
+    if (amount == null) {
+      return;
+    }
+    await ref.read(goalControllerProvider).setGoal(month, amount);
+  }
+
+  Future<void> _addMoney(
+    BuildContext context,
+    WidgetRef ref,
+    Budget budget,
+  ) async {
+    final amount = await _showAmountSheet(
+      context,
+      title: 'Add money to "${budget.name}"',
+      label: 'Amount to add',
+      submitLabel: 'Add',
+    );
+    if (amount == null || amount <= 0) {
+      return;
+    }
+    await ref.read(budgetRepositoryProvider).addMoney(budget.id, amount);
+    ref.invalidate(budgetListProvider);
+    ref.invalidate(spentByBudgetProvider);
+    ref.invalidate(budgetSummariesProvider);
+  }
+
+  /// Smooth, borderless bottom-sheet prompt for a single amount. Returns the
+  /// entered amount, or `null` when the sheet was dismissed.
+  Future<double?> _showAmountSheet(
+    BuildContext context, {
+    required String title,
+    required String label,
+    required String submitLabel,
+    double? initialAmount,
+    VoidCallback? onClear,
+  }) {
+    return showModalBottomSheet<double>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
+          ),
+          child: _AmountSheet(
+            title: title,
+            label: label,
+            submitLabel: submitLabel,
+            initialAmount: initialAmount,
+            onClear: onClear == null
+                ? null
+                : () {
+                    onClear();
+                    Navigator.of(sheetContext).pop();
+                  },
+            onCancel: () => Navigator.of(sheetContext).pop(),
+            onSubmit: (amount) => Navigator.of(sheetContext).pop(amount),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _showBudgetForm(
     BuildContext context, {
     Budget? initial,
@@ -180,51 +279,6 @@ class BudgetsScreen extends ConsumerWidget {
     navigator.pop();
   }
 
-  Future<void> _addMoney(
-    BuildContext context,
-    WidgetRef ref,
-    Budget budget,
-  ) async {
-    final controller = TextEditingController();
-    final result = await showDialog<double>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Add money to "${budget.name}"'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Amount to add',
-            hintText: '0.00',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final parsed = double.tryParse(controller.text.trim());
-              Navigator.of(dialogContext).pop(parsed);
-            },
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-
-    if (result == null || result <= 0) {
-      return;
-    }
-    await ref.read(budgetRepositoryProvider).addMoney(budget.id, result);
-    ref.invalidate(budgetListProvider);
-    ref.invalidate(spentByBudgetProvider);
-    ref.invalidate(budgetSummariesProvider);
-  }
-
   Future<void> _deleteBudget(
     BuildContext context,
     WidgetRef ref,
@@ -244,5 +298,116 @@ class BudgetsScreen extends ConsumerWidget {
     ref.invalidate(budgetListProvider);
     ref.invalidate(spentByBudgetProvider);
     ref.invalidate(budgetSummariesProvider);
+  }
+}
+
+/// Borderless amount prompt used by "add money" and the monthly goal editor.
+class _AmountSheet extends StatefulWidget {
+  const _AmountSheet({
+    required this.title,
+    required this.label,
+    required this.submitLabel,
+    required this.onCancel,
+    required this.onSubmit,
+    this.initialAmount,
+    this.onClear,
+  });
+
+  final String title;
+  final String label;
+  final String submitLabel;
+  final double? initialAmount;
+  final VoidCallback? onCancel;
+  final VoidCallback? onClear;
+  final ValueChanged<double> onSubmit;
+
+  @override
+  State<_AmountSheet> createState() => _AmountSheetState();
+}
+
+class _AmountSheetState extends State<_AmountSheet> {
+  late final TextEditingController _controller;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialAmount;
+    _controller = TextEditingController(
+      text: initial == null ? '' : initial.toStringAsFixed(2),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final parsed = double.tryParse(_controller.text.trim());
+    if (parsed == null) {
+      setState(() => _error = 'Enter a valid amount.');
+      return;
+    }
+    widget.onSubmit(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onClear = widget.onClear;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 16),
+        AppTextField(
+          label: widget.label,
+          controller: _controller,
+          hintText: '0.00',
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          errorText: _error,
+          onChanged: (_) {
+            if (_error != null) {
+              setState(() => _error = null);
+            }
+          },
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            if (onClear != null) ...[
+              Expanded(
+                child: AppButton(
+                  label: 'Clear',
+                  variant: AppButtonVariant.tertiary,
+                  expanded: true,
+                  onPressed: onClear,
+                ),
+              ),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: AppButton(
+                label: 'Cancel',
+                variant: AppButtonVariant.tertiary,
+                expanded: true,
+                onPressed: widget.onCancel,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: AppButton(
+                label: widget.submitLabel,
+                expanded: true,
+                onPressed: _submit,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 }

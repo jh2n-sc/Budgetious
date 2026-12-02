@@ -3,10 +3,12 @@ import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
+import 'package:budgetious/core/widgets/app_text_field.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:budgetious/features/budgets/domain/budget.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
+import 'package:budgetious/features/expenses/presentation/widgets/add_expense_fab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -40,6 +42,7 @@ class SavingsScreen extends ConsumerWidget {
           ),
         ],
       ),
+      floatingActionButton: const AddExpenseFab(),
       body: SafeArea(
         child: pots.when(
           loading: () => const AppLoadingIndicator(fullScreen: true),
@@ -51,7 +54,7 @@ class SavingsScreen extends ConsumerWidget {
           data: (items) => RefreshIndicator(
             onRefresh: () => _refresh(ref),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
               children: [
                 AppButton(
                   label: 'Add pot',
@@ -115,26 +118,29 @@ class SavingsScreen extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
-        ),
-        child: SingleChildScrollView(
-          child: SavingsPotForm(
-            onCancel: () => Navigator.of(sheetContext).pop(),
-            onSubmit: (name, amount, icon, colorValue) async {
-              await ref.read(savingsControllerProvider).create(
-                    name: name,
-                    amount: amount,
-                    icon: icon,
-                    colorValue: colorValue,
-                  );
-              if (sheetContext.mounted) {
-                Navigator.of(sheetContext).pop();
-              }
-            },
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
+          ),
+          child: SingleChildScrollView(
+            child: SavingsPotForm(
+              onCancel: () => Navigator.of(sheetContext).pop(),
+              onSubmit: (name, amount, icon, colorValue) async {
+                await ref.read(savingsControllerProvider).create(
+                      name: name,
+                      amount: amount,
+                      icon: icon,
+                      colorValue: colorValue,
+                    );
+                if (sheetContext.mounted) {
+                  Navigator.of(sheetContext).pop();
+                }
+              },
+            ),
           ),
         ),
       ),
@@ -146,41 +152,47 @@ class SavingsScreen extends ConsumerWidget {
     WidgetRef ref,
     SavingsPot pot,
   ) async {
-    final controller = TextEditingController();
-    final result = await showDialog<double>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Add money to "${pot.name}"'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Amount',
-            hintText: '0.00',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final parsed = double.tryParse(controller.text.trim());
-              Navigator.of(dialogContext).pop(parsed);
-            },
-            child: const Text('Add'),
-          ),
-        ],
-      ),
+    final amount = await _showAmountSheet(
+      context,
+      title: 'Add money to "${pot.name}"',
+      label: 'Amount',
+      submitLabel: 'Add',
     );
-    controller.dispose();
-
-    if (result == null || result <= 0) {
+    if (amount == null || amount <= 0) {
       return;
     }
-    await ref.read(savingsControllerProvider).addMoney(pot.id, result);
+    await ref.read(savingsControllerProvider).addMoney(pot.id, amount);
+  }
+
+  /// Smooth, borderless bottom-sheet prompt for a single amount.
+  Future<double?> _showAmountSheet(
+    BuildContext context, {
+    required String title,
+    required String label,
+    required String submitLabel,
+  }) {
+    return showModalBottomSheet<double>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
+          ),
+          child: _AmountSheet(
+            title: title,
+            label: label,
+            submitLabel: submitLabel,
+            onCancel: () => Navigator.of(sheetContext).pop(),
+            onSubmit: (amount) => Navigator.of(sheetContext).pop(amount),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _deletePot(
@@ -212,16 +224,19 @@ class SavingsScreen extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
-        ),
-        child: MoveLeftoverSheet(
-          available: available,
-          pots: pots,
-          budgets: monthlyBudgets,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
+          ),
+          child: MoveLeftoverSheet(
+            available: available,
+            pots: pots,
+            budgets: monthlyBudgets,
+          ),
         ),
       ),
     );
@@ -448,6 +463,91 @@ class _TransactionTile extends StatelessWidget {
           fontWeight: FontWeight.w600,
         ),
       ),
+    );
+  }
+}
+
+/// Borderless amount prompt used by "add money" on a savings pot.
+class _AmountSheet extends StatefulWidget {
+  const _AmountSheet({
+    required this.title,
+    required this.label,
+    required this.submitLabel,
+    required this.onCancel,
+    required this.onSubmit,
+  });
+
+  final String title;
+  final String label;
+  final String submitLabel;
+  final VoidCallback? onCancel;
+  final ValueChanged<double> onSubmit;
+
+  @override
+  State<_AmountSheet> createState() => _AmountSheetState();
+}
+
+class _AmountSheetState extends State<_AmountSheet> {
+  final _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final parsed = double.tryParse(_controller.text.trim());
+    if (parsed == null) {
+      setState(() => _error = 'Enter a valid amount.');
+      return;
+    }
+    widget.onSubmit(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 16),
+        AppTextField(
+          label: widget.label,
+          controller: _controller,
+          hintText: '0.00',
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          errorText: _error,
+          onChanged: (_) {
+            if (_error != null) {
+              setState(() => _error = null);
+            }
+          },
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: AppButton(
+                label: 'Cancel',
+                variant: AppButtonVariant.tertiary,
+                expanded: true,
+                onPressed: widget.onCancel,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: AppButton(
+                label: widget.submitLabel,
+                expanded: true,
+                onPressed: _submit,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

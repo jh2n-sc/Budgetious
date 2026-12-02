@@ -1,5 +1,4 @@
 import 'package:budgetious/core/widgets/app_button.dart';
-import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_text_field.dart';
 import 'package:budgetious/core/widgets/icon_color_picker.dart';
 import 'package:flutter/material.dart';
@@ -56,65 +55,63 @@ class _SavingsPotFormState extends State<SavingsPotForm> {
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.initialName.isEmpty ? 'New savings pot' : 'Edit pot',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 16),
-          AppTextField(
-            label: 'Name',
-            controller: _nameController,
-            errorText: _nameError,
-            onChanged: (_) {
-              if (_nameError != null) {
-                setState(() => _nameError = null);
-              }
-            },
-          ),
-          const SizedBox(height: 12),
-          AppTextField(
-            label: 'Starting amount (optional)',
-            controller: _amountController,
-            hintText: '0.00',
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          ),
-          const SizedBox(height: 20),
-          IconColorPicker(
-            selectedIcon: _icon,
-            selectedColorValue: _colorValue,
-            onIconChanged: (icon) => setState(() => _icon = icon),
-            onColorChanged: (color) => setState(() => _colorValue = color),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              if (widget.onCancel != null) ...[
-                Expanded(
-                  child: AppButton(
-                    label: 'Cancel',
-                    variant: AppButtonVariant.tertiary,
-                    onPressed: widget.onCancel,
-                    expanded: true,
-                  ),
-                ),
-                const SizedBox(width: 12),
-              ],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          widget.initialName.isEmpty ? 'New savings pot' : 'Edit pot',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 16),
+        AppTextField(
+          label: 'Name',
+          controller: _nameController,
+          errorText: _nameError,
+          onChanged: (_) {
+            if (_nameError != null) {
+              setState(() => _nameError = null);
+            }
+          },
+        ),
+        const SizedBox(height: 12),
+        AppTextField(
+          label: 'Starting amount (optional)',
+          controller: _amountController,
+          hintText: '0.00',
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        ),
+        const SizedBox(height: 20),
+        IconColorPicker(
+          selectedIcon: _icon,
+          selectedColorValue: _colorValue,
+          onIconChanged: (icon) => setState(() => _icon = icon),
+          onColorChanged: (color) => setState(() => _colorValue = color),
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            if (widget.onCancel != null) ...[
               Expanded(
                 child: AppButton(
-                  label: widget.initialName.isEmpty ? 'Create' : 'Save',
-                  onPressed: _submit,
+                  label: 'Cancel',
+                  variant: AppButtonVariant.tertiary,
+                  onPressed: widget.onCancel,
                   expanded: true,
                 ),
               ),
+              const SizedBox(width: 12),
             ],
-          ),
-        ],
-      ),
+            Expanded(
+              child: AppButton(
+                label: widget.initialName.isEmpty ? 'Create' : 'Save',
+                onPressed: _submit,
+                expanded: true,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

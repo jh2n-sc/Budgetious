@@ -1,9 +1,6 @@
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
-import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../domain/home_dashboard.dart';
 
@@ -49,34 +46,24 @@ class BudgetLimitCard extends StatelessWidget {
   }
 }
 
-class SpendTrendCard extends ConsumerWidget {
+class SpendTrendCard extends StatelessWidget {
   const SpendTrendCard({super.key, required this.dashboard});
 
   final HomeDashboard dashboard;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final currencyCode = ref.watch(
-      settingsControllerProvider.select((settings) => settings.currencyCode),
-    );
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final increased = dashboard.spendingIncreased;
-    final decreased = dashboard.spendingDecreased;
-
-    final Color trendColor;
-    final IconData trendIcon;
-    if (increased) {
-      trendColor = scheme.error;
-      trendIcon = Icons.arrow_upward;
-    } else if (decreased) {
-      trendColor = scheme.primary;
-      trendIcon = Icons.arrow_downward;
-    } else {
-      trendColor = scheme.onSurfaceVariant;
-      trendIcon = Icons.remove;
-    }
-
-    final percent = dashboard.trendRatio.abs() * 100;
+    final overBudget = dashboard.budgetLimit > 0 &&
+        dashboard.currentSpend > dashboard.budgetLimit;
+    final pillColor = overBudget
+        ? scheme.error
+        : dashboard.leftover > 0
+            ? scheme.primary
+            : scheme.onSurfaceVariant;
+    final pillIcon = overBudget
+        ? Icons.warning_amber_rounded
+        : Icons.account_balance_wallet_outlined;
 
     return AppCard(
       child: Column(
@@ -98,54 +85,37 @@ class SpendTrendCard extends ConsumerWidget {
                 ?.copyWith(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: trendColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: pillColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(pillIcon, size: 15, color: pillColor),
+                const SizedBox(width: 6),
+                CurrencyText(
+                  amount: dashboard.leftover,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: pillColor,
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(trendIcon, size: 16, color: trendColor),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${percent.toStringAsFixed(1)}%',
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: trendColor,
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
-                  ],
+                const SizedBox(width: 4),
+                Text(
+                  'leftover',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: pillColor,
+                      ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  'vs last month '
-                  '(${_compact(dashboard.lastSpend, currencyCode)})',
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: scheme.onSurfaceVariant),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
     );
-  }
-
-  static String _compact(double value, String currencyCode) {
-    return NumberFormat.compactCurrency(
-      locale: 'en_US',
-      symbol: currencySymbol(currencyCode),
-      decimalDigits: 0,
-    ).format(value);
   }
 }
 

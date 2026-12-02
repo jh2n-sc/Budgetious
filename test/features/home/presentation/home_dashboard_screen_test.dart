@@ -126,7 +126,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('March 2026'), findsOneWidget);
-    expect(find.text(r'$1,400.00'), findsOneWidget);
+    // Once in BudgetLimitCard and once as $1,400.00 leftover in SpendTrendCard.
+    expect(find.text(r'$1,400.00'), findsNWidgets(2));
 
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();
@@ -170,36 +171,36 @@ void main() {
     expect(find.byIcon(Icons.edit_outlined), findsNothing);
   });
 
-  testWidgets('shows a red upward trend when spending increased', (
-    tester,
-  ) async {
-    final container =
-        containerWith([...currentExpenses(), ...previousExpenses()]);
-    addTearDown(container.dispose);
-
-    await tester.pumpWidget(wrap(container));
-    await tester.pumpAndSettle();
-
-    final icon = tester.widget<Icon>(find.byIcon(Icons.arrow_upward));
-    expect(icon.color, const Color(0xFFC4483A));
-    expect(find.text('100.0%'), findsOneWidget);
-  });
-
-  testWidgets('shows a green downward trend when spending decreased', (
+  testWidgets('shows remaining leftover when spending is within budget', (
     tester,
   ) async {
     final container = containerWith([
-      expense('cat-food', 100, DateTime(2026, 3, 10)),
-      expense('cat-food', 400, DateTime(2026, 2, 5)),
+      expense('cat-food', 250, DateTime(2026, 3, 10)),
     ]);
     addTearDown(container.dispose);
 
     await tester.pumpWidget(wrap(container));
     await tester.pumpAndSettle();
 
-    final icon = tester.widget<Icon>(find.byIcon(Icons.arrow_downward));
-    expect(icon.color, AppTheme.light.colorScheme.primary);
-    expect(find.text('75.0%'), findsOneWidget);
+    expect(find.text('leftover'), findsOneWidget);
+    expect(find.text(r'$1,150.00'), findsOneWidget);
+    expect(find.byIcon(Icons.account_balance_wallet_outlined), findsOneWidget);
+  });
+
+  testWidgets('shows zero leftover warning when spending exceeds budget', (
+    tester,
+  ) async {
+    final container = containerWith([
+      expense('cat-food', 1600, DateTime(2026, 3, 10)),
+    ]);
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    expect(find.text('leftover'), findsOneWidget);
+    expect(find.text(r'$0.00'), findsOneWidget);
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
   });
 
   testWidgets('renders the progress graph, pie chart and ranking', (

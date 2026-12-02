@@ -1,5 +1,8 @@
 import 'package:budgetious/core/csv/csv_store.dart';
+import 'package:budgetious/core/domain/month_bounds.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/features/home/presentation/providers.dart';
+import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/goal_repository.dart';
@@ -13,6 +16,16 @@ final goalRepositoryProvider = Provider<GoalRepository>((ref) {
     store: ref.watch(_csvStoreProvider),
     paths: ref.watch(_storagePathsProvider),
   );
+});
+
+/// The current budget month start (respecting the configured month start day),
+/// used by Budgets when displaying and editing the active monthly goal.
+final currentBudgetMonthProvider = Provider<DateTime>((ref) {
+  final now = ref.watch(homeNowProvider);
+  final startDay = ref.watch(
+    settingsControllerProvider.select((s) => s.monthStartDay),
+  );
+  return MonthBounds.monthStart(now, startDay);
 });
 
 /// The goal for a given month, or `null` when none is set.

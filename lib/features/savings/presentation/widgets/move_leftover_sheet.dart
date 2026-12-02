@@ -1,5 +1,4 @@
 import 'package:budgetious/core/widgets/app_button.dart';
-import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_text_field.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:budgetious/features/budgets/domain/budget.dart';
@@ -134,91 +133,84 @@ class _MoveLeftoverSheetState extends ConsumerState<MoveLeftoverSheet> {
     final hasTargets = targets.isNotEmpty;
     final remaining = widget.available - _allocated;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: AppCard(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Move leftover', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 12),
+          Row(
             children: [
-              Text('Move leftover', style: theme.textTheme.titleMedium),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Text('Available: ', style: theme.textTheme.bodyMedium),
-                  CurrencyText(
-                    amount: widget.available,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                remaining < 0
-                    ? 'Not enough leftover available'
-                    : 'Remaining to allocate: ${remaining.toStringAsFixed(2)}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: remaining < 0 ? FontWeight.w600 : FontWeight.w400,
-                  color: remaining < 0
-                      ? theme.colorScheme.error
-                      : theme.colorScheme.onSurfaceVariant,
+              Text('Available: ', style: theme.textTheme.bodyMedium),
+              CurrencyText(
+                amount: widget.available,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
                 ),
-              ),
-              const SizedBox(height: 16),
-              if (!hasTargets)
-                Text(
-                  'Create a savings pot or budget first.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                )
-              else
-                for (var i = 0; i < _rows.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _AllocationRowEditor(
-                      index: i,
-                      row: _rows[i],
-                      targets: targets,
-                      onChanged: () => setState(() {}),
-                      onRemove: _rows.length > 1 ? () => _removeRow(i) : null,
-                    ),
-                  ),
-              if (hasTargets) ...[
-                if (_rows.length < maxRows)
-                  TextButton.icon(
-                    onPressed: _addRow,
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add another target'),
-                  )
-                else
-                  Text(
-                    'Up to $maxRows targets per move. '
-                    'Move again for the remainder.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                const SizedBox(height: 8),
-              ],
-              const SizedBox(height: 8),
-              AppButton(
-                label: _busy ? 'Moving…' : 'Move leftover',
-                icon: Icons.savings_outlined,
-                expanded: true,
-                onPressed: widget.available > 0 &&
-                        hasTargets &&
-                        !_busy &&
-                        remaining >= 0
-                    ? _move
-                    : null,
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 4),
+          Text(
+            remaining < 0
+                ? 'Not enough leftover available'
+                : 'Remaining to allocate: ${remaining.toStringAsFixed(2)}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontWeight: remaining < 0 ? FontWeight.w600 : FontWeight.w400,
+              color: remaining < 0
+                  ? theme.colorScheme.error
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (!hasTargets)
+            Text(
+              'Create a savings pot or budget first.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            )
+          else
+            for (var i = 0; i < _rows.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _AllocationRowEditor(
+                  index: i,
+                  row: _rows[i],
+                  targets: targets,
+                  onChanged: () => setState(() {}),
+                  onRemove: _rows.length > 1 ? () => _removeRow(i) : null,
+                ),
+              ),
+          if (hasTargets) ...[
+            if (_rows.length < maxRows)
+              TextButton.icon(
+                onPressed: _addRow,
+                icon: const Icon(Icons.add),
+                label: const Text('Add another target'),
+              )
+            else
+              Text(
+                'Up to $maxRows targets per move. '
+                'Move again for the remainder.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            const SizedBox(height: 8),
+          ],
+          const SizedBox(height: 8),
+          AppButton(
+            label: _busy ? 'Moving…' : 'Move leftover',
+            icon: Icons.savings_outlined,
+            expanded: true,
+            onPressed:
+                widget.available > 0 && hasTargets && !_busy && remaining >= 0
+                    ? _move
+                    : null,
+          ),
+        ],
       ),
     );
   }
@@ -261,9 +253,11 @@ class _AllocationRowEditor extends StatelessWidget {
           child: DropdownButtonFormField<String>(
             value: row.target,
             isExpanded: true,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Move into',
-              border: OutlineInputBorder(),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             items: [
               for (final entry in targets.entries)

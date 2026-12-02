@@ -10,8 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/expense.dart';
 import 'providers.dart';
+import 'widgets/add_expense_fab.dart';
 import 'widgets/expense_filters.dart';
-import 'widgets/expense_form.dart';
 import 'widgets/expense_list_item.dart';
 import 'widgets/expense_table.dart';
 
@@ -35,17 +35,7 @@ class ExpensesScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Expenses')),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Add expense',
-        shape: const CircleBorder(),
-        onPressed: () => _openForm(
-          context,
-          ref,
-          categories: categories,
-          budgets: budgetLabels,
-        ),
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: const AddExpenseFab(),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -116,11 +106,9 @@ class ExpensesScreen extends ConsumerWidget {
                             budgetLabels: budgetLabels,
                             hasSearchQuery:
                                 filters.searchQuery.trim().isNotEmpty,
-                            onRowTap: (expense) => _openForm(
+                            onRowTap: (expense) => showAddExpenseSheet(
                               context,
                               ref,
-                              categories: categories,
-                              budgets: budgetLabels,
                               initial: expense,
                             ),
                             onRowDelete: (expense) =>
@@ -133,13 +121,8 @@ class ExpensesScreen extends ConsumerWidget {
                         categoryLabels: categoryLabels,
                         budgetLabels: budgetLabels,
                         hasSearchQuery: filters.searchQuery.trim().isNotEmpty,
-                        onTap: (expense) => _openForm(
-                          context,
-                          ref,
-                          categories: categories,
-                          budgets: budgetLabels,
-                          initial: expense,
-                        ),
+                        onTap: (expense) =>
+                            showAddExpenseSheet(context, ref, initial: expense),
                         onDelete: (expense) => _delete(context, ref, expense),
                       );
                     },
@@ -161,41 +144,6 @@ class ExpensesScreen extends ConsumerWidget {
 
   Future<void> _refresh(WidgetRef ref) async {
     ref.invalidate(expenseListProvider);
-  }
-
-  Future<void> _openForm(
-    BuildContext context,
-    WidgetRef ref, {
-    required List<Category> categories,
-    required Map<String, String> budgets,
-    Expense? initial,
-  }) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-        ),
-        child: SingleChildScrollView(
-          child: ExpenseForm(
-            initial: initial,
-            categories: categories,
-            budgets: budgets,
-            onCancel: () => Navigator.of(context).pop(),
-            onSubmit: (expense) async {
-              await ref.read(expenseControllerProvider).save(expense);
-              if (context.mounted) {
-                Navigator.of(context).pop();
-              }
-            },
-          ),
-        ),
-      ),
-    );
   }
 
   Future<void> _delete(

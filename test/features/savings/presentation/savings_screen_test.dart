@@ -40,6 +40,20 @@ void main() {
     expect(find.text('Add pot'), findsOneWidget);
   });
 
+  testWidgets('shows the circular add-expense FAB next to Add pot', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrap([pot], 120));
+    await tester.pumpAndSettle();
+
+    final fab = tester.widget<FloatingActionButton>(
+      find.byType(FloatingActionButton),
+    );
+    expect(fab.tooltip, 'Add expense');
+    expect(fab.shape, isA<CircleBorder>());
+    expect(find.text('Add pot'), findsOneWidget);
+  });
+
   testWidgets('shows an empty state when there are no pots', (tester) async {
     await tester.pumpWidget(wrap(const [], 0));
     await tester.pumpAndSettle();
@@ -47,13 +61,13 @@ void main() {
     expect(find.text('No savings pots yet'), findsOneWidget);
   });
 
-  testWidgets('has no FAB and an inline top-of-page "Add pot" button', (
-    tester,
-  ) async {
+  testWidgets(
+      'has the add-expense FAB and an inline top-of-page "Add pot" '
+      'button', (tester) async {
     await tester.pumpWidget(wrap(const [], 0));
     await tester.pumpAndSettle();
 
-    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byType(FloatingActionButton), findsOneWidget);
     expect(
       find.descendant(of: find.byType(AppBar), matching: find.text('Add pot')),
       findsNothing,

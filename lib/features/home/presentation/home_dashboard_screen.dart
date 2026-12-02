@@ -1,18 +1,17 @@
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/domain/month_bounds.dart';
 import 'package:budgetious/core/domain/category_icons.dart';
-import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
-import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../budgets/presentation/providers.dart';
 import '../../expenses/presentation/providers.dart';
-import '../../expenses/presentation/widgets/expense_form.dart';
+import '../../expenses/presentation/widgets/add_expense_fab.dart';
 import '../../goals/presentation/providers.dart';
+import '../../goals/presentation/widgets/monthly_goal_card.dart';
 import '../../settings/presentation/providers.dart';
 import '../../sync/presentation/providers.dart';
 import '../domain/home_dashboard.dart';
@@ -61,12 +60,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
           child: _MonthNavigator(),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Add expense',
-        shape: const CircleBorder(),
-        onPressed: () => _openQuickAdd(context, ref),
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: const AddExpenseFab(),
       body: SafeArea(
         child: dashboard.when(
           loading: () => const AppLoadingIndicator(fullScreen: true),
@@ -110,51 +104,6 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
     ref.invalidate(categoryListProvider);
     ref.invalidate(homeDashboardProvider);
     ref.invalidate(goalForMonthProvider);
-  }
-
-  Future<void> _openQuickAdd(BuildContext context, WidgetRef ref) async {
-    final categories = await ref.read(expenseCategoriesProvider.future);
-    if (!context.mounted) {
-      return;
-    }
-    if (categories.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Create a category before adding an expense.'),
-        ),
-      );
-      return;
-    }
-    final budgets = await ref.read(expenseBudgetLabelsProvider.future);
-    if (!context.mounted) {
-      return;
-    }
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
-        ),
-        child: SingleChildScrollView(
-          child: ExpenseForm(
-            categories: categories,
-            budgets: budgets,
-            onCancel: () => Navigator.of(sheetContext).pop(),
-            onSubmit: (expense) async {
-              await ref.read(expenseControllerProvider).save(expense);
-              if (sheetContext.mounted) {
-                Navigator.of(sheetContext).pop();
-              }
-            },
-          ),
-        ),
-      ),
-    );
   }
 
   List<PieSlice> _buildSlices(
@@ -225,123 +174,17 @@ class _MonthNavigator extends ConsumerWidget {
   }
 }
 
-/// Editable goal for the viewed month, shown beneath the budget ceiling.
+/// Read-only goal for the viewed month, shown beneath the budget ceiling.
+/// The goal is edited on the Budgets screen.
 class _GoalCard extends ConsumerWidget {
   const _GoalCard();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final month = ref.watch(homeSelectedMonthProvider);
-    final goal = ref.watch(goalForMonthProvider(month)).valueOrNull;
-    final amount = goal?.amount ?? 0;
-    final scheme = Theme.of(context).colorScheme;
-    final hasGoal = amount > 0;
-
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: scheme.tertiaryContainer,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.flag_outlined,
-              size: 20,
-              color: scheme.onTertiaryContainer,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Monthly goal',
-                  style: Theme.of(context)
-                      .textTheme
-                      .labelMedium
-                      ?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 2),
-                hasGoal
-                    ? CurrencyText(
-                        amount: amount,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w600),
-                      )
-                    : Text(
-                        'No goal set',
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: hasGoal ? 'Edit goal' : 'Set goal',
-            icon: Icon(hasGoal ? Icons.edit_outlined : Icons.add),
-            onPressed: () => _editGoal(context, ref, month, amount),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _editGoal(
-    BuildContext context,
-    WidgetRef ref,
-    DateTime month,
-    double currentAmount,
-  ) async {
-    final controller = TextEditingController(
-      text: currentAmount > 0 ? currentAmount.toStringAsFixed(2) : '',
-    );
-    final result = await showDialog<double>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Monthly goal'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Goal amount',
-            hintText: '0.00',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(-1),
-            child: const Text('Clear'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final parsed = double.tryParse(controller.text.trim());
-              Navigator.of(dialogContext).pop(parsed ?? -1);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-
-    if (result == null) {
-      return;
-    }
-    await ref.read(goalControllerProvider).setGoal(month, result);
+    final amount =
+        ref.watch(goalForMonthProvider(month)).valueOrNull?.amount ?? 0;
+    return MonthlyGoalCard(amount: amount);
   }
 }
 

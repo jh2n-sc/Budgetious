@@ -365,16 +365,6 @@ class _ProgressChartPainter extends CustomPainter {
         currentColor,
         fill: currentColor.withValues(alpha: 0.08),
       );
-
-      if (series.isCurrentMonth) {
-        _drawTodayDot(
-          canvas,
-          plot,
-          drawCount - 1,
-          series.currentCumulative[drawCount - 1],
-          maxValue,
-        );
-      }
     }
 
     if (series.hasProjection) {
@@ -384,6 +374,18 @@ class _ProgressChartPainter extends CustomPainter {
       canvas.clipRect(plot);
       _drawProjection(canvas, plot, maxValue);
       canvas.restore();
+    }
+
+    // Draw the Today anchor dot on top of both the actual curve and the
+    // projected continuation so the junction reads crisply.
+    if (drawCount > 0 && series.isCurrentMonth) {
+      _drawTodayDot(
+        canvas,
+        plot,
+        drawCount - 1,
+        series.currentCumulative[drawCount - 1],
+        maxValue,
+      );
     }
 
     _drawText(canvas, '1', Offset(plot.left, plot.bottom + 4));

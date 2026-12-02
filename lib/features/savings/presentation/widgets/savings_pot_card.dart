@@ -10,16 +10,19 @@ class SavingsPotCard extends StatelessWidget {
     super.key,
     required this.pot,
     this.onAddMoney,
+    this.onMoveOut,
     this.onDelete,
   });
 
   final SavingsPot pot;
   final VoidCallback? onAddMoney;
+  final VoidCallback? onMoveOut;
   final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
     final add = onAddMoney;
+    final moveOut = onMoveOut;
     final remove = onDelete;
 
     return AppCard(
@@ -62,12 +65,21 @@ class SavingsPotCard extends StatelessWidget {
           if (add != null)
             IconButton(
               tooltip: 'Add money',
+              visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.add_circle_outline),
               onPressed: add,
+            ),
+          if (moveOut != null)
+            IconButton(
+              tooltip: 'Move money',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.swap_horiz_outlined),
+              onPressed: pot.amount > 0 ? moveOut : null,
             ),
           if (remove != null)
             IconButton(
               tooltip: 'Delete pot',
+              visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.delete_outline),
               onPressed: remove,
             ),

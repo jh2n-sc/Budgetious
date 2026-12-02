@@ -8,6 +8,9 @@ import 'package:budgetious/features/savings/presentation/widgets/savings_pot_for
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _MockSavingsController extends Mock implements SavingsController {}
 
 void main() {
   final timestamp = DateTime(2026, 1, 1);
@@ -76,5 +79,88 @@ void main() {
     await tester.tap(find.text('Add pot'));
     await tester.pumpAndSettle();
     expect(find.byType(SavingsPotForm), findsOneWidget);
+  });
+
+  testWidgets('Move money sheet deducts or transfers to a budget', (
+    tester,
+  ) async {
+    final controller = _MockSavingsController();
+    when(
+      () => controller.withdraw(
+        any(),
+        any(),
+        note: any(named: 'note'),
+      ),
+    ).thenAnswer((_) async {});
+    when(
+      () => controller.transferToBudget(
+        potId: any(named: 'potId'),
+        budgetId: any(named: 'budgetId'),
+        amount: any(named: 'amount'),
+        budgetName: any(named: 'budgetName'),
+      ),
+    ).thenAnswer((_) async {});
+
+    final monthlyBudget = Budget(
+      id: 'b-1',
+      name: 'Groceries',
+      categoryId: 'cat-1',
+      amount: 500,
+      periodStart: DateTime(2026, 1, 1),
+      periodEnd: DateTime(2026, 1, 31),
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          savingsPotsProvider.overrideWith((ref) => [pot]),
+          availableLeftoverProvider.overrideWith((ref) async => 120),
+          budgetListProvider.overrideWith((ref) => [monthlyBudget]),
+          savingsControllerProvider.overrideWithValue(controller),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const SavingsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Move money'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Move money from "Vacation"'), findsOneWidget);
+
+    // Rejects amount above pot balance ($250).
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), '300');
+    await tester.tap(find.text('Deduct').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Amount exceeds pot balance.'), findsOneWidget);
+
+    // Deducts valid amount.
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), '50');
+    await tester.tap(find.text('Deduct').last);
+    await tester.pumpAndSettle();
+
+    verify(
+      () => controller.withdraw('savings-1', 50, note: 'Withdrawal'),
+    ).called(1);
+
+    // Re-open and transfer to budget.
+    await tester.tap(find.byTooltip('Move money'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('To budget'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), '80');
+    await tester.tap(find.text('Transfer'));
+    await tester.pumpAndSettle();
+
+    verify(
+      () => controller.transferToBudget(
+        potId: 'savings-1',
+        budgetId: 'b-1',
+        amount: 80,
+        budgetName: 'Groceries',
+      ),
+    ).called(1);
   });
 }

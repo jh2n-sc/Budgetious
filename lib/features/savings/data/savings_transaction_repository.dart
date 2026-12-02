@@ -22,8 +22,10 @@ class SavingsTransactionRepository {
   /// Appends [transaction] as a new row. Existing rows are never rewritten.
   Future<void> append(SavingsTransaction transaction) async {
     final file = await _file();
-    final rows = await _store.readAll(file);
-    rows.add(_rowFromTransaction(transaction));
+    final rows = [
+      ...await _store.readAll(file),
+      _rowFromTransaction(transaction),
+    ];
     await _store.writeAll(
       file,
       CsvSchema.savingsTransactionColumns,

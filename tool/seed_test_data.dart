@@ -150,6 +150,27 @@ Future<void> main() async {
     },
   ];
 
+  final savingsPots = <Map<String, String>>[
+    {
+      'id': 'savings-emergency',
+      'name': 'Emergency Fund',
+      'amount': '500.0',
+      'createdAt': createdAt,
+      'updatedAt': updatedAt,
+      'colorValue': '0xFF2A6E47',
+      'icon': 'savings',
+    },
+    {
+      'id': 'savings-vacation',
+      'name': 'Vacation',
+      'amount': '250.0',
+      'createdAt': createdAt,
+      'updatedAt': updatedAt,
+      'colorValue': '0xFF3B6FA8',
+      'icon': 'travel',
+    },
+  ];
+
   await store.writeAll(
     File('${dir.path}/categories.csv'),
     CsvSchema.categoryColumns,
@@ -175,12 +196,17 @@ Future<void> main() async {
     CsvSchema.leftoverColumns,
     leftovers,
   );
+  await store.writeAll(
+    File('${dir.path}/savings.csv'),
+    CsvSchema.savingsColumns,
+    savingsPots,
+  );
 
   stdout.writeln(
     'Seeded ${categories.length} categories, ${budgets.length} budgets, '
-    '${expenses.length} expenses, ${goals.length} goal and '
-    '${leftovers.length} leftover pool for ${_monthKey(currentStart)} into '
-    '${dir.path}',
+    '${expenses.length} expenses, ${goals.length} goal, '
+    '${leftovers.length} leftover pool and ${savingsPots.length} savings pots '
+    'for ${_monthKey(currentStart)} into ${dir.path}',
   );
 }
 

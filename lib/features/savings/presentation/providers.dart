@@ -148,13 +148,16 @@ class SavingsController {
   const SavingsController({
     required SavingsRepository repository,
     required SavingsTransactionRepository transactions,
+    BudgetCreditController? budgetCredits,
     required void Function() onChanged,
   })  : _repository = repository,
         _transactions = transactions,
+        _budgetCredits = budgetCredits,
         _onChanged = onChanged;
 
   final SavingsRepository _repository;
   final SavingsTransactionRepository _transactions;
+  final BudgetCreditController? _budgetCredits;
   final void Function() _onChanged;
 
   Future<SavingsPot> create({
@@ -206,6 +209,87 @@ class SavingsController {
     _onChanged();
   }
 
+  /// Deducts [amount] from the pot and records a negative transaction.
+  Future<void> withdraw(
+    String id,
+    double amount, {
+    String note = 'Withdrawal',
+    DateTime? now,
+  }) async {
+    if (amount <= 0) {
+      throw ArgumentError.value(amount, 'amount', 'Must be greater than zero');
+    }
+    await _deductFromPot(id, amount);
+    final timestamp = now ?? DateTime.now();
+    await _transactions.append(
+      SavingsTransaction(
+        id: 'strx-${timestamp.microsecondsSinceEpoch}',
+        potId: id,
+        amount: -amount,
+        note: note,
+        createdAt: timestamp,
+      ),
+    );
+    _onChanged();
+  }
+
+  /// Transfers [amount] from a savings pot into a budget as a credit.
+  Future<void> transferToBudget({
+    required String potId,
+    required String budgetId,
+    required double amount,
+    String? budgetName,
+    DateTime? now,
+  }) async {
+    if (amount <= 0) {
+      throw ArgumentError.value(amount, 'amount', 'Must be greater than zero');
+    }
+    final budgetCredits = _budgetCredits;
+    if (budgetCredits == null) {
+      throw StateError('Budget credit controller is not configured.');
+    }
+
+    await _deductFromPot(potId, amount);
+    final timestamp = now ?? DateTime.now();
+    final note = (budgetName == null || budgetName.isEmpty)
+        ? 'Transferred to budget'
+        : 'Transferred to $budgetName';
+    await _transactions.append(
+      SavingsTransaction(
+        id: 'strx-${timestamp.microsecondsSinceEpoch}',
+        potId: potId,
+        amount: -amount,
+        note: note,
+        createdAt: timestamp,
+      ),
+    );
+    await budgetCredits.addCredit(
+      budgetId: budgetId,
+      month: timestamp,
+      amount: amount,
+      now: timestamp,
+    );
+    _onChanged();
+  }
+
+  Future<void> _deductFromPot(String id, double amount) async {
+    final pots = await _repository.fetchPots();
+    SavingsPot? target;
+    for (final pot in pots) {
+      if (pot.id == id) {
+        target = pot;
+        break;
+      }
+    }
+    if (target == null) {
+      throw StateError('Savings pot not found.');
+    }
+    if (amount > target.amount) {
+      throw StateError('Not enough money in "${target.name}".');
+    }
+    await _repository.addAmount(id, -amount);
+  }
+
   Future<void> delete(String id) async {
     await _repository.deletePot(id);
     _onChanged();
@@ -216,6 +300,7 @@ final savingsControllerProvider = Provider<SavingsController>((ref) {
   return SavingsController(
     repository: ref.watch(savingsRepositoryProvider),
     transactions: ref.watch(savingsTransactionRepositoryProvider),
+    budgetCredits: ref.watch(budgetCreditControllerProvider),
     onChanged: () {
       ref.invalidate(savingsPotsProvider);
       ref.invalidate(savingsTransactionsProvider);

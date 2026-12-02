@@ -1,5 +1,6 @@
 import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
+import 'package:budgetious/core/widgets/app_dialog.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
 import 'package:budgetious/features/settings/data/backup_service.dart';
 import 'package:budgetious/features/sync/presentation/providers.dart';
@@ -27,10 +28,16 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
   /// Snapshot folder name currently being exported, if any.
   String? _exportingSnapshot;
 
+  /// Snapshot folder name currently being deleted, if any.
+  String? _deletingSnapshot;
+
   /// True while `Snapshot now` is running.
   bool _creatingSnapshot = false;
 
-  bool get _busy => _creatingSnapshot || _exportingSnapshot != null;
+  bool get _busy =>
+      _creatingSnapshot ||
+      _exportingSnapshot != null ||
+      _deletingSnapshot != null;
 
   @override
   Widget build(BuildContext context) {
@@ -203,11 +210,24 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
         style: theme.textTheme.bodyMedium,
       ),
       subtitle: Text(subtitle, style: theme.textTheme.bodySmall),
-      trailing: IconButton(
-        key: ValueKey('snapshot-export-${snapshot.name}'),
-        tooltip: 'Export snapshot',
-        icon: const Icon(Icons.file_upload_outlined),
-        onPressed: _busy ? null : () => _exportSnapshot(snapshot),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            key: ValueKey('snapshot-export-${snapshot.name}'),
+            tooltip: 'Export snapshot',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.file_upload_outlined),
+            onPressed: _busy ? null : () => _exportSnapshot(snapshot),
+          ),
+          IconButton(
+            key: ValueKey('snapshot-delete-${snapshot.name}'),
+            tooltip: 'Delete snapshot',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.delete_outline),
+            onPressed: _busy ? null : () => _deleteSnapshot(snapshot),
+          ),
+        ],
       ),
     );
   }
@@ -246,6 +266,47 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
     } finally {
       if (mounted) {
         setState(() => _creatingSnapshot = false);
+      }
+    }
+  }
+
+  Future<void> _deleteSnapshot(BackupSnapshot snapshot) async {
+    if (_busy) {
+      return;
+    }
+    final formattedTime =
+        DateFormat.yMMMd().add_jm().format(snapshot.createdAt.toLocal());
+    final confirmed = await AppDialog.confirm(
+      context: context,
+      title: 'Delete snapshot?',
+      message: 'Delete the snapshot from $formattedTime? This cannot be '
+          'undone.',
+      confirmLabel: 'Delete',
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    setState(() => _deletingSnapshot = snapshot.name);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(backupServiceProvider).deleteSnapshot(snapshot);
+      ref.invalidate(backupSnapshotsProvider);
+      if (!mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Snapshot deleted.')),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(content: Text('Delete failed: $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _deletingSnapshot = null);
       }
     }
   }

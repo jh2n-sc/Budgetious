@@ -136,6 +136,27 @@ class BackupService {
     }
   }
 
+  /// Deletes [snapshot] from disk.
+  ///
+  /// Returns `true` when a folder was removed and `false` when there was
+  /// nothing to delete. Only timestamped snapshot folders inside the backups
+  /// directory are ever eligible, so an invalid or unexpected name can never
+  /// point the deletion at another path.
+  Future<bool> deleteSnapshot(BackupSnapshot snapshot) async {
+    if (_parseFolderName(snapshot.name) == null) {
+      return false;
+    }
+    final backupsDir = await _storagePaths.backupsDir();
+    final target = Directory(
+      '${backupsDir.path}${Platform.pathSeparator}${snapshot.name}',
+    );
+    if (!await target.exists()) {
+      return false;
+    }
+    await target.delete(recursive: true);
+    return true;
+  }
+
   /// Deletes every snapshot beyond the newest [maxCount].
   ///
   /// Returns the number of deleted snapshots.

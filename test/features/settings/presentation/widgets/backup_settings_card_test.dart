@@ -134,6 +134,19 @@ void main() {
     expect(newestY, lessThan(oldestY));
 
     expect(find.byTooltip('Export snapshot'), findsNWidgets(2));
+    expect(find.byTooltip('Delete snapshot'), findsNWidgets(2));
+    expect(
+      find.byKey(const ValueKey('snapshot-delete-20260501-120000-000000000')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('snapshot-delete-20260401-090000-000000000')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('snapshot-export-20260501-120000-000000000')),
+      findsOneWidget,
+    );
     expect(find.text('3 table(s)'), findsOneWidget);
     // A snapshot whose folder could not be counted falls back to its name.
     expect(find.text('20260401-090000-000000000'), findsOneWidget);
@@ -263,5 +276,111 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('No local data to snapshot yet.'), findsOneWidget);
+  });
+
+  testWidgets('confirming Delete removes the snapshot and refreshes the list',
+      (tester) async {
+    final newest = snapshot('20260501-120000-000000000');
+    final backupService = MockBackupService();
+    when(() => backupService.deleteSnapshot(any()))
+        .thenAnswer((_) async => true);
+
+    var loads = 0;
+    await pumpCard(
+      tester,
+      backupService: backupService,
+      archiveService: MockAppDataArchiveService(),
+      snapshots: () async {
+        loads++;
+        return loads == 1 ? [newest] : const [];
+      },
+    );
+
+    expect(find.byKey(const ValueKey('snapshot-20260501-120000-000000000')),
+        findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('snapshot-delete-20260501-120000-000000000')),
+    );
+    await tester.pumpAndSettle();
+
+    // The confirmation dialog explains what is about to happen.
+    expect(find.text('Delete snapshot?'), findsOneWidget);
+    expect(
+      find.textContaining('This cannot be undone.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    verify(() => backupService.deleteSnapshot(newest)).called(1);
+    // Invalidating the provider re-runs it, so the deleted row is gone.
+    expect(loads, greaterThan(1));
+    expect(
+      find.byKey(const ValueKey('snapshot-20260501-120000-000000000')),
+      findsNothing,
+    );
+    expect(find.text('Snapshot deleted.'), findsOneWidget);
+  });
+
+  testWidgets('cancelling Delete keeps the snapshot and touches nothing',
+      (tester) async {
+    final newest = snapshot('20260501-120000-000000000');
+    final backupService = MockBackupService();
+    when(() => backupService.deleteSnapshot(any()))
+        .thenAnswer((_) async => true);
+
+    await pumpCard(
+      tester,
+      backupService: backupService,
+      archiveService: MockAppDataArchiveService(),
+      snapshots: snapshotsOf([newest]),
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('snapshot-delete-20260501-120000-000000000')),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    verifyNever(() => backupService.deleteSnapshot(any()));
+    expect(find.text('Snapshot deleted.'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('snapshot-20260501-120000-000000000')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a failing delete surfaces the error', (tester) async {
+    final newest = snapshot('20260501-120000-000000000');
+    final backupService = MockBackupService();
+    when(() => backupService.deleteSnapshot(any()))
+        .thenThrow(const FileSystemException('permission denied'));
+
+    await pumpCard(
+      tester,
+      backupService: backupService,
+      archiveService: MockAppDataArchiveService(),
+      snapshots: snapshotsOf([newest]),
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('snapshot-delete-20260501-120000-000000000')),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    verify(() => backupService.deleteSnapshot(newest)).called(1);
+    expect(find.textContaining('Delete failed:'), findsOneWidget);
+    // The list still shows the snapshot because nothing was removed.
+    expect(
+      find.byKey(const ValueKey('snapshot-20260501-120000-000000000')),
+      findsOneWidget,
+    );
   });
 }

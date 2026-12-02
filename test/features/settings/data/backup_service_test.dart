@@ -192,6 +192,71 @@ void main() {
     expect(snapshots.single.createdAt, DateTime.utc(2026, 5, 1, 10));
   });
 
+  test('deleteSnapshot removes only the targeted snapshot folder', () async {
+    final service = BackupService(storagePaths: _TempStoragePaths(root));
+    final target = Directory('${root.path}/backups/20260501-090000-000000000');
+    final sibling = Directory('${root.path}/backups/20260501-100000-000000000');
+    await target.create(recursive: true);
+    await File('${target.path}/budgets.csv').writeAsString('id,name\nb1,F\n');
+    await sibling.create(recursive: true);
+    await File('${sibling.path}/budgets.csv').writeAsString('id,name\nb1,F\n');
+
+    final snapshot = BackupSnapshot(
+      directory: target,
+      createdAt: DateTime.utc(2026, 5, 1, 9),
+      fileCount: 1,
+    );
+
+    expect(await service.deleteSnapshot(snapshot), isTrue);
+    expect(await target.exists(), isFalse);
+    expect(await sibling.exists(), isTrue);
+    expect(await File('${sibling.path}/budgets.csv').exists(), isTrue);
+    // The surviving snapshot is still listed, so nothing else was touched.
+    final listed = await service.listSnapshots();
+    expect(listed, hasLength(1));
+    expect(listed.single.name, '20260501-100000-000000000');
+  });
+
+  test('deleteSnapshot returns false when the folder is already gone',
+      () async {
+    final service = BackupService(storagePaths: _TempStoragePaths(root));
+    final missing = Directory('${root.path}/backups/20260501-090000-000000000');
+
+    final snapshot = BackupSnapshot(
+      directory: missing,
+      createdAt: DateTime.utc(2026, 5, 1, 9),
+    );
+
+    expect(await snapshot.directory.exists(), isFalse);
+    expect(await service.deleteSnapshot(snapshot), isFalse);
+  });
+
+  test('deleteSnapshot refuses invalid folder names', () async {
+    final service = BackupService(storagePaths: _TempStoragePaths(root));
+    final backups = Directory('${root.path}/backups');
+    await backups.create(recursive: true);
+    final notASnapshot = Directory('${backups.path}/not-a-snapshot');
+    await notASnapshot.create(recursive: true);
+    await File('${notASnapshot.path}/keep.txt').writeAsString('keep');
+
+    for (final name in ['not-a-snapshot', '', '..', '2026-05-01']) {
+      final candidate = BackupSnapshot(
+        directory: Directory('${backups.path}/$name'),
+        createdAt: DateTime.utc(2026, 5, 1),
+      );
+      expect(
+        await service.deleteSnapshot(candidate),
+        isFalse,
+        reason: 'should refuse "$name"',
+      );
+    }
+
+    // Nothing was removed by the refused attempts.
+    expect(await notASnapshot.exists(), isTrue);
+    expect(await File('${notASnapshot.path}/keep.txt').readAsString(), 'keep');
+    expect(await backups.exists(), isTrue);
+  });
+
   test('prune keeps the newest snapshots and reports deletions', () async {
     final service = BackupService(storagePaths: _TempStoragePaths(root));
     expect(await service.listSnapshots(), isEmpty);

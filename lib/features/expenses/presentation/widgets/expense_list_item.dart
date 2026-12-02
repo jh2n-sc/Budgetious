@@ -1,6 +1,5 @@
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/domain/category_icons.dart';
-import 'package:budgetious/core/widgets/app_list_tile.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,11 +9,12 @@ import '../../domain/expense.dart';
 import '../providers.dart';
 
 /// Distance from a row card's trailing edge to the right edge of its amount:
-/// the tile's content padding plus the delete action and the gap before it.
+/// the tile's right padding (8) plus the compact delete action (40) and the
+/// gap before it (4).
 ///
 /// Summary cards above the list reserve the same width so every amount lines
 /// up in one column.
-const double expenseAmountColumnInset = 80;
+const double expenseAmountColumnInset = 52;
 
 class ExpenseListItem extends ConsumerWidget {
   const ExpenseListItem({
@@ -35,14 +35,15 @@ class ExpenseListItem extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final date = DateFormat.yMMMd().format(expense.spentAt);
-    final subtitleParts = <String>[
+    final metaParts = <String>[
       date,
       if (budgetLabel != null && budgetLabel!.isNotEmpty) budgetLabel!,
-      if (expense.note != null && expense.note!.isNotEmpty) expense.note!,
     ];
+    final note = expense.note?.trim();
 
     final category = _findCategory(ref, expense.categoryId);
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final background = category == null
         ? scheme.primaryContainer
         : CategoryIcons.colorFor(category.colorValue);
@@ -50,41 +51,78 @@ class ExpenseListItem extends ConsumerWidget {
         ? scheme.onPrimaryContainer
         : CategoryIcons.onColor(background);
 
-    return AppListTile(
-      title: categoryLabel,
-      subtitle: subtitleParts.join(' • '),
-      leading: CircleAvatar(
-        radius: 20,
-        backgroundColor: background,
-        child: Icon(
-          category == null
-              ? Icons.receipt_long_outlined
-              : CategoryIcons.iconFor(category.icon),
-          size: 20,
-          color: foreground,
-        ),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: CurrencyText(amount: expense.amount),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: background,
+              child: Icon(
+                category == null
+                    ? Icons.receipt_long_outlined
+                    : CategoryIcons.iconFor(category.icon),
+                size: 20,
+                color: foreground,
+              ),
             ),
-          ),
-          if (onDelete != null) ...[
-            const SizedBox(width: 8),
-            IconButton(
-              tooltip: 'Delete expense',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: onDelete,
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          categoryLabel,
+                          style: theme.textTheme.titleMedium,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      CurrencyText(amount: expense.amount),
+                      if (onDelete != null) ...[
+                        const SizedBox(width: 4),
+                        IconButton(
+                          tooltip: 'Delete expense',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: onDelete,
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size(40, 40),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            padding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ] else
+                        const SizedBox(width: 8),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    metaParts.join(' • '),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (note != null && note.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      note,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
-        ],
+        ),
       ),
-      onTap: onTap,
     );
   }
 

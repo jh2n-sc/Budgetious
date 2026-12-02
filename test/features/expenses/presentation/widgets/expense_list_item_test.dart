@@ -111,4 +111,29 @@ void main() {
 
     expect(tapped, isTrue);
   });
+
+  testWidgets('places date and note in full-width rows below the amount row', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await pumpItem(
+      tester,
+      note: 'Beef steak muah',
+      budgetLabel: 'Food budget',
+      onDelete: () {},
+    );
+
+    final titleRect = tester.getRect(find.text('Groceries'));
+    final amountRect = tester.getRect(find.text(r'$24.50'));
+    final metaRect = tester.getRect(find.text('Mar 15, 2026 • Food budget'));
+    final noteRect = tester.getRect(find.text('Beef steak muah'));
+
+    expect(metaRect.top, greaterThan(amountRect.bottom));
+    expect(noteRect.top, greaterThan(metaRect.bottom));
+    expect(metaRect.left, closeTo(titleRect.left, 0.5));
+    expect(noteRect.left, closeTo(titleRect.left, 0.5));
+  });
 }

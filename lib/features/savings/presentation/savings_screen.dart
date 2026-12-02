@@ -307,6 +307,7 @@ class _TotalCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final total = pots.fold<double>(0, (sum, pot) => sum + pot.amount);
     return AppCard(
+      accent: scheme.primary,
       child: Row(
         children: [
           _IconBadge(

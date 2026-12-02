@@ -39,6 +39,7 @@ class BudgetsScreen extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: MonthlyGoalCard(
                 amount: goalAmount,
+                highlighted: true,
                 onEdit: () => _editGoal(context, ref, month, goalAmount),
               ),
             ),

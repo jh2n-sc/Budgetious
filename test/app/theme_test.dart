@@ -122,28 +122,59 @@ void main() {
     }
   });
 
-  test('light theme exposes warm container tokens', () {
+  test('light theme exposes neutral container tokens', () {
     final scheme = AppTheme.light.colorScheme;
-    expect(scheme.surfaceContainerLowest, const Color(0xFFF3F7F4));
+    expect(scheme.surfaceContainerLowest, const Color(0xFFF1F1F2));
     expect(scheme.surface, const Color(0xFFFFFFFF));
-    expect(scheme.surfaceContainerLow, const Color(0xFFF7FAF8));
-    expect(scheme.secondaryContainer, const Color(0xFFFFF0C2));
-    expect(scheme.onSecondaryContainer, const Color(0xFF3A2A00));
-    expect(scheme.tertiaryContainer, const Color(0xFFDCEAFF));
-    expect(scheme.onTertiaryContainer, const Color(0xFF102A47));
+    expect(scheme.surfaceContainerLow, const Color(0xFFFAFAFB));
+    expect(scheme.secondaryContainer, const Color(0xFFE9E9EB));
+    expect(scheme.onSecondaryContainer, const Color(0xFF26262A));
+    expect(scheme.tertiaryContainer, const Color(0xFFE6E7E9));
+    expect(scheme.onTertiaryContainer, const Color(0xFF232528));
     expect(scheme.errorContainer, const Color(0xFFFFDAD6));
     expect(scheme.onErrorContainer, const Color(0xFF410002));
   });
 
   test('dark theme exposes deep elevated container tokens', () {
     final scheme = AppTheme.dark.colorScheme;
-    expect(scheme.surfaceContainerLowest, const Color(0xFF0A0E0C));
-    expect(scheme.surfaceContainer, const Color(0xFF151C18));
-    expect(scheme.secondaryContainer, const Color(0xFF433100));
-    expect(scheme.onSecondaryContainer, const Color(0xFFFFE08D));
-    expect(scheme.tertiaryContainer, const Color(0xFF1C3552));
-    expect(scheme.onTertiaryContainer, const Color(0xFFD0E4FF));
+    expect(scheme.surfaceContainerLowest, const Color(0xFF101112));
+    expect(scheme.surfaceContainer, const Color(0xFF17181A));
+    expect(scheme.secondaryContainer, const Color(0xFF323234));
+    expect(scheme.onSecondaryContainer, const Color(0xFFD5D5D9));
+    expect(scheme.tertiaryContainer, const Color(0xFF2B2D30));
+    expect(scheme.onTertiaryContainer, const Color(0xFFD7DADD));
     expect(scheme.errorContainer, const Color(0xFF5C1D18));
     expect(scheme.onErrorContainer, const Color(0xFFFFDAD6));
+  });
+
+  test('surfaces stay monotone while primary stays green', () {
+    for (final scheme in [
+      AppTheme.light.colorScheme,
+      AppTheme.dark.colorScheme,
+    ]) {
+      // Primary is the green accent in both modes.
+      expect(
+          scheme.primary,
+          scheme.brightness == Brightness.light
+              ? const Color(0xFF2A6E47)
+              : const Color(0xFF55B07A));
+
+      // Backdrops and card fills are neutral grays: the red and blue
+      // channels track the green channel, so no color tint leaks in.
+      final surfaces = [
+        scheme.surface,
+        scheme.surfaceContainerLowest,
+        scheme.surfaceContainerLow,
+        scheme.surfaceContainer,
+        scheme.surfaceContainerHighest,
+      ];
+      for (final color in surfaces) {
+        final r = (color.value >> 16) & 0xFF;
+        final g = (color.value >> 8) & 0xFF;
+        final b = color.value & 0xFF;
+        expect((r - g).abs() <= 2, isTrue, reason: '$color is not neutral');
+        expect((g - b).abs() <= 2, isTrue, reason: '$color is not neutral');
+      }
+    }
   });
 }

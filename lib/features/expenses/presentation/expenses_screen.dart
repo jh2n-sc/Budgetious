@@ -57,25 +57,37 @@ class ExpensesScreen extends ConsumerWidget {
               child: AppCard(
                 // Trailing space comes from the amount column below, so the
                 // total amount lines up with the amounts in the rows.
+                accent: Theme.of(context).colorScheme.primary,
                 padding: const EdgeInsets.fromLTRB(16, 12, 0, 12),
                 child: Row(
                   children: [
                     _TotalBadge(
                       background:
-                          Theme.of(context).colorScheme.secondaryContainer,
+                          Theme.of(context).colorScheme.primaryContainer,
                       foreground:
-                          Theme.of(context).colorScheme.onSecondaryContainer,
+                          Theme.of(context).colorScheme.onPrimaryContainer,
                     ),
                     // Matches the title gap of the rows below.
                     const SizedBox(width: 16),
                     Expanded(
                       child: Text(
                         'Total',
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
                       ),
                     ),
                     total.when(
-                      data: (value) => CurrencyText(amount: value),
+                      data: (value) => CurrencyText(
+                        amount: value,
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                      ),
                       loading: () => const AppLoadingIndicator(size: 16),
                       error: (_, __) => const Text('—'),
                     ),

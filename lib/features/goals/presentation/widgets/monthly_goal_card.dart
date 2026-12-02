@@ -3,8 +3,16 @@ import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:flutter/material.dart';
 
 /// Shared monthly goal card: read-only on Home, editable on Budgets.
+///
+/// When [highlighted] the card is drawn with the green primary accent so the
+/// goal stands out on the Budgets screen.
 class MonthlyGoalCard extends StatelessWidget {
-  const MonthlyGoalCard({super.key, required this.amount, this.onEdit});
+  const MonthlyGoalCard({
+    super.key,
+    required this.amount,
+    this.onEdit,
+    this.highlighted = false,
+  });
 
   /// The goal amount for the displayed month; `0` means no goal is set.
   final double amount;
@@ -12,27 +20,36 @@ class MonthlyGoalCard extends StatelessWidget {
   /// When provided, an edit/set button is shown.
   final VoidCallback? onEdit;
 
+  /// Draws the card with a green accent border and green goal amount.
+  final bool highlighted;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final hasGoal = amount > 0;
     final edit = onEdit;
+    final highlighted = this.highlighted;
 
     return AppCard(
+      accent: highlighted ? scheme.primary : null,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: scheme.tertiaryContainer,
+              color: highlighted
+                  ? scheme.primaryContainer
+                  : scheme.tertiaryContainer,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
               Icons.flag_outlined,
               size: 18,
-              color: scheme.onTertiaryContainer,
+              color: highlighted
+                  ? scheme.onPrimaryContainer
+                  : scheme.onTertiaryContainer,
             ),
           ),
           const SizedBox(width: 12),
@@ -52,6 +69,7 @@ class MonthlyGoalCard extends StatelessWidget {
                     amount: amount,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w600,
+                      color: highlighted ? scheme.primary : null,
                     ),
                   )
                 else

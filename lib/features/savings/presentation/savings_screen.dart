@@ -40,12 +40,6 @@ class SavingsScreen extends ConsumerWidget {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        tooltip: 'Add pot',
-        onPressed: () => _addPot(context, ref),
-        icon: const Icon(Icons.add),
-        label: const Text('Add pot'),
-      ),
       body: SafeArea(
         child: pots.when(
           loading: () => const AppLoadingIndicator(fullScreen: true),
@@ -57,8 +51,15 @@ class SavingsScreen extends ConsumerWidget {
           data: (items) => RefreshIndicator(
             onRefresh: () => _refresh(ref),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               children: [
+                AppButton(
+                  label: 'Add pot',
+                  icon: Icons.add,
+                  expanded: true,
+                  onPressed: () => _addPot(context, ref),
+                ),
+                const SizedBox(height: 16),
                 _TotalCard(pots: items),
                 const SizedBox(height: 16),
                 _MoveLeftoverCard(
@@ -104,10 +105,8 @@ class SavingsScreen extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (sheetContext) => const SizedBox(
-        height: 480,
-        child: SavingsHistorySheet(),
-      ),
+      builder: (sheetContext) =>
+          const SizedBox(height: 480, child: SavingsHistorySheet()),
     );
   }
 
@@ -236,23 +235,38 @@ class _TotalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final total = pots.fold<double>(0, (sum, pot) => sum + pot.amount);
     return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Text(
-            'Total savings',
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+          _IconBadge(
+            icon: Icons.savings_outlined,
+            background: scheme.primaryContainer,
+            foreground: scheme.onPrimaryContainer,
           ),
-          const SizedBox(height: 4),
-          CurrencyText(
-            amount: total,
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Total savings',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
+                const SizedBox(height: 4),
+                CurrencyText(
+                  amount: total,
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: scheme.primary,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -269,12 +283,28 @@ class _MoveLeftoverCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Available leftover', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
+          Row(
+            children: [
+              _IconBadge(
+                icon: Icons.auto_awesome_outlined,
+                background: scheme.secondaryContainer,
+                foreground: scheme.onSecondaryContainer,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Available leftover',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           Text(
             'Move accumulated unspent budget into pots or budgets.',
             style: theme.textTheme.bodySmall?.copyWith(
@@ -302,6 +332,31 @@ class _MoveLeftoverCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _IconBadge extends StatelessWidget {
+  const _IconBadge({
+    required this.icon,
+    required this.background,
+    required this.foreground,
+  });
+
+  final IconData icon;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(icon, size: 22, color: foreground),
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/savings/domain/savings_pot.dart';
 import 'package:budgetious/features/savings/presentation/providers.dart';
 import 'package:budgetious/features/savings/presentation/savings_screen.dart';
+import 'package:budgetious/features/savings/presentation/widgets/savings_pot_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,10 +26,7 @@ void main() {
         availableLeftoverProvider.overrideWith((ref) async => leftover),
         budgetListProvider.overrideWith((ref) => const <Budget>[]),
       ],
-      child: MaterialApp(
-        theme: AppTheme.light,
-        home: const SavingsScreen(),
-      ),
+      child: MaterialApp(theme: AppTheme.light, home: const SavingsScreen()),
     );
   }
 
@@ -47,5 +45,22 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('No savings pots yet'), findsOneWidget);
+  });
+
+  testWidgets('has no FAB and an inline top-of-page "Add pot" button', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrap(const [], 0));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text('Add pot')),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('Add pot'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SavingsPotForm), findsOneWidget);
   });
 }

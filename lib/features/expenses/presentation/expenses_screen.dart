@@ -34,19 +34,17 @@ class ExpensesScreen extends ConsumerWidget {
     };
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Expenses'),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
+      appBar: AppBar(title: const Text('Expenses')),
+      floatingActionButton: FloatingActionButton(
         tooltip: 'Add expense',
+        shape: const CircleBorder(),
         onPressed: () => _openForm(
           context,
           ref,
           categories: categories,
           budgets: budgetLabels,
         ),
-        icon: const Icon(Icons.add),
-        label: const Text('Add expense'),
+        child: const Icon(Icons.add),
       ),
       body: SafeArea(
         child: Column(
@@ -62,23 +60,37 @@ class ExpensesScreen extends ConsumerWidget {
                     ref.watch(settingsControllerProvider).monthStartDay,
                 onChanged: (next) =>
                     ref.read(expenseFiltersProvider.notifier).state = next,
-                onReset: () => ref.read(expenseFiltersProvider.notifier).state =
-                    defaultExpenseFilters(
-                  ref.watch(settingsControllerProvider).monthStartDay,
-                ),
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: AppCard(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Total',
-                      style: Theme.of(context).textTheme.titleMedium,
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.secondaryContainer,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.receipt_long_outlined,
+                        size: 20,
+                        color:
+                            Theme.of(context).colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Total',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
                     total.when(
                       data: (value) => CurrencyText(amount: value),
@@ -242,7 +254,7 @@ class _ExpenseList extends StatelessWidget {
       }
       return const AppEmptyState(
         title: 'No expenses yet',
-        message: 'Tap “Add expense” to record your first expense.',
+        message: 'Tap + to record your first expense.',
         icon: Icons.receipt_long_outlined,
       );
     }

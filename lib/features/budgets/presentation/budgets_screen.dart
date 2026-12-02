@@ -19,65 +19,75 @@ class BudgetsScreen extends ConsumerWidget {
     final summaries = ref.watch(budgetSummariesProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Budgets'),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        tooltip: 'Add budget',
-        onPressed: () {
-          final items =
-              ref.read(budgetSummariesProvider).valueOrNull ?? const [];
-          _showBudgetForm(
-            context,
-            template: _latestBudget([for (final item in items) item.budget]),
-          );
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('Add budget'),
-      ),
-      body: summaries.when(
-        loading: () => const AppLoadingIndicator(fullScreen: true),
-        error: (error, stackTrace) => AppEmptyState(
-          title: 'Could not load budgets',
-          message: '$error',
-          icon: Icons.error_outline,
-          action: AppButton(
-            label: 'Retry',
-            onPressed: () => ref.invalidate(budgetSummariesProvider),
-          ),
-        ),
-        data: (items) {
-          if (items.isEmpty) {
-            return AppEmptyState(
-              title: 'No budgets yet',
-              message: 'Create a budget to start tracking your spending.',
-              icon: Icons.account_balance_wallet_outlined,
-              action: AppButton(
+      appBar: AppBar(title: const Text('Budgets')),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: AppButton(
                 label: 'Add budget',
                 icon: Icons.add,
-                onPressed: () => _showBudgetForm(context),
+                expanded: true,
+                onPressed: () => _addBudget(context, ref),
               ),
-            );
-          }
-
-          final categories =
-              ref.watch(categoryListProvider).valueOrNull ?? const <Category>[];
-          final categoryNames = {
-            for (final category in categories) category.id: category.name,
-          };
-
-          return RefreshIndicator(
-            onRefresh: () => _refresh(ref),
-            child: BudgetList(
-              summaries: items,
-              categoryNames: categoryNames,
-              onTap: (budget) => _showBudgetForm(context, initial: budget),
-              onAddMoney: (budget) => _addMoney(context, ref, budget),
-              onDelete: (budget) => _deleteBudget(context, ref, budget),
             ),
-          );
-        },
+            Expanded(
+              child: summaries.when(
+                loading: () => const AppLoadingIndicator(fullScreen: true),
+                error: (error, stackTrace) => AppEmptyState(
+                  title: 'Could not load budgets',
+                  message: '$error',
+                  icon: Icons.error_outline,
+                  action: AppButton(
+                    label: 'Retry',
+                    onPressed: () => ref.invalidate(budgetSummariesProvider),
+                  ),
+                ),
+                data: (items) {
+                  if (items.isEmpty) {
+                    return const AppEmptyState(
+                      title: 'No budgets yet',
+                      message:
+                          'Create a budget to start tracking your spending.',
+                      icon: Icons.account_balance_wallet_outlined,
+                    );
+                  }
+
+                  final categories =
+                      ref.watch(categoryListProvider).valueOrNull ??
+                          const <Category>[];
+                  final categoryNames = {
+                    for (final category in categories)
+                      category.id: category.name,
+                  };
+
+                  return RefreshIndicator(
+                    onRefresh: () => _refresh(ref),
+                    child: BudgetList(
+                      summaries: items,
+                      categoryNames: categoryNames,
+                      onTap: (budget) =>
+                          _showBudgetForm(context, initial: budget),
+                      onAddMoney: (budget) => _addMoney(context, ref, budget),
+                      onDelete: (budget) => _deleteBudget(context, ref, budget),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+
+  void _addBudget(BuildContext context, WidgetRef ref) {
+    final items = ref.read(budgetSummariesProvider).valueOrNull ?? const [];
+    _showBudgetForm(
+      context,
+      template: _latestBudget([for (final item in items) item.budget]),
     );
   }
 
@@ -108,6 +118,7 @@ class BudgetsScreen extends ConsumerWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      showDragHandle: true,
       builder: (sheetContext) => Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,

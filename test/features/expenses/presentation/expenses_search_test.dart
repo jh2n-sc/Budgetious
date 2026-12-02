@@ -62,35 +62,72 @@ void main() {
     );
   }
 
-  testWidgets('search filters expenses by note and category and clears cleanly',
-      (tester) async {
+  testWidgets(
+    'search filters expenses by note and category and clears cleanly',
+    (tester) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Morning coffee'), findsOneWidget);
+      expect(find.text('Subway pass'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'coffee');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Morning coffee'), findsOneWidget);
+      expect(find.text('Subway pass'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'transit');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Morning coffee'), findsNothing);
+      expect(find.text('Subway pass'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'nonexistent');
+      await tester.pumpAndSettle();
+
+      expect(find.text('No matching expenses'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Morning coffee'), findsOneWidget);
+      expect(find.text('Subway pass'), findsOneWidget);
+    },
+  );
+
+  testWidgets('active filters show a removable chip that clears them', (
+    tester,
+  ) async {
     await tester.pumpWidget(buildSubject());
     await tester.pumpAndSettle();
 
-    expect(find.text('Morning coffee'), findsOneWidget);
-    expect(find.text('Subway pass'), findsOneWidget);
+    // No chips before filtering.
+    expect(find.byType(InputChip), findsNothing);
 
-    await tester.enterText(find.byType(TextField), 'coffee');
+    await tester.tap(find.byTooltip('Filter expenses'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Morning coffee'), findsOneWidget);
+    await tester.tap(find.text('All categories'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Groceries').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Subway pass'), findsNothing);
+    expect(find.widgetWithText(InputChip, 'Groceries'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'transit');
+    // Remove the chip by tapping its delete icon.
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(InputChip, 'Groceries'),
+        matching: find.byIcon(Icons.close),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('Morning coffee'), findsNothing);
-    expect(find.text('Subway pass'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField), 'nonexistent');
-    await tester.pumpAndSettle();
-
-    expect(find.text('No matching expenses'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Clear search'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Morning coffee'), findsOneWidget);
+    expect(find.byType(InputChip), findsNothing);
     expect(find.text('Subway pass'), findsOneWidget);
   });
 }

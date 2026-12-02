@@ -61,43 +61,43 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
           child: _MonthNavigator(),
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: FloatingActionButton(
         tooltip: 'Add expense',
+        shape: const CircleBorder(),
         onPressed: () => _openQuickAdd(context, ref),
-        icon: const Icon(Icons.add),
-        label: const Text('Add expense'),
+        child: const Icon(Icons.add),
       ),
-      body: dashboard.when(
-        loading: () => const AppLoadingIndicator(fullScreen: true),
-        error: (error, __) => AppEmptyState(
-          title: 'Could not load your dashboard',
-          message: error.toString(),
-          icon: Icons.error_outline,
-          action: TextButton(
-            onPressed: () => _refresh(ref),
-            child: const Text('Retry'),
+      body: SafeArea(
+        child: dashboard.when(
+          loading: () => const AppLoadingIndicator(fullScreen: true),
+          error: (error, __) => AppEmptyState(
+            title: 'Could not load your dashboard',
+            message: error.toString(),
+            icon: Icons.error_outline,
+            action: TextButton(
+              onPressed: () => _refresh(ref),
+              child: const Text('Retry'),
+            ),
           ),
-        ),
-        data: (data) => RefreshIndicator(
-          onRefresh: () async => _refresh(ref),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _SummaryCards(dashboard: data),
-              const SizedBox(height: 16),
-              const _GoalCard(),
-              const SizedBox(height: 16),
-              const HomeProgressChart(),
-              const SizedBox(height: 16),
-              CategoryPieChart(
-                slices: _buildSlices(data, categoryIndex),
-              ),
-              const SizedBox(height: 16),
-              CategoryRanking(
-                spending: data.categorySpending,
-                categories: categoryIndex,
-              ),
-            ],
+          data: (data) => RefreshIndicator(
+            onRefresh: () async => _refresh(ref),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+              children: [
+                _SummaryCards(dashboard: data),
+                const SizedBox(height: 16),
+                const _GoalCard(),
+                const SizedBox(height: 16),
+                const HomeProgressChart(),
+                const SizedBox(height: 16),
+                CategoryPieChart(slices: _buildSlices(data, categoryIndex)),
+                const SizedBox(height: 16),
+                CategoryRanking(
+                  spending: data.categorySpending,
+                  categories: categoryIndex,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -168,9 +168,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
           value: item.amount,
           color: categories[item.categoryId] == null
               ? const Color(0xFF8A8F8A)
-              : CategoryIcons.colorFor(
-                  categories[item.categoryId]!.colorValue,
-                ),
+              : CategoryIcons.colorFor(categories[item.categoryId]!.colorValue),
         ),
     ];
   }
@@ -243,32 +241,46 @@ class _GoalCard extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         children: [
-          Icon(Icons.flag_outlined, size: 18, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 8),
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: scheme.tertiaryContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              Icons.flag_outlined,
+              size: 20,
+              color: scheme.onTertiaryContainer,
+            ),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Monthly goal',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                  style: Theme.of(context)
+                      .textTheme
+                      .labelMedium
+                      ?.copyWith(color: scheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 2),
                 hasGoal
                     ? CurrencyText(
                         amount: amount,
-                        style:
-                            Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       )
                     : Text(
                         'No goal set',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodyMedium
+                            ?.copyWith(color: scheme.onSurfaceVariant),
                       ),
               ],
             ),

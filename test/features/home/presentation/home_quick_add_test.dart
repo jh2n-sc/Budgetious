@@ -70,6 +70,14 @@ void main() {
       find.byType(FloatingActionButton),
     );
     expect(fab.tooltip, 'Add expense');
+    expect(fab.shape, const CircleBorder());
+    expect(
+      find.descendant(
+        of: find.byType(FloatingActionButton),
+        matching: find.text('Add expense'),
+      ),
+      findsNothing,
+    );
 
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
@@ -78,10 +86,7 @@ void main() {
     expect(find.text('New expense'), findsOneWidget);
     expect(find.text('Food'), findsWidgets);
 
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Amount'),
-      '12.50',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), '12.50');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 

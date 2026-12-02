@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/secure_storage/secure_token_store.dart';
@@ -26,6 +27,7 @@ import 'package:budgetious/features/settings/data/backup_service.dart';
 import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:budgetious/features/sync/data/remote_csv_store.dart';
+import 'package:budgetious/features/sync/data/sync_bundle_codec.dart';
 import 'package:budgetious/features/sync/domain/cloud_provider.dart';
 import 'package:budgetious/features/sync/domain/sync_status.dart';
 import 'package:budgetious/features/sync/presentation/providers.dart';
@@ -62,6 +64,7 @@ void main() {
   setUpAll(() {
     registerFallbackValue(BackupStrategy.timestamped);
     registerFallbackValue(File('fallback.csv'));
+    registerFallbackValue(Uint8List(0));
     registerFallbackValue(const <String>[]);
     registerFallbackValue(const <Map<String, String>>[]);
   });
@@ -86,6 +89,8 @@ void main() {
         .thenAnswer((_) async => File('/tmp/categories.csv'));
     when(() => storagePaths.savingsFile())
         .thenAnswer((_) async => File('/tmp/savings.csv'));
+    when(() => storagePaths.savingsTransactionsFile())
+        .thenAnswer((_) async => File('/tmp/savings_transactions.csv'));
     when(() => storagePaths.goalsFile())
         .thenAnswer((_) async => File('/tmp/goals.csv'));
     when(() => storagePaths.leftoversFile())
@@ -96,6 +101,11 @@ void main() {
     when(
       () => remoteStore.upload(any(), any(), any()),
     ).thenAnswer((_) async {});
+    // Default: no remote bundle yet, so the legacy per-file fallback runs.
+    when(() => remoteStore.downloadBundle(any())).thenAnswer((_) async => null);
+    when(() => remoteStore.uploadBundle(any(), any())).thenAnswer(
+      (_) async => const RemoteBundleMetadata(revision: 'rev'),
+    );
     when(
       () => backupService.createSnapshot(
         strategy: any(named: 'strategy'),
@@ -172,7 +182,7 @@ void main() {
 
     await container.read(syncControllerProvider.notifier).syncNow();
 
-    verify(() => remoteStore.upload(any(), any(), any())).called(7);
+    verify(() => remoteStore.uploadBundle(any(), any())).called(1);
     expect(
       container.read(syncControllerProvider).message,
       contains('Local backup failed'),
@@ -305,7 +315,7 @@ void main() {
       container.read(selectedCloudProviderProvider),
       CloudProvider.dropbox,
     );
-    verify(() => remoteStore.upload(any(), any(), any())).called(7);
+    verify(() => remoteStore.uploadBundle(any(), any())).called(1);
     expect(container.read(syncControllerProvider).status, SyncStatus.synced);
   });
 
@@ -327,7 +337,7 @@ void main() {
       container.read(selectedCloudProviderProvider),
       CloudProvider.googleDrive,
     );
-    verify(() => remoteStore.upload(any(), any(), any())).called(7);
+    verify(() => remoteStore.uploadBundle(any(), any())).called(1);
   });
 
   test('syncOnStartup stays offline when no provider is connected', () async {
@@ -358,5 +368,92 @@ void main() {
       container.read(syncControllerProvider.notifier).syncOnStartup(),
       completes,
     );
+  });
+
+  test('syncNow downloads and uploads a single bundle when present', () async {
+    const codec = SyncBundleCodec();
+    final bundleBytes = codec.encode(
+      tables: {
+        'budgets.csv': (
+          headers: const ['id', 'name', 'updatedAt'],
+          rows: [
+            {'id': 'b1', 'name': 'Remote', 'updatedAt': '2026-05-01T00:00:00Z'},
+          ],
+        ),
+      },
+    );
+    when(() => remoteStore.downloadBundle(SyncBundleCodec.bundleFileName))
+        .thenAnswer(
+      (_) async => RemoteBundleDownload(bytes: bundleBytes),
+    );
+
+    final container = buildContainer(
+      const AppSettings(backupBeforeSync: false),
+    );
+    addTearDown(container.dispose);
+
+    await container.read(syncControllerProvider.notifier).syncNow();
+
+    verify(() => remoteStore.downloadBundle(SyncBundleCodec.bundleFileName))
+        .called(1);
+    verifyNever(() => remoteStore.download(any()));
+    verify(
+      () => remoteStore.uploadBundle(SyncBundleCodec.bundleFileName, any()),
+    ).called(1);
+    expect(container.read(syncControllerProvider).status, SyncStatus.synced);
+  });
+
+  test('syncNow falls back to legacy per-file CSVs when no bundle exists',
+      () async {
+    final container = buildContainer(
+      const AppSettings(backupBeforeSync: false),
+    );
+    addTearDown(container.dispose);
+
+    await container.read(syncControllerProvider.notifier).syncNow();
+
+    // downloadBundle default stub returns null, so every table is fetched.
+    verify(() => remoteStore.downloadBundle(SyncBundleCodec.bundleFileName))
+        .called(1);
+    verify(() => remoteStore.download('budgets.csv')).called(1);
+    verify(() => remoteStore.download('savings_transactions.csv')).called(1);
+    // The merged result is still written back as a single bundle.
+    verify(
+      () => remoteStore.uploadBundle(SyncBundleCodec.bundleFileName, any()),
+    ).called(1);
+  });
+
+  test('syncNow includes savings_transactions.csv in the merged bundle',
+      () async {
+    final written = <String, List<Map<String, String>>>{};
+    when(() => csvStore.readAll(any())).thenAnswer((invocation) async {
+      final file = invocation.positionalArguments.first as File;
+      return [
+        {
+          'id': 'row-${file.uri.pathSegments.last}',
+          'updatedAt': '2026-05-01T00:00:00Z',
+        },
+      ];
+    });
+
+    final container = buildContainer(
+      const AppSettings(backupBeforeSync: false),
+    );
+    addTearDown(container.dispose);
+
+    when(() => remoteStore.uploadBundle(any(), any())).thenAnswer((invocation) {
+      final bytes = invocation.positionalArguments[1] as Uint8List;
+      final bundle = const SyncBundleCodec().decode(bytes);
+      for (final entry in bundle.tables.entries) {
+        written[entry.key] = entry.value;
+      }
+      return Future.value(const RemoteBundleMetadata());
+    });
+
+    await container.read(syncControllerProvider.notifier).syncNow();
+
+    expect(written.keys, contains('savings_transactions.csv'));
+    expect(written.keys, contains('budget_credits.csv'));
+    expect(written.keys.length, 8);
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -22,6 +23,8 @@ class DropboxClient implements RemoteCsvStore {
       'https://content.dropboxapi.com/2/files/download';
   static const String uploadEndpoint =
       'https://content.dropboxapi.com/2/files/upload';
+  static const String getMetadataEndpoint =
+      'https://api.dropboxapi.com/2/files/get_metadata';
   static const String createFolderEndpoint =
       'https://api.dropboxapi.com/2/files/create_folder_v2';
   static const String remoteFolder = '/budgetious';
@@ -78,6 +81,85 @@ class DropboxClient implements RemoteCsvStore {
     _check(response, 'upload "$fileName"');
   }
 
+  @override
+  Future<RemoteBundleMetadata?> fetchBundleMetadata(String fileName) async {
+    final token = await _session.accessToken();
+    final response = await _httpClient.post(
+      Uri.parse(getMetadataEndpoint),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'path': _pathFor(fileName)}),
+    );
+
+    if (response.statusCode == 409) {
+      return null;
+    }
+    _check(response, 'look up "$fileName"');
+
+    final payload = jsonDecode(response.body);
+    if (payload is! Map<String, dynamic>) {
+      return null;
+    }
+    return _metadataFrom(payload);
+  }
+
+  @override
+  Future<RemoteBundleDownload?> downloadBundle(String fileName) async {
+    final token = await _session.accessToken();
+    final response = await _httpClient.post(
+      Uri.parse(downloadEndpoint),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Dropbox-API-Arg': jsonEncode({'path': _pathFor(fileName)}),
+      },
+    );
+
+    if (response.statusCode == 409) {
+      return null;
+    }
+    _check(response, 'download "$fileName"');
+
+    return RemoteBundleDownload(
+      bytes: response.bodyBytes,
+      metadata: _metadataFromHeader(response),
+    );
+  }
+
+  @override
+  Future<RemoteBundleMetadata?> uploadBundle(
+    String fileName,
+    Uint8List bytes,
+  ) async {
+    final token = await _session.accessToken();
+    await _ensureFolder(token);
+
+    final response = await _httpClient.post(
+      Uri.parse(uploadEndpoint),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Dropbox-API-Arg': jsonEncode({
+          'path': _pathFor(fileName),
+          'mode': 'overwrite',
+          'mute': true,
+        }),
+        'Content-Type': 'application/octet-stream',
+      },
+      body: bytes,
+    );
+    _check(response, 'upload "$fileName"');
+
+    if (response.body.isEmpty) {
+      return null;
+    }
+    final payload = jsonDecode(response.body);
+    if (payload is! Map<String, dynamic>) {
+      return null;
+    }
+    return _metadataFrom(payload);
+  }
+
   Future<void> _ensureFolder(String token) async {
     final response = await _httpClient.post(
       Uri.parse(createFolderEndpoint),
@@ -93,6 +175,28 @@ class DropboxClient implements RemoteCsvStore {
       return;
     }
     _check(response, 'create the $remoteFolder folder');
+  }
+
+  RemoteBundleMetadata _metadataFrom(Map<String, dynamic> payload) {
+    return RemoteBundleMetadata(
+      revision: payload['rev']?.toString(),
+      contentHash: payload['content_hash']?.toString(),
+      modifiedAt:
+          DateTime.tryParse(payload['server_modified']?.toString() ?? ''),
+    );
+  }
+
+  RemoteBundleMetadata? _metadataFromHeader(http.BaseResponse response) {
+    final raw = response.headers['dropbox-api-result'] ??
+        response.headers['Dropbox-API-Result'];
+    if (raw == null || raw.isEmpty) {
+      return null;
+    }
+    final payload = jsonDecode(raw);
+    if (payload is! Map<String, dynamic>) {
+      return null;
+    }
+    return _metadataFrom(payload);
   }
 
   String _pathFor(String fileName) => '$remoteFolder/$fileName';

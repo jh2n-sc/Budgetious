@@ -1,11 +1,6 @@
-import 'dart:io';
-
-import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/secure_storage/secure_token_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
-import 'package:budgetious/features/budgets/data/budget_csv_service.dart';
-import 'package:budgetious/features/budgets/data/budget_repository.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
 import 'package:budgetious/features/goals/presentation/providers.dart';
@@ -20,6 +15,8 @@ import '../data/google_drive_client.dart';
 import '../data/oauth_flow.dart';
 import '../data/oauth_session.dart';
 import '../data/remote_csv_store.dart';
+import '../data/sync_bundle_codec.dart';
+import '../data/sync_tables.dart';
 import '../domain/cloud_provider.dart';
 import '../domain/sync_engine.dart';
 import '../domain/sync_status.dart';
@@ -69,15 +66,13 @@ final backupServiceProvider = Provider<BackupService>(
   (ref) => BackupService(storagePaths: ref.watch(storagePathsProvider)),
 );
 
-final syncCsvArchiveServiceProvider = Provider<SyncCsvArchiveService>((ref) {
-  return SyncCsvArchiveService(
+final appDataArchiveServiceProvider = Provider<AppDataArchiveService>((ref) {
+  return AppDataArchiveService(
     paths: ref.watch(storagePathsProvider),
     store: ref.watch(csvStoreProvider),
-    budgetCsv: BudgetCsvService(paths: ref.watch(storagePathsProvider)),
-    budgets: BudgetRepository(
-      store: ref.watch(csvStoreProvider),
-      paths: ref.watch(storagePathsProvider),
-    ),
+    codec: ref.watch(syncBundleCodecProvider),
+    engine: ref.watch(syncEngineProvider),
+    backupService: ref.watch(backupServiceProvider),
   );
 });
 
@@ -130,16 +125,6 @@ final cloudConnectionProvider = FutureProvider.family<bool, CloudProvider>(
 
 class SyncController extends Notifier<SyncState> {
   bool _connecting = false;
-
-  static const List<_SyncTarget> _targets = [
-    _SyncTarget('budgets.csv', CsvSchema.budgetColumns),
-    _SyncTarget('expenses.csv', CsvSchema.expenseColumns),
-    _SyncTarget('categories.csv', CsvSchema.categoryColumns),
-    _SyncTarget('savings.csv', CsvSchema.savingsColumns),
-    _SyncTarget('goals.csv', CsvSchema.goalColumns),
-    _SyncTarget('leftovers.csv', CsvSchema.leftoverColumns),
-    _SyncTarget('budget_credits.csv', CsvSchema.budgetCreditColumns),
-  ];
 
   @override
   SyncState build() => const SyncState();
@@ -260,21 +245,33 @@ class SyncController extends Notifier<SyncState> {
       final csvStore = ref.read(csvStoreProvider);
       final paths = ref.read(storagePathsProvider);
       final engine = ref.read(syncEngineProvider);
+      final codec = ref.read(syncBundleCodecProvider);
       final conflicts = <SyncConflict>[];
 
       final backupWarning = await _backupBeforeSync();
 
-      for (final target in _targets) {
-        final file = await target.resolve(paths);
+      // Prefer the single `.zip` bundle. When it does not exist remotely yet,
+      // fall back once to the legacy per-file CSVs so existing cloud users
+      // migrate seamlessly: the merged result is written back as a bundle.
+      final remoteBundle =
+          await store.downloadBundle(SyncBundleCodec.bundleFileName);
+      final remoteTables = remoteBundle != null
+          ? codec.decode(remoteBundle.bytes).tables
+          : await _downloadLegacyTables(store);
+
+      final mergedTables =
+          <String, ({List<String> headers, List<Map<String, String>> rows})>{};
+      for (final table in syncedTables) {
+        final file = await table.resolve(paths);
         final local = await csvStore.readAll(file);
-        final remote = await store.download(target.fileName);
+        final remote = remoteTables[table.fileName] ?? const [];
 
         conflicts.addAll(
           engine.detectConflicts(
             local,
             remote,
             'id',
-            fileName: target.fileName,
+            fileName: table.fileName,
           ),
         );
 
@@ -283,9 +280,14 @@ class SyncController extends Notifier<SyncState> {
             .values
             .toList(growable: false);
 
-        await csvStore.writeAll(file, target.headers, merged);
-        await store.upload(target.fileName, target.headers, merged);
+        await csvStore.writeAll(file, table.headers, merged);
+        mergedTables[table.fileName] = (headers: table.headers, rows: merged);
       }
+
+      await store.uploadBundle(
+        SyncBundleCodec.bundleFileName,
+        codec.encode(tables: mergedTables),
+      );
 
       // Merged rows were written back into the local CSVs; refresh every
       // provider that reads them so no view is left stale after a sync.
@@ -329,6 +331,18 @@ class SyncController extends Notifier<SyncState> {
     }
   }
 
+  /// Fetches the legacy per-file CSVs so an existing cloud account migrates
+  /// into a single bundle on its first sync.
+  Future<Map<String, List<Map<String, String>>>> _downloadLegacyTables(
+    RemoteCsvStore store,
+  ) async {
+    final tables = <String, List<Map<String, String>>>{};
+    for (final table in syncedTables) {
+      tables[table.fileName] = await store.download(table.fileName);
+    }
+    return tables;
+  }
+
   /// Snapshots local CSV files before they are merged with remote data.
   ///
   /// A backup failure never blocks the sync; a warning is returned so the
@@ -351,26 +365,10 @@ class SyncController extends Notifier<SyncState> {
   }
 }
 
+final syncBundleCodecProvider = Provider<SyncBundleCodec>(
+  (ref) => const SyncBundleCodec(),
+);
+
 final syncControllerProvider = NotifierProvider<SyncController, SyncState>(
   SyncController.new,
 );
-
-class _SyncTarget {
-  const _SyncTarget(this.fileName, this.headers);
-
-  final String fileName;
-  final List<String> headers;
-
-  Future<File> resolve(StoragePaths paths) {
-    return switch (fileName) {
-      'budgets.csv' => paths.budgetsFile(),
-      'expenses.csv' => paths.expensesFile(),
-      'categories.csv' => paths.categoriesFile(),
-      'savings.csv' => paths.savingsFile(),
-      'goals.csv' => paths.goalsFile(),
-      'leftovers.csv' => paths.leftoversFile(),
-      'budget_credits.csv' => paths.budgetCreditsFile(),
-      _ => throw ArgumentError.value(fileName, 'fileName', 'Unknown sync file'),
-    };
-  }
-}

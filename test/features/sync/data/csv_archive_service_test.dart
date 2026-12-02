@@ -1,37 +1,48 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
-import 'package:budgetious/features/budgets/data/budget_csv_service.dart';
-import 'package:budgetious/features/budgets/data/budget_repository.dart';
-import 'package:budgetious/features/budgets/domain/budget.dart';
 import 'package:budgetious/features/sync/data/csv_archive_service.dart';
+import 'package:budgetious/features/sync/data/sync_bundle_codec.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockStoragePaths extends Mock implements StoragePaths {}
 
-class _FakeArchivePicker implements CsvArchivePicker {
-  _FakeArchivePicker({this.files = const [], this.cancelledSave = false});
+class _FakeBundlePicker implements BundleArchivePicker {
+  _FakeBundlePicker({
+    this.picked,
+    this.cancelledPick = false,
+    this.cancelledSave = false,
+  });
 
-  final List<File> files;
+  Uint8List? picked;
+  final bool cancelledPick;
   final bool cancelledSave;
-  final Map<String, String> saved = {};
+  String? savedFileName;
+  Uint8List? savedBytes;
 
   @override
-  Future<List<File>> pickCsvFiles({String? dialogTitle}) async => files;
+  Future<Uint8List?> pickBundle({String? dialogTitle}) async {
+    if (cancelledPick) {
+      return null;
+    }
+    return picked;
+  }
 
   @override
-  Future<String?> saveCsv({
+  Future<String?> saveBundle({
     required String fileName,
-    required String content,
+    required Uint8List bytes,
     String? dialogTitle,
   }) async {
     if (cancelledSave) {
       return null;
     }
-    saved[fileName] = content;
+    savedFileName = fileName;
+    savedBytes = bytes;
     return '/chosen/$fileName';
   }
 }
@@ -39,26 +50,32 @@ class _FakeArchivePicker implements CsvArchivePicker {
 void main() {
   late MockStoragePaths paths;
   late Directory tempDir;
-  late File budgetsFile;
-  late File expensesFile;
-  late File categoriesFile;
   late CsvStore store;
+  const codec = SyncBundleCodec();
+
+  File fileFor(String name) =>
+      File('${tempDir.path}${Platform.pathSeparator}$name');
 
   setUp(() async {
     paths = MockStoragePaths();
-    tempDir = await Directory.systemTemp.createTemp('csv_archive_test_');
-    budgetsFile = File('${tempDir.path}/budgets.csv');
-    expensesFile = File('${tempDir.path}/expenses.csv');
-    categoriesFile = File('${tempDir.path}/categories.csv');
+    tempDir = await Directory.systemTemp.createTemp('app_data_archive_test_');
     store = CsvStore();
 
-    when(() => paths.budgetsFile()).thenAnswer((_) async => budgetsFile);
-    when(() => paths.expensesFile()).thenAnswer((_) async => expensesFile);
-    when(() => paths.categoriesFile()).thenAnswer((_) async => categoriesFile);
+    when(() => paths.budgetsFile())
+        .thenAnswer((_) async => fileFor('budgets.csv'));
+    when(() => paths.expensesFile())
+        .thenAnswer((_) async => fileFor('expenses.csv'));
+    when(() => paths.categoriesFile())
+        .thenAnswer((_) async => fileFor('categories.csv'));
     when(() => paths.savingsFile())
-        .thenAnswer((_) async => File('${tempDir.path}/savings.csv'));
-    when(() => paths.goalsFile())
-        .thenAnswer((_) async => File('${tempDir.path}/goals.csv'));
+        .thenAnswer((_) async => fileFor('savings.csv'));
+    when(() => paths.savingsTransactionsFile())
+        .thenAnswer((_) async => fileFor('savings_transactions.csv'));
+    when(() => paths.goalsFile()).thenAnswer((_) async => fileFor('goals.csv'));
+    when(() => paths.leftoversFile())
+        .thenAnswer((_) async => fileFor('leftovers.csv'));
+    when(() => paths.budgetCreditsFile())
+        .thenAnswer((_) async => fileFor('budget_credits.csv'));
   });
 
   tearDown(() async {
@@ -67,121 +84,186 @@ void main() {
     }
   });
 
-  SyncCsvArchiveService buildService(CsvArchivePicker picker) {
-    return SyncCsvArchiveService(
+  AppDataArchiveService buildService(BundleArchivePicker picker) {
+    return AppDataArchiveService(
       paths: paths,
       store: store,
-      budgetCsv: BudgetCsvService(paths: paths),
-      budgets: BudgetRepository(store: store, paths: paths),
       picker: picker,
+      clock: () => DateTime.utc(2026, 5, 1),
     );
   }
 
-  final budget = Budget(
-    id: 'budget-1',
-    name: 'Groceries',
-    categoryId: 'cat-1',
-    amount: 450.5,
-    periodStart: DateTime(2026, 5, 1),
-    periodEnd: DateTime(2026, 5, 31),
-    createdAt: DateTime(2026, 5, 1, 8),
-    updatedAt: DateTime(2026, 5, 2, 8),
-  );
+  Future<void> writeCsv(
+    String name,
+    List<String> headers,
+    List<Map<String, String>> rows,
+  ) async {
+    await store.writeAll(fileFor(name), headers, rows);
+  }
 
-  String encodeBudgets(List<Budget> budgets) =>
-      BudgetCsvService(paths: paths).encode(budgets);
+  group('exportBundle', () {
+    test('packs every existing local CSV into one dated ZIP', () async {
+      await writeCsv('budgets.csv', CsvSchema.budgetColumns, [
+        {'id': 'b1', 'name': 'Groceries'},
+      ]);
+      await writeCsv('expenses.csv', CsvSchema.expenseColumns, [
+        {'id': 'e1', 'amount': '12'},
+      ]);
 
-  group('exportAll', () {
-    test('saves each existing local CSV file', () async {
-      await budgetsFile.writeAsString(encodeBudgets([budget]));
-      await expensesFile.writeAsString(
-        'id,budgetId,categoryId,amount,note,spentAt,createdAt,updatedAt\n'
-        'expense-1,budget-1,cat-1,12,,2026-05-03,2026-05-03,2026-05-03',
-      );
-      await categoriesFile.writeAsString(
-        '${CsvSchema.categoryColumns.join(',')}\n'
-        'cat-1,Food,4283215696,2026-05-01,2026-05-01,category',
-      );
+      final picker = _FakeBundlePicker();
+      final path = await buildService(picker).exportBundle();
 
-      final picker = _FakeArchivePicker();
-      final saved = await buildService(picker).exportAll();
+      expect(path, '/chosen/budgetious-backup-2026-05-01.zip');
+      expect(picker.savedFileName, 'budgetious-backup-2026-05-01.zip');
 
-      expect(saved, ['budgets.csv', 'expenses.csv', 'categories.csv']);
-      expect(picker.saved.keys, containsAll(saved));
-      expect(picker.saved['budgets.csv'], encodeBudgets([budget]));
+      final bundle = codec.decode(picker.savedBytes!);
+      expect(bundle.rowsFor('budgets.csv').single['name'], 'Groceries');
+      expect(bundle.rowsFor('expenses.csv').single['amount'], '12');
+      expect(bundle.rowsFor('categories.csv'), isEmpty);
     });
 
-    test('skips missing files and cancelled dialogs', () async {
-      await budgetsFile.writeAsString(encodeBudgets([budget]));
+    test('returns null when the save dialog is cancelled', () async {
+      await writeCsv('budgets.csv', CsvSchema.budgetColumns, [
+        {'id': 'b1', 'name': 'Groceries'},
+      ]);
 
-      final picker = _FakeArchivePicker(cancelledSave: true);
-      final saved = await buildService(picker).exportAll();
+      final path = await buildService(_FakeBundlePicker(cancelledSave: true))
+          .exportBundle();
 
-      expect(saved, isEmpty);
+      expect(path, isNull);
+    });
+
+    test('an empty app still produces a valid bundle', () async {
+      final picker = _FakeBundlePicker();
+      await buildService(picker).exportBundle();
+
+      expect(codec.decode(picker.savedBytes!).tables, isNotEmpty);
     });
   });
 
-  group('importAll', () {
-    test('imports budgets by header and upserts them', () async {
-      final incoming = File('${tempDir.path}/incoming_budgets.csv');
-      await incoming.writeAsString(
-        encodeBudgets([
-          budget,
-          budget.copyWith(id: 'budget-2', name: 'Travel'),
-        ]),
+  group('pickBundleForPreview', () {
+    test('decodes a ZIP and counts rows per table', () async {
+      final bytes = codec.encode(
+        tables: {
+          'budgets.csv': (
+            headers: CsvSchema.budgetColumns,
+            rows: [
+              {'id': 'b1', 'name': 'A'},
+              {'id': 'b2', 'name': 'B'},
+            ],
+          ),
+          'expenses.csv': (
+            headers: CsvSchema.expenseColumns,
+            rows: [
+              {'id': 'e1', 'amount': '5'},
+            ],
+          ),
+        },
       );
 
-      final picker = _FakeArchivePicker(files: [incoming]);
-      final summary = await buildService(picker).importAll();
+      final preview = await buildService(_FakeBundlePicker(picked: bytes))
+          .pickBundleForPreview();
 
-      expect(summary.budgets, 2);
-      expect(summary.total, 2);
-      final rows = await store.readAll(budgetsFile);
-      expect(rows, hasLength(2));
-      expect(
-          rows.map((row) => row['name']), containsAll(['Groceries', 'Travel']));
+      expect(preview, isNotNull);
+      expect(preview!.rowCounts['budgets.csv'], 2);
+      expect(preview.rowCounts['expenses.csv'], 1);
+      expect(preview.totalRows, 3);
+      expect(preview.isEmpty, isFalse);
     });
 
-    test('imports expenses and categories by header', () async {
-      final expenses = File('${tempDir.path}/expenses_export.csv');
-      await expenses.writeAsString(
-        'id,budgetId,categoryId,amount,note,spentAt,createdAt,updatedAt\n'
-        'expense-1,budget-1,cat-1,12,coffee,2026-05-03,2026-05-03,2026-05-03',
+    test('returns null when the picker is cancelled', () async {
+      final preview = await buildService(_FakeBundlePicker(cancelledPick: true))
+          .pickBundleForPreview();
+
+      expect(preview, isNull);
+    });
+
+    test('throws FormatException for corrupt bytes', () async {
+      final preview = buildService(
+        _FakeBundlePicker(picked: Uint8List.fromList([1, 2, 3, 4])),
       );
-      final categories = File('${tempDir.path}/categories_export.csv');
-      await categories.writeAsString(
-        '${CsvSchema.categoryColumns.join(',')}\n'
-        'cat-1,Food,4283215696,2026-05-01,2026-05-01,category',
+
+      await expectLater(
+        preview.pickBundleForPreview(),
+        throwsA(isA<FormatException>()),
+      );
+    });
+  });
+
+  group('applyImportedBundle', () {
+    test('merges by id, keeping existing rows', () async {
+      await writeCsv('budgets.csv', CsvSchema.budgetColumns, [
+        {'id': 'b1', 'name': 'Existing'},
+      ]);
+      final bundle = codec.decode(
+        codec.encode(
+          tables: {
+            'budgets.csv': (
+              headers: CsvSchema.budgetColumns,
+              rows: [
+                {'id': 'b2', 'name': 'Imported'},
+              ],
+            ),
+          },
+        ),
       );
 
-      final picker = _FakeArchivePicker(files: [expenses, categories]);
-      final summary = await buildService(picker).importAll();
+      final summary =
+          await buildService(_FakeBundlePicker()).applyImportedBundle(bundle);
 
-      expect(summary.expenses, 1);
-      expect(summary.categories, 1);
-      expect(await store.readAll(expensesFile), hasLength(1));
-      expect(await store.readAll(categoriesFile), hasLength(1));
+      expect(summary.counts['budgets.csv'], 2);
+      final rows = await store.readAll(fileFor('budgets.csv'));
+      expect(rows.map((row) => row['id']), containsAll(['b1', 'b2']));
     });
 
-    test('classifies by file name when the header is unknown', () async {
-      final budgets = File('${tempDir.path}/my-budgets-backup.csv');
-      await budgets.writeAsString(encodeBudgets([budget]));
+    test('replace overwrites local rows', () async {
+      await writeCsv('budgets.csv', CsvSchema.budgetColumns, [
+        {'id': 'b1', 'name': 'Existing'},
+      ]);
+      final bundle = codec.decode(
+        codec.encode(
+          tables: {
+            'budgets.csv': (
+              headers: CsvSchema.budgetColumns,
+              rows: [
+                {'id': 'b2', 'name': 'Imported'},
+              ],
+            ),
+          },
+        ),
+      );
 
-      final picker = _FakeArchivePicker(files: [budgets]);
-      final summary = await buildService(picker).importAll();
+      final summary = await buildService(_FakeBundlePicker())
+          .applyImportedBundle(bundle, replaceExisting: true);
 
-      expect(summary.budgets, 1);
+      expect(summary.counts['budgets.csv'], 1);
+      final rows = await store.readAll(fileFor('budgets.csv'));
+      expect(rows.single['id'], 'b2');
     });
 
-    test('counts unrecognized files as skipped', () async {
-      final unknown = File('${tempDir.path}/notes.csv');
-      await unknown.writeAsString('foo,bar\n1,2');
+    test('ignores tables absent from the bundle', () async {
+      await writeCsv('savings.csv', CsvSchema.savingsColumns, [
+        {'id': 's1', 'name': 'Keep'},
+      ]);
+      final bundle = codec.decode(
+        codec.encode(
+          tables: {
+            'budgets.csv': (
+              headers: CsvSchema.budgetColumns,
+              rows: [
+                {'id': 'b1', 'name': 'A'},
+              ],
+            ),
+          },
+        ),
+      );
 
-      final picker = _FakeArchivePicker(files: [unknown]);
-      final summary = await buildService(picker).importAll();
+      final summary =
+          await buildService(_FakeBundlePicker()).applyImportedBundle(bundle);
 
-      expect(summary.total, 0);
-      expect(summary.skipped, 1);
+      expect(summary.counts.containsKey('savings.csv'), isFalse);
+      final rows = await store.readAll(fileFor('savings.csv'));
+      expect(rows.single['name'], 'Keep');
     });
   });
 }

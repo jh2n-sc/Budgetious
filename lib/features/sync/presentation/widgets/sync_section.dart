@@ -10,7 +10,6 @@ import 'package:intl/intl.dart';
 import '../../domain/sync_status.dart';
 import '../providers.dart';
 import 'sync_conflict_dialog.dart';
-import 'sync_csv_archive_card.dart';
 import 'sync_settings_panel.dart';
 import 'sync_status_badge.dart';
 
@@ -53,8 +52,6 @@ class SyncSection extends ConsumerWidget {
             ),
           ),
         ],
-        const SizedBox(height: 16),
-        const SyncCsvArchiveCard(),
         const SizedBox(height: 16),
         const SyncSettingsPanel(),
         if (syncState.status == SyncStatus.offline) ...[

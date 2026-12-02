@@ -33,6 +33,13 @@ class StoragePaths {
     return File('${dir.path}${Platform.pathSeparator}savings.csv');
   }
 
+  Future<File> savingsTransactionsFile() async {
+    final dir = await dataDir();
+    return File(
+      '${dir.path}${Platform.pathSeparator}savings_transactions.csv',
+    );
+  }
+
   Future<File> goalsFile() async {
     final dir = await dataDir();
     return File('${dir.path}${Platform.pathSeparator}goals.csv');
@@ -78,6 +85,7 @@ class StoragePaths {
       await expensesFile(),
       await categoriesFile(),
       await savingsFile(),
+      await savingsTransactionsFile(),
       await goalsFile(),
       await leftoversFile(),
       await budgetCreditsFile(),

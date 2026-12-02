@@ -1,292 +1,235 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
-import 'package:budgetious/features/budgets/data/budget_csv_service.dart';
-import 'package:budgetious/features/budgets/data/budget_repository.dart';
+import 'package:budgetious/features/settings/data/backup_service.dart';
+import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:file_picker/file_picker.dart';
 
-/// Native open/save dialogs used by the Sync CSV archive.
+import '../domain/sync_engine.dart';
+import 'sync_bundle_codec.dart';
+import 'sync_tables.dart';
+
+/// Native open/save dialogs used by the whole-app archive.
 ///
 /// An interface so the flow can be faked in tests and so widgets never touch
 /// the `file_picker` plugin directly.
-abstract interface class CsvArchivePicker {
-  /// Opens a multi-select picker for `.csv` files.
-  Future<List<File>> pickCsvFiles({String? dialogTitle});
-
-  /// Shows a save dialog prefilled with [fileName] and writes [content].
+abstract interface class BundleArchivePicker {
+  /// Shows a save dialog for [fileName] and writes the ZIP [bytes].
   ///
   /// Returns the saved path, or `null` when the dialog was cancelled.
-  Future<String?> saveCsv({
+  Future<String?> saveBundle({
     required String fileName,
-    required String content,
+    required Uint8List bytes,
     String? dialogTitle,
   });
+
+  /// Opens a single `.zip` picker and returns its bytes, or `null` when
+  /// cancelled.
+  Future<Uint8List?> pickBundle({String? dialogTitle});
 }
 
-/// [CsvArchivePicker] backed by `file_picker`.
+/// [BundleArchivePicker] backed by `file_picker`.
 ///
 /// `file_picker` ships native implementations for Linux (XDG portal), Windows
 /// (Win32 common dialogs), Android and iOS. Its `saveFile` writes the bytes
 /// itself, which keeps the export working on mobile scoped storage.
-class FilePickerCsvArchivePicker implements CsvArchivePicker {
-  const FilePickerCsvArchivePicker();
+class FilePickerBundleArchivePicker implements BundleArchivePicker {
+  const FilePickerBundleArchivePicker();
 
-  static const List<String> _extensions = ['csv'];
-
-  @override
-  Future<List<File>> pickCsvFiles({String? dialogTitle}) async {
-    final result = await FilePicker.pickFiles(
-      dialogTitle: dialogTitle,
-      type: FileType.custom,
-      allowedExtensions: _extensions,
-    );
-    if (result == null) {
-      return const [];
-    }
-
-    return [
-      for (final file in result.files)
-        if (file.path != null) File(file.path!),
-    ];
-  }
+  static const List<String> _extensions = ['zip'];
 
   @override
-  Future<String?> saveCsv({
+  Future<String?> saveBundle({
     required String fileName,
-    required String content,
+    required Uint8List bytes,
     String? dialogTitle,
   }) {
     return FilePicker.saveFile(
       dialogTitle: dialogTitle,
       fileName: fileName,
-      bytes: Uint8List.fromList(utf8.encode(content)),
+      bytes: bytes,
       type: FileType.custom,
       allowedExtensions: _extensions,
     );
   }
+
+  @override
+  Future<Uint8List?> pickBundle({String? dialogTitle}) async {
+    final result = await FilePicker.pickFiles(
+      dialogTitle: dialogTitle,
+      type: FileType.custom,
+      allowedExtensions: _extensions,
+      withData: true,
+    );
+    final file = result?.files.singleOrNull;
+    if (file == null) {
+      return null;
+    }
+    if (file.bytes != null) {
+      return file.bytes;
+    }
+    final path = file.path;
+    if (path == null) {
+      return null;
+    }
+    return File(path).readAsBytes();
+  }
 }
 
-/// Number of rows imported from each local CSV file.
-class CsvImportSummary {
-  const CsvImportSummary({
-    this.budgets = 0,
-    this.expenses = 0,
-    this.categories = 0,
-    this.savings = 0,
-    this.goals = 0,
-    this.skipped = 0,
+/// A decoded ZIP waiting for user confirmation, with row counts per table.
+class BundleImportPreview {
+  const BundleImportPreview({
+    required this.bundle,
+    required this.rowCounts,
   });
 
-  final int budgets;
-  final int expenses;
-  final int categories;
-  final int savings;
-  final int goals;
-  final int skipped;
+  final SyncBundle bundle;
 
-  int get total => budgets + expenses + categories + savings + goals;
+  /// Rows found per CSV file name inside the bundle.
+  final Map<String, int> rowCounts;
+
+  int get totalRows => rowCounts.values.fold(0, (sum, count) => sum + count);
+
+  bool get isEmpty => totalRows == 0;
 }
 
-enum _ArchiveKind { budgets, expenses, categories, savings, goals }
+/// Rows written per CSV file after applying an imported bundle.
+class BundleImportSummary {
+  const BundleImportSummary({required this.counts});
 
-/// Imports and exports the local CSV files (`budgets.csv`, `expenses.csv`,
-/// `categories.csv`) through native file dialogs.
+  /// Resulting local row count per CSV file name.
+  final Map<String, int> counts;
+
+  int get total => counts.values.fold(0, (sum, count) => sum + count);
+}
+
+/// Exports and imports the whole app as a single `budgetious_sync.zip`
+/// containing all eight synced CSV tables plus a manifest.
 ///
-/// Encoding/decoding is delegated to the existing [BudgetCsvService],
-/// [BudgetRepository] and [CsvStore]/[CsvSchema] so no CSV format lives here.
-class SyncCsvArchiveService {
-  SyncCsvArchiveService({
+/// Encoding/decoding is delegated to [SyncBundleCodec]; merges reuse
+/// [SyncEngine] so import behaves exactly like a cloud sync.
+class AppDataArchiveService {
+  AppDataArchiveService({
     required StoragePaths paths,
     required CsvStore store,
-    required BudgetCsvService budgetCsv,
-    required BudgetRepository budgets,
-    CsvArchivePicker? picker,
+    BundleArchivePicker? picker,
+    SyncBundleCodec? codec,
+    SyncEngine? engine,
+    BackupService? backupService,
+    DateTime Function()? clock,
   })  : _paths = paths,
         _store = store,
-        _budgetCsv = budgetCsv,
-        _budgets = budgets,
-        _picker = picker ?? const FilePickerCsvArchivePicker();
-
-  static const String budgetsFileName = 'budgets.csv';
-  static const String expensesFileName = 'expenses.csv';
-  static const String categoriesFileName = 'categories.csv';
-  static const String savingsFileName = 'savings.csv';
-  static const String goalsFileName = 'goals.csv';
+        _picker = picker ?? const FilePickerBundleArchivePicker(),
+        _codec = codec ?? const SyncBundleCodec(),
+        _engine = engine ?? const SyncEngine(),
+        _backupService = backupService,
+        _clock = clock ?? DateTime.now;
 
   final StoragePaths _paths;
   final CsvStore _store;
-  final BudgetCsvService _budgetCsv;
-  final BudgetRepository _budgets;
-  final CsvArchivePicker _picker;
+  final BundleArchivePicker _picker;
+  final SyncBundleCodec _codec;
+  final SyncEngine _engine;
+  final BackupService? _backupService;
+  final DateTime Function() _clock;
 
-  /// Saves each non-empty local CSV file through its own save dialog.
+  /// Packs every existing local synced CSV into one `.zip` and saves it via a
+  /// single native dialog as `budgetious-backup-YYYY-MM-DD.zip`.
   ///
-  /// Returns the file names actually saved; cancelling a dialog skips only
-  /// that file.
-  Future<List<String>> exportAll() async {
-    final saved = <String>[];
-
-    for (final target in [
-      (budgetsFileName, await _paths.budgetsFile()),
-      (expensesFileName, await _paths.expensesFile()),
-      (categoriesFileName, await _paths.categoriesFile()),
-      (savingsFileName, await _paths.savingsFile()),
-      (goalsFileName, await _paths.goalsFile()),
-    ]) {
-      final (fileName, file) = target;
-      if (!await file.exists()) {
-        continue;
-      }
-      final path = await _picker.saveCsv(
-        fileName: fileName,
-        content: await file.readAsString(),
-        dialogTitle: 'Export $fileName',
-      );
-      if (path != null) {
-        saved.add(fileName);
-      }
+  /// Returns the saved path, or `null` when the dialog was cancelled.
+  Future<String?> exportBundle() async {
+    final tables =
+        <String, ({List<String> headers, List<Map<String, String>> rows})>{};
+    for (final table in syncedTables) {
+      final file = await table.resolve(_paths);
+      final rows = await _store.readAll(file);
+      tables[table.fileName] = (headers: table.headers, rows: rows);
     }
 
-    return saved;
-  }
-
-  /// Picks one or more CSV files and merges the rows they contain into the
-  /// local files, upserting by id so existing data survives.
-  Future<CsvImportSummary> importAll() async {
-    final files = await _picker.pickCsvFiles(dialogTitle: 'Import CSV files');
-    var budgets = 0;
-    var expenses = 0;
-    var categories = 0;
-    var savings = 0;
-    var goals = 0;
-    var skipped = 0;
-
-    for (final file in files) {
-      final kind = await _classify(file);
-      switch (kind) {
-        case _ArchiveKind.budgets:
-          final parsed = _budgetCsv.decode(await file.readAsString());
-          await _budgets.importBudgets(parsed);
-          budgets += parsed.length;
-        case _ArchiveKind.expenses:
-          final rows = await _store.readAll(file);
-          await _mergeInto(
-            await _paths.expensesFile(),
-            CsvSchema.expenseColumns,
-            rows,
-          );
-          expenses += rows.length;
-        case _ArchiveKind.categories:
-          final rows = await _store.readAll(file);
-          await _mergeInto(
-            await _paths.categoriesFile(),
-            CsvSchema.categoryColumns,
-            rows,
-          );
-          categories += rows.length;
-        case _ArchiveKind.savings:
-          final rows = await _store.readAll(file);
-          await _mergeInto(
-            await _paths.savingsFile(),
-            CsvSchema.savingsColumns,
-            rows,
-          );
-          savings += rows.length;
-        case _ArchiveKind.goals:
-          final rows = await _store.readAll(file);
-          await _mergeInto(
-            await _paths.goalsFile(),
-            CsvSchema.goalColumns,
-            rows,
-            key: 'month',
-          );
-          goals += rows.length;
-        case null:
-          skipped++;
-      }
-    }
-
-    return CsvImportSummary(
-      budgets: budgets,
-      expenses: expenses,
-      categories: categories,
-      savings: savings,
-      goals: goals,
-      skipped: skipped,
+    final bytes = _codec.encode(tables: tables, exportedAt: _clock());
+    return _picker.saveBundle(
+      fileName: _backupFileName(_clock()),
+      bytes: bytes,
+      dialogTitle: 'Export app data',
     );
   }
 
-  Future<void> _mergeInto(
-    File localFile,
-    List<String> headers,
-    List<Map<String, String>> incoming, {
-    String key = 'id',
-  }) async {
-    final existing = await _store.readAll(localFile);
-    final byKey = <String, Map<String, String>>{
-      for (final row in existing)
-        if ((row[key] ?? '').isNotEmpty) row[key]!: row,
-    };
-    for (final row in incoming) {
-      final value = row[key] ?? '';
-      if (value.isNotEmpty) {
-        byKey[value] = row;
-      }
+  /// Picks one `.zip` via a native dialog and decodes it for preview.
+  ///
+  /// Returns `null` when the dialog was cancelled. Throws [FormatException]
+  /// when the picked file is not a valid bundle.
+  Future<BundleImportPreview?> pickBundleForPreview() async {
+    final bytes = await _picker.pickBundle(dialogTitle: 'Import app data');
+    if (bytes == null) {
+      return null;
     }
-    await _store.writeAll(localFile, headers, byKey.values.toList());
+
+    final bundle = _codec.decode(bytes);
+    final rowCounts = <String, int>{
+      for (final entry in bundle.tables.entries) entry.key: entry.value.length,
+    };
+    return BundleImportPreview(bundle: bundle, rowCounts: rowCounts);
   }
 
-  /// Identifies a CSV file by its header row, falling back to its file name.
-  Future<_ArchiveKind?> _classify(File file) async {
-    final content = await file.readAsString();
-    final headerLine = content
-        .split(RegExp('\r?\n'))
-        .firstWhere((line) => line.trim().isNotEmpty, orElse: () => '');
-    final headers = headerLine
-        .split(',')
-        .map((header) => header.trim().toLowerCase())
-        .toSet();
-    if (headers.contains('spentat')) {
-      return _ArchiveKind.expenses;
-    }
-    if (headers.contains('colorvalue')) {
-      return _ArchiveKind.categories;
-    }
-    if (headers.contains('month')) {
-      return _ArchiveKind.goals;
-    }
-    if (headers.contains('periodstart')) {
-      return _ArchiveKind.budgets;
+  /// Applies [bundle] to the local CSVs.
+  ///
+  /// When [replaceExisting] is `false` (the default) each table is merged with
+  /// [SyncEngine] so nothing is lost; when `true` the bundle's rows replace the
+  /// local rows for every table present in the bundle. A pre-import snapshot is
+  /// taken first when a [BackupService] was supplied, and a snapshot failure
+  /// never blocks the import.
+  Future<BundleImportSummary> applyImportedBundle(
+    SyncBundle bundle, {
+    bool replaceExisting = false,
+  }) async {
+    await _snapshotBeforeImport();
+
+    final counts = <String, int>{};
+    for (final table in syncedTables) {
+      final incoming = bundle.tables[table.fileName];
+      if (incoming == null) {
+        continue;
+      }
+
+      final file = await table.resolve(_paths);
+      final List<Map<String, String>> rows;
+      if (replaceExisting) {
+        rows = incoming;
+      } else {
+        final existing = await _store.readAll(file);
+        rows = _engine
+            .mergeRows(existing, incoming, 'id')
+            .values
+            .toList(growable: false);
+      }
+
+      await _store.writeAll(file, table.headers, rows);
+      counts[table.fileName] = rows.length;
     }
 
-    final name = file.uri.pathSegments.last.toLowerCase();
-    if (name.contains('saving')) {
-      return _ArchiveKind.savings;
+    return BundleImportSummary(counts: counts);
+  }
+
+  Future<void> _snapshotBeforeImport() async {
+    final service = _backupService;
+    if (service == null) {
+      return;
     }
-    if (name.contains('goal')) {
-      return _ArchiveKind.goals;
+    try {
+      await service.createSnapshot(
+        strategy: BackupStrategy.timestamped,
+        maxCount: defaultBackupCount,
+      );
+    } catch (_) {
+      // A missing snapshot must never block an import.
     }
-    if (name.contains('budget')) {
-      return _ArchiveKind.budgets;
-    }
-    if (name.contains('expense')) {
-      return _ArchiveKind.expenses;
-    }
-    if (name.contains('categor')) {
-      return _ArchiveKind.categories;
-    }
-    // Savings and budgets both use `name`; savings also has `amount` but no
-    // `periodStart`, so headers alone can distinguish them.
-    if (headers.contains('name') && headers.contains('amount')) {
-      return _ArchiveKind.savings;
-    }
-    if (headers.contains('name')) {
-      return _ArchiveKind.budgets;
-    }
-    return null;
+  }
+
+  static String _backupFileName(DateTime time) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return 'budgetious-backup-${time.year}-${two(time.month)}-'
+        '${two(time.day)}.zip';
   }
 }

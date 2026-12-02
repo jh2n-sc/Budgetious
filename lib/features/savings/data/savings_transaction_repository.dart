@@ -17,12 +17,7 @@ class SavingsTransactionRepository {
   final CsvStore _store;
   final StoragePaths _paths;
 
-  Future<File> _file() async {
-    final dir = await _paths.dataDir();
-    return File(
-      '${dir.path}${Platform.pathSeparator}savings_transactions.csv',
-    );
-  }
+  Future<File> _file() => _paths.savingsTransactionsFile();
 
   /// Appends [transaction] as a new row. Existing rows are never rewritten.
   Future<void> append(SavingsTransaction transaction) async {

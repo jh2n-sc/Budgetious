@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:budgetious/features/sync/data/google_drive_client.dart';
 import 'package:budgetious/features/sync/data/oauth_session.dart';
@@ -99,5 +100,122 @@ void main() {
         predicate((error) => error.toString().contains('Reconnect')),
       ),
     );
+  });
+
+  group('bundle', () {
+    test('fetchBundleMetadata returns null when the file is missing', () async {
+      final client = GoogleDriveClient(
+        session: const _FakeTokens(),
+        httpClient: MockClient((request) async {
+          expect(
+              request.url.queryParameters['fields'], contains('md5Checksum'));
+          return http.Response(jsonEncode({'files': <dynamic>[]}), 200);
+        }),
+      );
+
+      expect(
+        await client.fetchBundleMetadata('budgetious_sync.zip'),
+        isNull,
+      );
+    });
+
+    test('fetchBundleMetadata maps Drive fields to metadata', () async {
+      final client = GoogleDriveClient(
+        session: const _FakeTokens(),
+        httpClient: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'files': [
+                {
+                  'id': 'file-1',
+                  'name': 'budgetious_sync.zip',
+                  'md5Checksum': 'abc123',
+                  'modifiedTime': '2026-05-01T12:00:00.000Z',
+                  'version': '7',
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+
+      final metadata = await client.fetchBundleMetadata('budgetious_sync.zip');
+      expect(metadata, isNotNull);
+      expect(metadata!.revision, 'file-1');
+      expect(metadata.contentHash, 'abc123');
+      expect(metadata.modifiedAt, DateTime.utc(2026, 5, 1, 12));
+    });
+
+    test('downloadBundle returns bytes and metadata', () async {
+      var calls = 0;
+      final client = GoogleDriveClient(
+        session: const _FakeTokens(),
+        httpClient: MockClient((request) async {
+          calls++;
+          if (calls == 1) {
+            return http.Response(
+              jsonEncode({
+                'files': [
+                  {'id': 'file-1', 'name': 'budgetious_sync.zip'},
+                ],
+              }),
+              200,
+            );
+          }
+          expect(request.url.queryParameters['alt'], 'media');
+          return http.Response.bytes([1, 2, 3], 200);
+        }),
+      );
+
+      final download = await client.downloadBundle('budgetious_sync.zip');
+      expect(download, isNotNull);
+      expect(download!.bytes, [1, 2, 3]);
+      expect(download.metadata?.revision, 'file-1');
+    });
+
+    test('downloadBundle returns null when the file is missing', () async {
+      final client = GoogleDriveClient(
+        session: const _FakeTokens(),
+        httpClient: MockClient((request) async {
+          return http.Response(jsonEncode({'files': <dynamic>[]}), 200);
+        }),
+      );
+
+      expect(await client.downloadBundle('budgetious_sync.zip'), isNull);
+    });
+
+    test('uploadBundle creates the file with application/zip', () async {
+      final requests = <http.Request>[];
+      final client = GoogleDriveClient(
+        session: const _FakeTokens(),
+        httpClient: MockClient((request) async {
+          requests.add(request);
+          if (request.method == 'GET') {
+            return http.Response(
+              jsonEncode({
+                'files': <dynamic>[],
+              }),
+              200,
+            );
+          }
+          if (request.method == 'POST') {
+            return http.Response(jsonEncode({'id': 'new-bundle'}), 200);
+          }
+          expect(request.method, 'PATCH');
+          expect(request.headers['Content-Type'], 'application/zip');
+          return http.Response('{}', 200);
+        }),
+      );
+
+      await client.uploadBundle(
+        'budgetious_sync.zip',
+        Uint8List.fromList([9, 8, 7]),
+      );
+
+      final patch = requests.where((request) => request.method == 'PATCH');
+      expect(patch, hasLength(1));
+      expect(patch.single.bodyBytes, [9, 8, 7]);
+    });
   });
 }

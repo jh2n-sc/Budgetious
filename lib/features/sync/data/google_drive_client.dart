@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -25,6 +26,10 @@ class GoogleDriveClient implements RemoteCsvStore {
       'https://www.googleapis.com/upload/drive/v3/files';
   static const String appDataScope =
       'https://www.googleapis.com/auth/drive.appdata';
+  static const String bundleContentType = 'application/zip';
+
+  static const String _bundleFields =
+      'files(id,name,md5Checksum,modifiedTime,version)';
 
   final AccessTokenProvider _session;
   final http.Client _httpClient;
@@ -37,16 +42,11 @@ class GoogleDriveClient implements RemoteCsvStore {
       return const [];
     }
 
-    final uri = Uri.parse('$driveApiBase/$fileId').replace(
-      queryParameters: {'alt': 'media'},
-    );
-    final response = await _httpClient.get(uri, headers: _authHeaders(token));
-    _check(response, 'download "$fileName"');
-
-    if (response.bodyBytes.isEmpty) {
+    final bytes = await _downloadBytes(token, fileId, fileName);
+    if (bytes.isEmpty) {
       return const [];
     }
-    return RemoteCsvCodec.decode(utf8.decode(response.bodyBytes));
+    return RemoteCsvCodec.decode(utf8.decode(bytes));
   }
 
   @override
@@ -61,19 +61,107 @@ class GoogleDriveClient implements RemoteCsvStore {
 
     if (fileId == null) {
       final createdId = await _createFile(token, fileName);
-      await _writeContent(token, createdId, content, fileName);
+      await _writeContent(
+        token,
+        createdId,
+        content,
+        fileName,
+        contentType: 'text/csv; charset=UTF-8',
+      );
     } else {
-      await _writeContent(token, fileId, content, fileName);
+      await _writeContent(
+        token,
+        fileId,
+        content,
+        fileName,
+        contentType: 'text/csv; charset=UTF-8',
+      );
     }
   }
 
+  @override
+  Future<RemoteBundleMetadata?> fetchBundleMetadata(String fileName) async {
+    final token = await _session.accessToken();
+    final file = await _findFile(token, fileName);
+    if (file == null) {
+      return null;
+    }
+    return _metadataFrom(file);
+  }
+
+  @override
+  Future<RemoteBundleDownload?> downloadBundle(String fileName) async {
+    final token = await _session.accessToken();
+    final file = await _findFile(token, fileName);
+    if (file == null) {
+      return null;
+    }
+
+    final fileId = file['id']?.toString();
+    if (fileId == null || fileId.isEmpty) {
+      return null;
+    }
+
+    final bytes = await _downloadBytes(token, fileId, fileName);
+    return RemoteBundleDownload(
+      bytes: bytes,
+      metadata: _metadataFrom(file),
+    );
+  }
+
+  @override
+  Future<RemoteBundleMetadata?> uploadBundle(
+    String fileName,
+    Uint8List bytes,
+  ) async {
+    final token = await _session.accessToken();
+    final existingId = await _findFileId(token, fileName);
+    final fileId = existingId ?? await _createFile(token, fileName);
+
+    await _writeContent(
+      token,
+      fileId,
+      bytes,
+      fileName,
+      contentType: bundleContentType,
+    );
+
+    final updated = await _findFile(token, fileName);
+    return updated == null ? null : _metadataFrom(updated);
+  }
+
+  Future<Uint8List> _downloadBytes(
+    String token,
+    String fileId,
+    String fileName,
+  ) async {
+    final uri = Uri.parse('$driveApiBase/$fileId').replace(
+      queryParameters: {'alt': 'media'},
+    );
+    final response = await _httpClient.get(uri, headers: _authHeaders(token));
+    _check(response, 'download "$fileName"');
+    return response.bodyBytes;
+  }
+
   Future<String?> _findFileId(String token, String fileName) async {
+    final file = await _findFile(token, fileName);
+    if (file == null) {
+      return null;
+    }
+    final id = file['id']?.toString();
+    return id == null || id.isEmpty ? null : id;
+  }
+
+  Future<Map<String, dynamic>?> _findFile(
+    String token,
+    String fileName,
+  ) async {
     final escaped = fileName.replaceAll(r'\', r'\\').replaceAll("'", r"\'");
     final uri = Uri.parse(driveApiBase).replace(
       queryParameters: {
         'q': "name='$escaped' and trashed=false",
         'spaces': 'appDataFolder',
-        'fields': 'files(id,name)',
+        'fields': _bundleFields,
         'pageSize': '1',
       },
     );
@@ -86,7 +174,15 @@ class GoogleDriveClient implements RemoteCsvStore {
     if (files.isEmpty) {
       return null;
     }
-    return (files.first as Map<String, dynamic>)['id']?.toString();
+    return files.first as Map<String, dynamic>;
+  }
+
+  RemoteBundleMetadata _metadataFrom(Map<String, dynamic> file) {
+    return RemoteBundleMetadata(
+      revision: file['id']?.toString(),
+      contentHash: file['md5Checksum']?.toString(),
+      modifiedAt: DateTime.tryParse(file['modifiedTime']?.toString() ?? ''),
+    );
   }
 
   Future<String> _createFile(String token, String fileName) async {
@@ -116,8 +212,9 @@ class GoogleDriveClient implements RemoteCsvStore {
     String token,
     String fileId,
     List<int> content,
-    String fileName,
-  ) async {
+    String fileName, {
+    required String contentType,
+  }) async {
     final uri = Uri.parse('$uploadApiBase/$fileId').replace(
       queryParameters: {'uploadType': 'media'},
     );
@@ -125,7 +222,7 @@ class GoogleDriveClient implements RemoteCsvStore {
       uri,
       headers: {
         ..._authHeaders(token),
-        'Content-Type': 'text/csv; charset=UTF-8',
+        'Content-Type': contentType,
       },
       body: content,
     );

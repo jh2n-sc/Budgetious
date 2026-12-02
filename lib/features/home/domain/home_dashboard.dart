@@ -19,7 +19,17 @@ class HomeProgressSeries {
     required this.lastCumulative,
     required this.daysInCurrentMonth,
     required this.daysInLastMonth,
+    this.elapsedDays = 0,
+    this.projectedCumulative = const <double>[],
+    this.dailyPace = 0,
+    this.projectedTotal,
   });
+
+  /// The earliest elapsed day count that yields a meaningful daily pace.
+  ///
+  /// Projecting from day 1 would extrapolate a single day's spend across the
+  /// whole month, which reads as noise rather than a trend.
+  static const int minProjectionDays = 2;
 
   final double budgetLimit;
 
@@ -32,10 +42,32 @@ class HomeProgressSeries {
   final int daysInCurrentMonth;
   final int daysInLastMonth;
 
+  /// Elapsed days of the displayed budget month, 1-indexed.
+  ///
+  /// Equals [daysInCurrentMonth] for a past, completed month and `0` for a
+  /// month that has not started yet.
+  final int elapsedDays;
+
+  /// Straight-line projection of cumulative spend for the remaining days.
+  ///
+  /// Index `0` is anchored at today's cumulative spend and every following
+  /// entry steps by [dailyPace] through month-end. Empty when not projecting.
+  final List<double> projectedCumulative;
+
+  /// Average spend per elapsed day (`spentToDate / elapsedDays`), else `0`.
+  final double dailyPace;
+
+  /// Month-end total of [projectedCumulative], or `null` when not projecting.
+  final double? projectedTotal;
+
   bool get isEmpty =>
-      budgetLimit <= 0 &&
-      currentCumulative.every((value) => value == 0) &&
-      lastCumulative.every((value) => value == 0);
+      budgetLimit <= 0 && currentCumulative.every((value) => value == 0);
+
+  bool get hasProjection => projectedCumulative.isNotEmpty;
+
+  /// `true` only for the month in progress, not for past or future months.
+  bool get isCurrentMonth =>
+      elapsedDays > 0 && elapsedDays < daysInCurrentMonth;
 }
 
 /// Aggregated view-model for the Home dashboard.
@@ -48,6 +80,7 @@ class HomeDashboard {
     required this.lastMonthStart,
     required this.daysInCurrentMonth,
     required this.daysInLastMonth,
+    required this.elapsedDays,
     required this.budgetLimit,
     required this.currentSpend,
     required this.lastSpend,
@@ -61,6 +94,7 @@ class HomeDashboard {
     required List<Budget> budgets,
     required List<Expense> expenses,
     int monthStartDay = 1,
+    DateTime? today,
   }) {
     // [now] may be any date inside the displayed budget month; the effective
     // start is derived from the configured starting day of the month (1-31,
@@ -70,6 +104,23 @@ class HomeDashboard {
     final currentEnd = MonthBounds.nextMonthStart(currentStart, startDay);
     final lastStart = MonthBounds.previousMonthStart(currentStart, startDay);
     final lastEnd = currentStart;
+    final daysInCurrentMonth = _daysBetween(currentStart, currentEnd);
+
+    // [today] defaults to [now] so callers and unit tests that only pass the
+    // displayed month keep working; the extra parameter lets the UI express
+    // "the month shown is not the month we live in".
+    final effectiveToday = today ?? now;
+    final elapsedOffset = _dayIndex(effectiveToday, currentStart);
+    final int elapsedDays;
+    if (elapsedOffset < 0) {
+      // The displayed month has not started yet.
+      elapsedDays = 0;
+    } else if (elapsedOffset >= daysInCurrentMonth) {
+      // The displayed month is over.
+      elapsedDays = daysInCurrentMonth;
+    } else {
+      elapsedDays = elapsedOffset + 1;
+    }
 
     final monthBudgets = budgets
         .where(
@@ -114,8 +165,9 @@ class HomeDashboard {
       currentMonthStart: currentStart,
       currentMonthEndExclusive: currentEnd,
       lastMonthStart: lastStart,
-      daysInCurrentMonth: _daysBetween(currentStart, currentEnd),
+      daysInCurrentMonth: daysInCurrentMonth,
       daysInLastMonth: _daysBetween(lastStart, lastEnd),
+      elapsedDays: elapsedDays,
       budgetLimit: budgetLimit,
       currentSpend: currentSpend,
       lastSpend: lastSpend,
@@ -148,6 +200,12 @@ class HomeDashboard {
 
   /// Number of days in the previous budget month.
   final int daysInLastMonth;
+
+  /// Elapsed days of the displayed budget month, 1-indexed.
+  ///
+  /// `daysInCurrentMonth` for a past month, `0` for a future one, and the
+  /// day-of-month count so far for the month in progress.
+  final int elapsedDays;
 
   /// Sum of every budget whose period overlaps the current month.
   final double budgetLimit;
@@ -208,12 +266,39 @@ class HomeDashboard {
       }
     }
 
+    final currentCumulative = _cumulative(currentByDay);
+
+    // Only days 0..elapsedDays-1 feed the pace, so expenses dated after today
+    // can never distort the projection.
+    final spentToDate =
+        elapsedDays > 0 ? currentCumulative[elapsedDays - 1] : 0.0;
+    final dailyPace = elapsedDays > 0 ? spentToDate / elapsedDays : 0.0;
+
+    var projectedCumulative = const <double>[];
+    double? projectedTotal;
+    if (elapsedDays >= HomeProgressSeries.minProjectionDays &&
+        elapsedDays < daysInCurrentMonth &&
+        spentToDate > 0) {
+      final remainingDays = daysInCurrentMonth - elapsedDays;
+      final projected = List<double>.generate(
+        remainingDays + 1,
+        (step) => spentToDate + dailyPace * step,
+        growable: false,
+      );
+      projectedCumulative = projected;
+      projectedTotal = projected.last;
+    }
+
     return HomeProgressSeries(
       budgetLimit: limit,
-      currentCumulative: _cumulative(currentByDay),
+      currentCumulative: currentCumulative,
       lastCumulative: _cumulative(lastByDay),
       daysInCurrentMonth: daysInCurrentMonth,
       daysInLastMonth: daysInLastMonth,
+      elapsedDays: elapsedDays,
+      projectedCumulative: projectedCumulative,
+      dailyPace: dailyPace,
+      projectedTotal: projectedTotal,
     );
   }
 

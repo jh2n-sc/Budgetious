@@ -217,6 +217,133 @@ void main() {
     expect(overspent.leftover, 0);
   });
 
+  group('elapsed-day projection', () {
+    // March 2026 has 31 days; on Mar 15 exactly 15 days have elapsed and the
+    // only current-month expenses are e1 (Mar 2, 100) and e2 (Mar 10, 300).
+    // e3 is dated Mar 20 - after today - and must not feed the pace.
+    HomeDashboard buildWithToday({
+      required DateTime today,
+      DateTime? month,
+      int monthStartDay = 1,
+      List<Expense>? withExpenses,
+    }) {
+      return HomeDashboard.from(
+        now: month ?? now,
+        today: today,
+        budgets: budgets,
+        expenses: withExpenses ?? expenses,
+        monthStartDay: monthStartDay,
+      );
+    }
+
+    test('projects the month-end total from the pace so far', () {
+      final dashboard = buildWithToday(today: DateTime(2026, 3, 15));
+      final series = dashboard.progressFor(null);
+
+      expect(dashboard.elapsedDays, 15);
+      expect(series.elapsedDays, 15);
+      expect(series.isCurrentMonth, isTrue);
+      // Only days 0..14 count: e3 (Mar 20) is ignored.
+      expect(series.currentCumulative[14], 400);
+      expect(series.currentCumulative.last, 600);
+      expect(series.dailyPace, closeTo(400 / 15, 1e-9));
+      expect(series.hasProjection, isTrue);
+      expect(series.projectedCumulative, hasLength(17));
+      expect(series.projectedCumulative.first, 400);
+      expect(series.projectedCumulative.last, closeTo((400 / 15) * 31, 1e-9));
+      expect(series.projectedTotal, closeTo((400 / 15) * 31, 1e-9));
+      expect(
+        series.projectedCumulative.last,
+        closeTo(series.projectedTotal!, 1e-9),
+      );
+    });
+
+    test('projects a filtered category from its own pace', () {
+      final series =
+          buildWithToday(today: DateTime(2026, 3, 15)).progressFor('cat-food');
+
+      expect(series.budgetLimit, 1000);
+      expect(series.elapsedDays, 15);
+      // Food spend to date is 400 (e1 + e2); e4 is in the previous month.
+      expect(series.projectedCumulative.first, 400);
+      expect(series.dailyPace, closeTo(400 / 15, 1e-9));
+      expect(series.projectedTotal, closeTo((400 / 15) * 31, 1e-9));
+    });
+
+    test('day 1 has no projection yet', () {
+      final dashboard = buildWithToday(today: DateTime(2026, 3, 1));
+      final series = dashboard.progressFor(null);
+
+      expect(dashboard.elapsedDays, 1);
+      expect(series.elapsedDays, 1);
+      expect(series.hasProjection, isFalse);
+      expect(series.projectedCumulative, isEmpty);
+      expect(series.projectedTotal, isNull);
+    });
+
+    test('zero spend to date has no projection', () {
+      final series = buildWithToday(
+        today: DateTime(2026, 3, 15),
+        withExpenses: [
+          expense(
+            id: 'future',
+            categoryId: 'cat-food',
+            amount: 250,
+            spentAt: DateTime(2026, 3, 20),
+          ),
+        ],
+      ).progressFor(null);
+
+      expect(series.elapsedDays, 15);
+      expect(series.dailyPace, 0);
+      expect(series.hasProjection, isFalse);
+      expect(series.projectedTotal, isNull);
+    });
+
+    test('a completed past month is never projected', () {
+      final dashboard = buildWithToday(
+        today: DateTime(2026, 3, 15),
+        month: DateTime(2026, 2, 1),
+      );
+      final series = dashboard.progressFor(null);
+
+      expect(dashboard.elapsedDays, 28);
+      expect(series.elapsedDays, 28);
+      expect(series.isCurrentMonth, isFalse);
+      expect(series.hasProjection, isFalse);
+      expect(series.projectedTotal, isNull);
+    });
+
+    test('a future month has zero elapsed days', () {
+      final dashboard = buildWithToday(
+        today: DateTime(2026, 3, 15),
+        month: DateTime(2026, 4, 1),
+      );
+      final series = dashboard.progressFor(null);
+
+      expect(dashboard.elapsedDays, 0);
+      expect(series.elapsedDays, 0);
+      expect(series.isCurrentMonth, isFalse);
+      expect(series.dailyPace, 0);
+      expect(series.hasProjection, isFalse);
+      expect(series.projectedTotal, isNull);
+    });
+
+    test('custom month start day shifts the elapsed day count', () {
+      final dashboard = buildWithToday(
+        today: DateTime(2026, 3, 15),
+        monthStartDay: 25,
+        withExpenses: const [],
+      );
+      final series = dashboard.progressFor(null);
+
+      expect(dashboard.currentMonthStart, DateTime(2026, 2, 25));
+      expect(dashboard.daysInCurrentMonth, 28);
+      expect(dashboard.elapsedDays, 19);
+      expect(series.elapsedDays, 19);
+    });
+  });
+
   group('configurable month start day', () {
     // With start day 25 the budget month holding Mar 15 2026 runs from
     // Feb 25 to Mar 25, and the previous one from Jan 25 to Feb 25.

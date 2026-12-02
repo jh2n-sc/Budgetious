@@ -15,7 +15,10 @@ import '../../../budgets/presentation/providers.dart';
 import '../../domain/home_dashboard.dart';
 import '../providers.dart';
 
-/// Line graph of cumulative spending: budget ceiling, current month, last month.
+/// Line graph of cumulative spending for the budget month.
+///
+/// Draws the budget ceiling, the monthly goal, this month's spend up to today,
+/// and — while the month is in progress — a dashed projection to month-end.
 class HomeProgressChart extends ConsumerWidget {
   const HomeProgressChart({super.key});
 
@@ -32,6 +35,12 @@ class HomeProgressChart extends ConsumerWidget {
       settingsControllerProvider.select((settings) => settings.currencyCode),
     );
     final scheme = Theme.of(context).colorScheme;
+    Color projectionColorFor(HomeProgressSeries series) => _projectionColor(
+          series: series,
+          scheme: scheme,
+          goalAmount: goalAmount,
+        );
+    final dataSeries = progress.valueOrNull;
 
     return AppCard(
       child: Column(
@@ -75,42 +84,189 @@ class HomeProgressChart extends ConsumerWidget {
               height: 220,
               child: Center(child: Text('Could not load progress')),
             ),
-            data: (series) => SizedBox(
-              height: 220,
-              child: series.isEmpty
-                  ? const Center(child: Text('No spending to chart yet'))
-                  : CustomPaint(
-                      key: const ValueKey('home-progress-chart'),
-                      painter: _ProgressChartPainter(
-                        series: series,
-                        currencyCode: currencyCode,
-                        ceilingColor: scheme.secondary,
-                        goalColor: scheme.tertiary,
-                        goalAmount: goalAmount,
-                        currentColor: scheme.primary,
-                        lastColor: scheme.outlineVariant,
-                        gridColor: scheme.outline,
-                        labelColor: scheme.onSurfaceVariant,
-                        textDirection: Directionality.of(context),
-                      ),
-                    ),
-            ),
+            data: (series) {
+              final projectionColor = projectionColorFor(series);
+              final status = _ProjectionStatus(
+                series: series,
+                projectionColor: projectionColor,
+                scheme: scheme,
+                goalAmount: goalAmount,
+                currencyCode: currencyCode,
+              );
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (status.isVisible) ...[
+                    status,
+                    const SizedBox(height: 12),
+                  ],
+                  SizedBox(
+                    height: 220,
+                    child: series.isEmpty
+                        ? const Center(child: Text('No spending to chart yet'))
+                        : CustomPaint(
+                            key: const ValueKey('home-progress-chart'),
+                            painter: _ProgressChartPainter(
+                              series: series,
+                              currencyCode: currencyCode,
+                              ceilingColor: scheme.secondary,
+                              goalColor: scheme.tertiary,
+                              goalAmount: goalAmount,
+                              currentColor: scheme.primary,
+                              projectionColor: projectionColor,
+                              gridColor: scheme.outline,
+                              labelColor: scheme.onSurfaceVariant,
+                              surfaceColor: scheme.surface,
+                              textDirection: Directionality.of(context),
+                            ),
+                          ),
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 12),
           Wrap(
             spacing: 16,
             runSpacing: 8,
             children: [
-              _LegendDot(color: scheme.secondary, label: 'Budget ceiling'),
-              _LegendDot(color: scheme.tertiary, label: 'Monthly goal'),
-              _LegendDot(color: scheme.primary, label: 'This month'),
-              _LegendDot(color: scheme.outlineVariant, label: 'Last month'),
+              _LegendItem(color: scheme.secondary, label: 'Budget ceiling'),
+              _LegendItem(color: scheme.tertiary, label: 'Monthly goal'),
+              _LegendItem(color: scheme.primary, label: 'This month'),
+              if (dataSeries != null && dataSeries.hasProjection)
+                _LegendItem(
+                  color: projectionColorFor(dataSeries),
+                  label: 'Projected',
+                  dashed: true,
+                ),
             ],
           ),
         ],
       ),
     );
   }
+}
+
+/// Semantic colour for the projection: over the ceiling, over the goal, or
+/// on track.
+Color _projectionColor({
+  required HomeProgressSeries series,
+  required ColorScheme scheme,
+  required double goalAmount,
+}) {
+  final projectedTotal = series.projectedTotal;
+  if (projectedTotal == null) {
+    return scheme.primary;
+  }
+  if (series.budgetLimit > 0 && projectedTotal > series.budgetLimit) {
+    return scheme.error;
+  }
+  if (goalAmount > 0 && projectedTotal > goalAmount) {
+    return scheme.secondary;
+  }
+  return scheme.primary;
+}
+
+/// Compact projection headline shown above the chart, or the "gathering pace"
+/// caption on the first days of the month.
+class _ProjectionStatus extends StatelessWidget {
+  const _ProjectionStatus({
+    required this.series,
+    required this.projectionColor,
+    required this.scheme,
+    required this.goalAmount,
+    required this.currencyCode,
+  });
+
+  final HomeProgressSeries series;
+  final Color projectionColor;
+  final ColorScheme scheme;
+  final double goalAmount;
+  final String currencyCode;
+
+  bool get _hasProjection => series.hasProjection;
+
+  /// A month that already holds spend but has too few elapsed days to project.
+  bool get _isGatheringPace =>
+      !_hasProjection &&
+      series.isCurrentMonth &&
+      series.elapsedDays < HomeProgressSeries.minProjectionDays &&
+      series.currentCumulative.isNotEmpty &&
+      series.currentCumulative[series.elapsedDays - 1] > 0;
+
+  bool get isVisible => _hasProjection || _isGatheringPace;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    if (_hasProjection) {
+      final projectedTotal = series.projectedTotal!;
+      final overLimit =
+          (series.budgetLimit > 0 && projectedTotal > series.budgetLimit) ||
+              (goalAmount > 0 && projectedTotal > goalAmount);
+      final label = 'Projected ${_formatAmount(projectedTotal, currencyCode)}'
+          ' · ${_formatAmount(series.dailyPace, currencyCode)}/day';
+
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          key: const ValueKey('home-progress-projection-pill'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: projectionColor.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                overLimit ? Icons.trending_up : Icons.auto_graph,
+                size: 15,
+                color: projectionColor,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: projectionColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Text(
+      'Projection available from day ${HomeProgressSeries.minProjectionDays}',
+      key: const ValueKey('home-progress-gathering-pace'),
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: scheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+/// Precise for typical monthly amounts, compact for very large ones.
+String _formatAmount(double value, String currencyCode) {
+  final symbol = currencySymbol(currencyCode);
+  if (value >= 100000) {
+    return NumberFormat.compactCurrency(
+      locale: 'en_US',
+      symbol: symbol,
+      decimalDigits: 1,
+    ).format(value);
+  }
+  return NumberFormat.currency(
+    locale: 'en_US',
+    symbol: symbol,
+    decimalDigits: 0,
+  ).format(value);
 }
 
 class _ProgressChartPainter extends CustomPainter {
@@ -121,9 +277,10 @@ class _ProgressChartPainter extends CustomPainter {
     required this.goalColor,
     required this.goalAmount,
     required this.currentColor,
-    required this.lastColor,
+    required this.projectionColor,
     required this.gridColor,
     required this.labelColor,
+    required this.surfaceColor,
     required this.textDirection,
   });
 
@@ -133,9 +290,10 @@ class _ProgressChartPainter extends CustomPainter {
   final Color goalColor;
   final double goalAmount;
   final Color currentColor;
-  final Color lastColor;
+  final Color projectionColor;
   final Color gridColor;
   final Color labelColor;
+  final Color surfaceColor;
   final TextDirection textDirection;
 
   static const _leftPadding = 44.0;
@@ -194,21 +352,39 @@ class _ProgressChartPainter extends CustomPainter {
       );
     }
 
-    _drawSeries(
-      canvas,
-      plot,
-      series.lastCumulative,
-      series.daysInCurrentMonth,
-      lastColor,
-    );
-    _drawSeries(
-      canvas,
-      plot,
-      series.currentCumulative,
-      series.daysInCurrentMonth,
-      currentColor,
-      fill: currentColor.withValues(alpha: 0.08),
-    );
+    // Actual spend stops at today: no flat "future" tail.
+    final drawCount =
+        series.elapsedDays.clamp(0, series.currentCumulative.length);
+
+    if (drawCount > 0) {
+      _drawSeries(
+        canvas,
+        plot,
+        series.currentCumulative.sublist(0, drawCount),
+        maxValue,
+        currentColor,
+        fill: currentColor.withValues(alpha: 0.08),
+      );
+
+      if (series.isCurrentMonth) {
+        _drawTodayDot(
+          canvas,
+          plot,
+          drawCount - 1,
+          series.currentCumulative[drawCount - 1],
+          maxValue,
+        );
+      }
+    }
+
+    if (series.hasProjection) {
+      // Clamp the projection inside the plot so a very steep pace can never
+      // paint over the axis labels or outside the card.
+      canvas.save();
+      canvas.clipRect(plot);
+      _drawProjection(canvas, plot, maxValue);
+      canvas.restore();
+    }
 
     _drawText(canvas, '1', Offset(plot.left, plot.bottom + 4));
     final midDay = (series.daysInCurrentMonth / 2).round();
@@ -226,67 +402,148 @@ class _ProgressChartPainter extends CustomPainter {
     );
   }
 
+  /// Y-axis upper bound, protected against a runaway projection spike.
   double _maxValue() {
-    var maxValue = math.max(series.budgetLimit, goalAmount);
-    for (final value in [
-      ...series.currentCumulative,
-      ...series.lastCumulative,
-    ]) {
-      if (value > maxValue) {
-        maxValue = value;
+    var baselineMax = math.max(series.budgetLimit, goalAmount);
+    final elapsed =
+        series.elapsedDays.clamp(0, series.currentCumulative.length);
+    for (var i = 0; i < elapsed; i++) {
+      final value = series.currentCumulative[i];
+      if (value > baselineMax) {
+        baselineMax = value;
       }
     }
-    if (maxValue <= 0) {
+
+    final projectedTotal = series.projectedTotal;
+    if (projectedTotal != null) {
+      final cappedProjection = baselineMax > 0
+          ? math.min(projectedTotal, baselineMax * 2.0)
+          : projectedTotal;
+      return math.max(baselineMax, cappedProjection) * 1.15;
+    }
+
+    if (baselineMax <= 0) {
       return 1;
     }
-    return maxValue * 1.15;
+    return baselineMax * 1.15;
   }
 
   double _yFor(double value, double maxValue, Rect plot) {
     return plot.bottom - (value / maxValue) * plot.height;
   }
 
+  Offset _pointFor(int dayIndex, double value, double maxValue, Rect plot) {
+    final denominator = math.max(series.daysInCurrentMonth - 1, 1);
+    final x = plot.left + (dayIndex / denominator) * plot.width;
+    return Offset(x, _yFor(value, maxValue, plot));
+  }
+
   void _drawSeries(
     Canvas canvas,
     Rect plot,
     List<double> values,
-    int totalDays,
+    double maxValue,
     Color color, {
     Color? fill,
   }) {
     if (values.isEmpty) {
       return;
     }
-    final denominator = math.max(totalDays - 1, 1);
-    final path = Path();
-    for (var i = 0; i < values.length; i++) {
-      final x = plot.left + (i / denominator) * plot.width;
-      final y = _yFor(values[i], _maxValue(), plot);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
+    final points = <Offset>[
+      for (var i = 0; i < values.length; i++)
+        _pointFor(i, values[i], maxValue, plot),
+    ];
 
     if (fill != null) {
-      final fillPath = Path.from(path)
-        ..lineTo(
-          plot.left + ((values.length - 1) / denominator) * plot.width,
-          plot.bottom,
-        )
-        ..lineTo(plot.left, plot.bottom)
+      final fillPath = Path()..moveTo(points.first.dx, plot.bottom);
+      for (final point in points) {
+        fillPath.lineTo(point.dx, point.dy);
+      }
+      fillPath
+        ..lineTo(points.last.dx, plot.bottom)
         ..close();
       canvas.drawPath(fillPath, Paint()..color = fill);
     }
 
-    final paint = Paint()
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (var i = 1; i < points.length; i++) {
+      path.lineTo(points[i].dx, points[i].dy);
+    }
+    canvas.drawPath(path, _strokePaint(color));
+  }
+
+  void _drawProjection(Canvas canvas, Rect plot, double maxValue) {
+    if (series.projectedCumulative.isEmpty) {
+      return;
+    }
+
+    final startDay = series.elapsedDays - 1;
+    final points = <Offset>[];
+    for (var i = 0; i < series.projectedCumulative.length; i++) {
+      final dayIndex = startDay + i;
+      if (dayIndex < 0) {
+        continue;
+      }
+      points.add(
+          _pointFor(dayIndex, series.projectedCumulative[i], maxValue, plot));
+    }
+    if (points.isEmpty) {
+      return;
+    }
+
+    if (points.length > 1) {
+      final fillPath = Path()..moveTo(points.first.dx, plot.bottom);
+      for (final point in points) {
+        fillPath.lineTo(point.dx, point.dy);
+      }
+      fillPath
+        ..lineTo(points.last.dx, plot.bottom)
+        ..close();
+      canvas.drawPath(
+        fillPath,
+        Paint()..color = projectionColor.withValues(alpha: 0.06),
+      );
+    }
+
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (var i = 1; i < points.length; i++) {
+      path.lineTo(points[i].dx, points[i].dy);
+    }
+    _drawDashedPath(canvas, path, _strokePaint(projectionColor));
+  }
+
+  void _drawTodayDot(
+    Canvas canvas,
+    Rect plot,
+    int dayIndex,
+    double value,
+    double maxValue,
+  ) {
+    final center = _pointFor(dayIndex, value, maxValue, plot);
+    canvas.drawCircle(center, 4.5, Paint()..color = surfaceColor);
+    canvas.drawCircle(center, 3.5, Paint()..color = currentColor);
+  }
+
+  Paint _strokePaint(Color color) {
+    return Paint()
       ..color = color
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(path, paint);
+  }
+
+  void _drawDashedPath(Canvas canvas, Path path, Paint paint) {
+    const dash = 6.0;
+    const gap = 5.0;
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = math.min(distance + dash, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance = next + gap;
+      }
+    }
   }
 
   void _drawDashedLine(Canvas canvas, Rect plot, double y, Color color) {
@@ -347,29 +604,65 @@ class _ProgressChartPainter extends CustomPainter {
         oldDelegate.goalColor != goalColor ||
         oldDelegate.goalAmount != goalAmount ||
         oldDelegate.currentColor != currentColor ||
-        oldDelegate.lastColor != lastColor;
+        oldDelegate.projectionColor != projectionColor ||
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.labelColor != labelColor ||
+        oldDelegate.surfaceColor != surfaceColor;
   }
 }
 
-class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
+class _LegendItem extends StatelessWidget {
+  const _LegendItem({
+    required this.color,
+    required this.label,
+    this.dashed = false,
+  });
 
   final Color color;
   final String label;
+
+  /// Renders two short dashes instead of a dot, matching the dashed
+  /// projection curve in the chart.
+  final bool dashed;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
+        if (dashed)
+          SizedBox(
+            width: 14,
+            height: 10,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _dash(),
+                const SizedBox(width: 2),
+                _dash(),
+              ],
+            ),
+          )
+        else
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
         const SizedBox(width: 6),
         Text(label, style: Theme.of(context).textTheme.labelSmall),
       ],
+    );
+  }
+
+  Widget _dash() {
+    return Container(
+      width: 5,
+      height: 2,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(1),
+      ),
     );
   }
 }

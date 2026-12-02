@@ -82,9 +82,13 @@ final homeDashboardProvider = FutureProvider<HomeDashboard>((ref) async {
   final month = ref.watch(homeSelectedMonthProvider);
   final startDay =
       ref.watch(settingsControllerProvider.select((s) => s.monthStartDay));
+  // Real "today" drives the elapsed-day projection, independently of the month
+  // the user navigated to.
+  final today = ref.watch(homeNowProvider);
 
   return HomeDashboard.from(
     now: month,
+    today: today,
     budgets: budgets,
     expenses: expenses,
     monthStartDay: startDay,

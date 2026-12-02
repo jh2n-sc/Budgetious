@@ -112,7 +112,8 @@ void main() {
     expect(tapped, isTrue);
   });
 
-  testWidgets('places date and note in full-width rows below the amount row', (
+  testWidgets('uses note as title and places category + date below amount row',
+      (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
@@ -126,14 +127,13 @@ void main() {
       onDelete: () {},
     );
 
-    final titleRect = tester.getRect(find.text('Groceries'));
+    final titleRect = tester.getRect(find.text('Beef steak muah'));
     final amountRect = tester.getRect(find.text(r'$24.50'));
-    final metaRect = tester.getRect(find.text('Mar 15, 2026 • Food budget'));
-    final noteRect = tester.getRect(find.text('Beef steak muah'));
+    final metaRect = tester.getRect(
+      find.text('Groceries • Mar 15, 2026 • Food budget'),
+    );
 
     expect(metaRect.top, greaterThan(amountRect.bottom));
-    expect(noteRect.top, greaterThan(metaRect.bottom));
     expect(metaRect.left, closeTo(titleRect.left, 0.5));
-    expect(noteRect.left, closeTo(titleRect.left, 0.5));
   });
 }

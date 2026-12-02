@@ -35,11 +35,14 @@ class ExpenseListItem extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final date = DateFormat.yMMMd().format(expense.spentAt);
+    final note = expense.note?.trim();
+    final hasNote = note != null && note.isNotEmpty;
+    final titleText = hasNote ? note : categoryLabel;
     final metaParts = <String>[
+      if (hasNote) categoryLabel,
       date,
       if (budgetLabel != null && budgetLabel!.isNotEmpty) budgetLabel!,
     ];
-    final note = expense.note?.trim();
 
     final category = _findCategory(ref, expense.categoryId);
     final theme = Theme.of(context);
@@ -79,7 +82,7 @@ class ExpenseListItem extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          categoryLabel,
+                          titleText,
                           style: theme.textTheme.titleMedium,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -110,13 +113,6 @@ class ExpenseListItem extends ConsumerWidget {
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
-                  if (note != null && note.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      note,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  ],
                 ],
               ),
             ),

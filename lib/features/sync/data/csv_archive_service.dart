@@ -80,10 +80,7 @@ class FilePickerBundleArchivePicker implements BundleArchivePicker {
 
 /// A decoded ZIP waiting for user confirmation, with row counts per table.
 class BundleImportPreview {
-  const BundleImportPreview({
-    required this.bundle,
-    required this.rowCounts,
-  });
+  const BundleImportPreview({required this.bundle, required this.rowCounts});
 
   final SyncBundle bundle;
 
@@ -153,6 +150,35 @@ class AppDataArchiveService {
       fileName: _backupFileName(_clock()),
       bytes: bytes,
       dialogTitle: 'Export app data',
+    );
+  }
+
+  /// Packs one saved [BackupSnapshot] into a `.zip` and saves it through a
+  /// single native dialog as `budgetious-snapshot-<name>.zip`.
+  ///
+  /// Every synced table is written with its canonical headers, so a snapshot
+  /// taken before some tables existed still re-imports cleanly through
+  /// `Import ZIP`. Only the snapshot folder is read; the app's live CSVs are
+  /// never touched.
+  ///
+  /// Returns the saved path, or `null` when the dialog was cancelled.
+  Future<String?> exportSnapshot(BackupSnapshot snapshot) async {
+    final tables =
+        <String, ({List<String> headers, List<Map<String, String>> rows})>{};
+    for (final table in syncedTables) {
+      final file = File(
+        '${snapshot.directory.path}${Platform.pathSeparator}'
+        '${table.fileName}',
+      );
+      final rows = await _store.readAll(file);
+      tables[table.fileName] = (headers: table.headers, rows: rows);
+    }
+
+    final bytes = _codec.encode(tables: tables, exportedAt: snapshot.createdAt);
+    return _picker.saveBundle(
+      fileName: 'budgetious-snapshot-${snapshot.name}.zip',
+      bytes: bytes,
+      dialogTitle: 'Export snapshot',
     );
   }
 

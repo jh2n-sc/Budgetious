@@ -6,10 +6,22 @@ import '../domain/app_settings.dart';
 
 /// Snapshot of the CSV files written before a cloud sync.
 class BackupSnapshot {
-  const BackupSnapshot({required this.directory, required this.createdAt});
+  const BackupSnapshot({
+    required this.directory,
+    required this.createdAt,
+    this.fileCount = 0,
+  });
 
   final Directory directory;
+
+  /// UTC creation time parsed from the snapshot folder name.
   final DateTime createdAt;
+
+  /// Number of `.csv` files stored inside the snapshot folder.
+  ///
+  /// Defaults to `0` so callers that build a snapshot without scanning the
+  /// disk stay valid; [BackupService.listSnapshots] fills it in.
+  final int fileCount;
 
   /// Timestamped folder name inside the backups directory.
   String get name =>
@@ -49,7 +61,7 @@ class BackupService {
       return null;
     }
 
-    final createdAt = _clock();
+    final createdAt = _clock().toUtc();
     final backupsDir = await _storagePaths.backupsDir();
     final snapshotDir = Directory(
       '${backupsDir.path}${Platform.pathSeparator}${_folderName(createdAt)}',
@@ -58,9 +70,7 @@ class BackupService {
 
     for (final file in existing) {
       final name = file.uri.pathSegments.last;
-      await file.copy(
-        '${snapshotDir.path}${Platform.pathSeparator}$name',
-      );
+      await file.copy('${snapshotDir.path}${Platform.pathSeparator}$name');
     }
 
     await prune(
@@ -68,7 +78,11 @@ class BackupService {
           strategy == BackupStrategy.single ? singleBackupCount : maxCount,
     );
 
-    return BackupSnapshot(directory: snapshotDir, createdAt: createdAt);
+    return BackupSnapshot(
+      directory: snapshotDir,
+      createdAt: createdAt,
+      fileCount: existing.length,
+    );
   }
 
   /// Lists snapshots newest first.
@@ -80,14 +94,46 @@ class BackupService {
         continue;
       }
       final createdAt = _parseFolderName(
-          entity.uri.pathSegments.where((segment) => segment.isNotEmpty).last);
+        entity.uri.pathSegments.where((segment) => segment.isNotEmpty).last,
+      );
       if (createdAt == null) {
         continue;
       }
-      snapshots.add(BackupSnapshot(directory: entity, createdAt: createdAt));
+      snapshots.add(
+        BackupSnapshot(
+          directory: entity,
+          createdAt: createdAt,
+          fileCount: await countCsvFiles(entity),
+        ),
+      );
     }
     snapshots.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return snapshots;
+  }
+
+  /// Counts the `.csv` files stored inside [snapshot]'s folder.
+  Future<int> countSnapshotFiles(BackupSnapshot snapshot) =>
+      countCsvFiles(snapshot.directory);
+
+  /// Counts the `.csv` files inside [directory].
+  ///
+  /// Read-only and tolerant: a missing or unreadable folder counts as `0` so
+  /// listing snapshots never throws in the Settings UI.
+  Future<int> countCsvFiles(Directory directory) async {
+    try {
+      if (!await directory.exists()) {
+        return 0;
+      }
+      var count = 0;
+      await for (final entity in directory.list()) {
+        if (entity is File && entity.path.toLowerCase().endsWith('.csv')) {
+          count++;
+        }
+      }
+      return count;
+    } catch (_) {
+      return 0;
+    }
   }
 
   /// Deletes every snapshot beyond the newest [maxCount].

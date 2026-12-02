@@ -97,9 +97,7 @@ class _BudgetDataCardState extends ConsumerState<BudgetDataCard> {
       if (!mounted) {
         return;
       }
-      messenger.showSnackBar(
-        SnackBar(content: Text('Export failed: $error')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text('Export failed: $error')));
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -156,19 +154,13 @@ class _BudgetDataCardState extends ConsumerState<BudgetDataCard> {
         return;
       }
       messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            'Imported app data (${summary.total} row(s))',
-          ),
-        ),
+        SnackBar(content: Text('Imported app data (${summary.total} row(s))')),
       );
     } catch (error) {
       if (!mounted) {
         return;
       }
-      messenger.showSnackBar(
-        SnackBar(content: Text('Import failed: $error')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text('Import failed: $error')));
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -189,7 +181,9 @@ class _BudgetDataCardState extends ConsumerState<BudgetDataCard> {
       ..invalidate(savingsTransactionsProvider)
       ..invalidate(availableLeftoverProvider)
       ..invalidate(goalForMonthProvider)
-      ..invalidate(budgetCreditsProvider);
+      ..invalidate(budgetCreditsProvider)
+      // The import took a pre-import snapshot; show it right away.
+      ..invalidate(backupSnapshotsProvider);
   }
 }
 
@@ -232,10 +226,7 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'This .zip contains:',
-                style: theme.textTheme.bodyMedium,
-              ),
+              Text('This .zip contains:', style: theme.textTheme.bodyMedium),
               const SizedBox(height: 8),
               for (final entry in _tableLabels.entries)
                 Padding(

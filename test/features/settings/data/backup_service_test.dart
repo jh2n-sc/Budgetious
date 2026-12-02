@@ -58,13 +58,71 @@ void main() {
 
     expect(snapshot, isNotNull);
     final files = snapshot!.directory.listSync().whereType<File>().toList();
-    expect(
-      files.map((file) => file.uri.pathSegments.last).toSet(),
-      {'budgets.csv', 'expenses.csv'},
-    );
+    expect(files.map((file) => file.uri.pathSegments.last).toSet(), {
+      'budgets.csv',
+      'expenses.csv',
+    });
     expect(
       await File('${snapshot.directory.path}/budgets.csv').readAsString(),
       'id,name\nb1,Food\n',
+    );
+  });
+
+  test('createSnapshot stores a local clock as UTC and round-trips', () async {
+    await writeCsv('budgets.csv', 'id,name\nb1,Food\n');
+    await writeCsv('expenses.csv', 'id,amount\ne1,10\n');
+
+    // A "DateTime.now()"-style local clock: not UTC.
+    final local = DateTime(2026, 5, 1, 14, 30, 15, 250, 400);
+    final service = BackupService(
+      storagePaths: _TempStoragePaths(root),
+      clock: () => local,
+    );
+
+    final created = await service.createSnapshot(
+      strategy: BackupStrategy.timestamped,
+      maxCount: 5,
+    );
+
+    expect(created, isNotNull);
+    // The folder name (and therefore the snapshot) must be true UTC so
+    // `_parseFolderName` returns the same instant on the next read.
+    expect(created!.createdAt.isUtc, isTrue);
+    expect(created.createdAt, local.toUtc());
+
+    final listed = await service.listSnapshots();
+    expect(listed, hasLength(1));
+    expect(listed.single.name, created.name);
+    expect(listed.single.createdAt.isUtc, isTrue);
+    expect(listed.single.createdAt, local.toUtc());
+    // Backdating is visible through `toLocal()` without timezone drift.
+    expect(listed.single.createdAt.toLocal(), local);
+    expect(listed.single.fileCount, 2);
+  });
+
+  test('listSnapshots counts the CSV files in each snapshot', () async {
+    await writeCsv('budgets.csv', 'id,name\nb1,Food\n');
+    final service = BackupService(
+      storagePaths: _TempStoragePaths(root),
+      clock: () => DateTime.utc(2026, 5, 1, 9),
+    );
+
+    final created = await service.createSnapshot(
+      strategy: BackupStrategy.timestamped,
+      maxCount: 5,
+    );
+
+    expect(created, isNotNull);
+    // The folder really holds one CSV, and both the fresh result and the
+    // re-listed snapshot report it.
+    expect(created!.fileCount, 1);
+    expect(await service.countSnapshotFiles(created), 1);
+    expect((await service.listSnapshots()).single.fileCount, 1);
+    // The constructor default keeps hand-built snapshots valid.
+    expect(
+      BackupSnapshot(directory: created.directory, createdAt: created.createdAt)
+          .fileCount,
+      0,
     );
   });
 

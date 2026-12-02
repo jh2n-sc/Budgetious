@@ -4,8 +4,10 @@ import 'dart:typed_data';
 import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/features/settings/data/backup_service.dart';
 import 'package:budgetious/features/sync/data/csv_archive_service.dart';
 import 'package:budgetious/features/sync/data/sync_bundle_codec.dart';
+import 'package:budgetious/features/sync/data/sync_tables.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -138,6 +140,88 @@ void main() {
       await buildService(picker).exportBundle();
 
       expect(codec.decode(picker.savedBytes!).tables, isNotEmpty);
+    });
+  });
+
+  group('exportSnapshot', () {
+    const snapshotFolder = '20260501-120000-000000000';
+
+    Directory snapshotDir() => Directory(
+          '${tempDir.path}${Platform.pathSeparator}snapshots'
+          '${Platform.pathSeparator}$snapshotFolder',
+        );
+
+    Future<BackupSnapshot> writeSnapshot({bool withExpenses = true}) async {
+      final dir = snapshotDir();
+      await dir.create(recursive: true);
+      await store.writeAll(
+        File('${dir.path}${Platform.pathSeparator}budgets.csv'),
+        CsvSchema.budgetColumns,
+        [
+          {'id': 'b1', 'name': 'Groceries'},
+        ],
+      );
+      if (withExpenses) {
+        await store.writeAll(
+          File('${dir.path}${Platform.pathSeparator}expenses.csv'),
+          CsvSchema.expenseColumns,
+          [
+            {'id': 'e1', 'amount': '12'},
+          ],
+        );
+      }
+      return BackupSnapshot(
+        directory: dir,
+        createdAt: DateTime.utc(2026, 5, 1, 12),
+      );
+    }
+
+    test(
+      'packs the snapshot CSVs into a bundle named after the snapshot',
+      () async {
+        final snapshot = await writeSnapshot();
+        final picker = _FakeBundlePicker();
+
+        final path = await buildService(picker).exportSnapshot(snapshot);
+
+        expect(path, '/chosen/budgetious-snapshot-$snapshotFolder.zip');
+        expect(picker.savedFileName, 'budgetious-snapshot-$snapshotFolder.zip');
+
+        // The exported ZIP is a valid Budgetious bundle: re-importable as-is.
+        final bundle = codec.decode(picker.savedBytes!);
+        expect(bundle.rowsFor('budgets.csv').single['name'], 'Groceries');
+        expect(bundle.rowsFor('expenses.csv').single['amount'], '12');
+        expect(bundle.exportedAt, DateTime.utc(2026, 5, 1, 12));
+      },
+    );
+
+    test('tables missing from the snapshot are exported header-only', () async {
+      final snapshot = await writeSnapshot(withExpenses: false);
+      final picker = _FakeBundlePicker();
+
+      await buildService(picker).exportSnapshot(snapshot);
+
+      final bundle = codec.decode(picker.savedBytes!);
+      expect(bundle.rowsFor('budgets.csv'), hasLength(1));
+      expect(bundle.rowsFor('expenses.csv'), isEmpty);
+      expect(
+        bundle.tables.keys,
+        containsAll(syncedTables.map((table) => table.fileName)),
+      );
+      expect(
+        await store.readAll(fileFor('budgets.csv')),
+        isEmpty,
+        reason: 'exporting a snapshot never writes to the live CSVs',
+      );
+    });
+
+    test('returns null when the save dialog is cancelled', () async {
+      final snapshot = await writeSnapshot();
+
+      final path = await buildService(_FakeBundlePicker(cancelledSave: true))
+          .exportSnapshot(snapshot);
+
+      expect(path, isNull);
     });
   });
 

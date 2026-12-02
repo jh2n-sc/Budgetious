@@ -1,5 +1,6 @@
 import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
+import 'package:budgetious/features/settings/data/backup_service.dart';
 import 'package:budgetious/features/settings/presentation/widgets/budget_data_card.dart';
 import 'package:budgetious/features/sync/data/csv_archive_service.dart';
 import 'package:budgetious/features/sync/data/sync_bundle_codec.dart';
@@ -28,6 +29,10 @@ class _FakeArchiveService implements AppDataArchiveService {
     exportCalls++;
     return '/chosen/budgetious-backup-2026-05-01.zip';
   }
+
+  @override
+  Future<String?> exportSnapshot(BackupSnapshot snapshot) async =>
+      '/chosen/budgetious-snapshot-${snapshot.name}.zip';
 
   @override
   Future<BundleImportPreview?> pickBundleForPreview() async {

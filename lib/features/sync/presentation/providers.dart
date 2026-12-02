@@ -76,6 +76,11 @@ final appDataArchiveServiceProvider = Provider<AppDataArchiveService>((ref) {
   );
 });
 
+/// Local pre-sync/pre-import backup snapshots, newest first.
+final backupSnapshotsProvider = FutureProvider<List<BackupSnapshot>>(
+  (ref) => ref.watch(backupServiceProvider).listSnapshots(),
+);
+
 /// The cloud provider the user picked in the settings panel.
 final selectedCloudProviderProvider = StateProvider<CloudProvider>(
   (ref) => CloudProvider.googleDrive,
@@ -84,15 +89,16 @@ final selectedCloudProviderProvider = StateProvider<CloudProvider>(
 final oauthFlowProvider = Provider<OAuthFlow>((ref) => OAuthFlow());
 
 /// Per-provider OAuth session that stores and refreshes tokens securely.
-final oauthSessionProvider = Provider.family<OAuthSession, CloudProvider>(
-  (ref, provider) {
-    return OAuthSession(
-      provider: provider,
-      store: ref.watch(secureTokenStoreProvider),
-      flow: ref.watch(oauthFlowProvider),
-    );
-  },
-);
+final oauthSessionProvider = Provider.family<OAuthSession, CloudProvider>((
+  ref,
+  provider,
+) {
+  return OAuthSession(
+    provider: provider,
+    store: ref.watch(secureTokenStoreProvider),
+    flow: ref.watch(oauthFlowProvider),
+  );
+});
 
 RemoteCsvStore buildRemoteCsvStore(
   CloudProvider provider,
@@ -110,18 +116,21 @@ RemoteCsvStore buildRemoteCsvStore(
 final remoteCsvStoreProvider = Provider<RemoteCsvStore>((ref) {
   final provider = ref.watch(selectedCloudProviderProvider);
   return buildRemoteCsvStore(
-      provider, ref.watch(oauthSessionProvider(provider)));
+    provider,
+    ref.watch(oauthSessionProvider(provider)),
+  );
 });
 
 /// Whether each cloud provider currently has a stored OAuth token.
 ///
 /// Reads token presence from [SecureTokenStore] so the vendor-neutral
 /// [RemoteCsvStore] interface stays limited to download/upload.
-final cloudConnectionProvider = FutureProvider.family<bool, CloudProvider>(
-  (ref, provider) async {
-    return ref.watch(oauthSessionProvider(provider)).isConnected();
-  },
-);
+final cloudConnectionProvider = FutureProvider.family<bool, CloudProvider>((
+  ref,
+  provider,
+) async {
+  return ref.watch(oauthSessionProvider(provider)).isConnected();
+});
 
 class SyncController extends Notifier<SyncState> {
   bool _connecting = false;
@@ -150,10 +159,7 @@ class SyncController extends Notifier<SyncState> {
         ref.invalidate(cloudConnectionProvider(provider));
       }
     } on OAuthException catch (error) {
-      state = state.copyWith(
-        status: SyncStatus.error,
-        message: error.message,
-      );
+      state = state.copyWith(status: SyncStatus.error, message: error.message);
     } catch (error) {
       state = state.copyWith(
         status: SyncStatus.error,
@@ -202,7 +208,9 @@ class SyncController extends Notifier<SyncState> {
   }
 
   Future<bool> _hasToken(
-      SecureTokenStore tokenStore, CloudProvider provider) async {
+    SecureTokenStore tokenStore,
+    CloudProvider provider,
+  ) async {
     final token = await tokenStore.readToken(provider.id);
     return token != null && token.isNotEmpty;
   }
@@ -253,8 +261,9 @@ class SyncController extends Notifier<SyncState> {
       // Prefer the single `.zip` bundle. When it does not exist remotely yet,
       // fall back once to the legacy per-file CSVs so existing cloud users
       // migrate seamlessly: the merged result is written back as a bundle.
-      final remoteBundle =
-          await store.downloadBundle(SyncBundleCodec.bundleFileName);
+      final remoteBundle = await store.downloadBundle(
+        SyncBundleCodec.bundleFileName,
+      );
       final remoteTables = remoteBundle != null
           ? codec.decode(remoteBundle.bytes).tables
           : await _downloadLegacyTables(store);
@@ -267,12 +276,7 @@ class SyncController extends Notifier<SyncState> {
         final remote = remoteTables[table.fileName] ?? const [];
 
         conflicts.addAll(
-          engine.detectConflicts(
-            local,
-            remote,
-            'id',
-            fileName: table.fileName,
-          ),
+          engine.detectConflicts(local, remote, 'id', fileName: table.fileName),
         );
 
         final merged = engine
@@ -321,8 +325,10 @@ class SyncController extends Notifier<SyncState> {
         clearMessage: message.isEmpty,
       );
     } on OfflineException catch (error) {
-      state =
-          state.copyWith(status: SyncStatus.offline, message: error.message);
+      state = state.copyWith(
+        status: SyncStatus.offline,
+        message: error.message,
+      );
     } catch (error) {
       state = state.copyWith(
         status: SyncStatus.error,
@@ -354,10 +360,14 @@ class SyncController extends Notifier<SyncState> {
     }
 
     try {
-      await ref.read(backupServiceProvider).createSnapshot(
+      final snapshot = await ref.read(backupServiceProvider).createSnapshot(
             strategy: settings.backupStrategy,
             maxCount: settings.backupMaxCount,
           );
+      if (snapshot != null) {
+        // A new pre-sync snapshot should appear in Settings immediately.
+        ref.invalidate(backupSnapshotsProvider);
+      }
       return null;
     } catch (error) {
       return 'Local backup failed: $error. Continuing sync.';

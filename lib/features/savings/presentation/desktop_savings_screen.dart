@@ -26,23 +26,20 @@ import 'widgets/savings_pot_form.dart';
 
 /// Desktop savings workspace: a page header with `History` / `+ Add pot`
 /// actions, a split workspace with a two-column hero row above a responsive
-/// pot grid, and a persistent right-side savings history panel.
-class DesktopSavingsScreen extends ConsumerStatefulWidget {
+/// pot grid, and — when the workspace is wide enough — a persistent right-side
+/// savings history panel. Narrower workspaces open the same history in a
+/// centered dialog instead of squeezing the pot workspace.
+class DesktopSavingsScreen extends ConsumerWidget {
   const DesktopSavingsScreen({super.key});
 
-  @override
-  ConsumerState<DesktopSavingsScreen> createState() =>
-      _DesktopSavingsScreenState();
-}
+  /// Workspace width (the body's `LayoutBuilder` constraints) at and above
+  /// which the history panel is docked beside the pot workspace.
+  static const double dockWidth = 1100;
 
-class _DesktopSavingsScreenState extends ConsumerState<DesktopSavingsScreen> {
-  /// `null` means "follow the workspace width"; a value means the user has
-  /// explicitly opened or closed the history panel.
-  bool? _userHistoryVisible;
+  /// Docked history panel width.
+  static const double historyPanelWidth = 360;
 
-  static const double _autoOpenWorkspaceWidth = 860;
-
-  Future<void> _refresh() async {
+  Future<void> _refresh(WidgetRef ref) async {
     ref.invalidate(savingsPotsProvider);
     ref.invalidate(savingsTransactionsProvider);
     ref.invalidate(availableLeftoverProvider);
@@ -51,7 +48,7 @@ class _DesktopSavingsScreenState extends ConsumerState<DesktopSavingsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final pots = ref.watch(savingsPotsProvider);
     final leftover = ref.watch(availableLeftoverProvider).valueOrNull ?? 0;
     final budgets =
@@ -59,8 +56,7 @@ class _DesktopSavingsScreenState extends ConsumerState<DesktopSavingsScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final historyVisible = _userHistoryVisible ??
-            constraints.maxWidth >= _autoOpenWorkspaceWidth;
+        final docked = constraints.maxWidth >= dockWidth;
 
         return Scaffold(
           backgroundColor: DesktopSurfaceTokens.of(context).canvasBackground,
@@ -70,23 +66,34 @@ class _DesktopSavingsScreenState extends ConsumerState<DesktopSavingsScreen> {
               children: [
                 DesktopPageHeader(
                   title: 'Savings',
-                  onRefresh: _refresh,
+                  onRefresh: () => _refresh(ref),
                   onAddExpense: () => showAddExpenseSheet(context, ref),
-                  actions: [
-                    IconButton(
-                      key: const ValueKey('desktop-savings-history-toggle'),
-                      tooltip: 'History',
-                      isSelected: historyVisible,
-                      onPressed: () =>
-                          setState(() => _userHistoryVisible = !historyVisible),
-                      icon: const Icon(Icons.history),
-                    ),
-                    FilledButton.tonalIcon(
-                      key: const ValueKey('desktop-add-pot'),
-                      onPressed: () => _addPot(context, budgets),
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Add pot'),
-                    ),
+                  actionsBuilder: (context, compact) => [
+                    if (!docked)
+                      IconButton(
+                        key: const ValueKey('desktop-savings-history-toggle'),
+                        tooltip: 'History',
+                        onPressed: () => _showHistoryDialog(context),
+                        icon: const Icon(Icons.history),
+                      ),
+                    if (compact)
+                      IconButton.filledTonal(
+                        key: const ValueKey('desktop-add-pot'),
+                        tooltip: 'Add pot',
+                        onPressed: () => _addPot(context, ref, budgets),
+                        icon: const Icon(Icons.add),
+                      )
+                    else
+                      FilledButton.tonalIcon(
+                        key: const ValueKey('desktop-add-pot'),
+                        onPressed: () => _addPot(context, ref, budgets),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text(
+                          'Add pot',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                   ],
                 ),
                 Expanded(
@@ -126,12 +133,13 @@ class _DesktopSavingsScreenState extends ConsumerState<DesktopSavingsScreen> {
                                     _PotsGrid(
                                       pots: items,
                                       onAddMoney: (pot) =>
-                                          _addMoney(context, pot),
-                                      onMoveOut: (pot) =>
-                                          _moveFromPot(context, pot, budgets),
+                                          _addMoney(context, ref, pot),
+                                      onMoveOut: (pot) => _moveFromPot(
+                                          context, ref, pot, budgets),
                                       onDelete: (pot) =>
-                                          _deletePot(context, pot),
-                                      onAddPot: () => _addPot(context, budgets),
+                                          _deletePot(context, ref, pot),
+                                      onAddPot: () =>
+                                          _addPot(context, ref, budgets),
                                     ),
                                   ],
                                 ),
@@ -140,14 +148,12 @@ class _DesktopSavingsScreenState extends ConsumerState<DesktopSavingsScreen> {
                           ),
                         ),
                       ),
-                      if (historyVisible)
-                        DesktopSideDrawer(
-                          key: const ValueKey('desktop-savings-history-panel'),
-                          width: 360,
+                      if (docked)
+                        const DesktopSideDrawer(
+                          key: ValueKey('desktop-savings-history-panel'),
+                          width: historyPanelWidth,
                           title: 'Savings history',
-                          onClose: () =>
-                              setState(() => _userHistoryVisible = false),
-                          child: const _SavingsHistoryPanel(),
+                          child: _SavingsHistoryPanel(),
                         ),
                     ],
                   ),
@@ -160,7 +166,40 @@ class _DesktopSavingsScreenState extends ConsumerState<DesktopSavingsScreen> {
     );
   }
 
-  Future<void> _addPot(BuildContext context, List<Budget> budgets) async {
+  /// Opens the savings history in a centered dialog on workspaces that are too
+  /// narrow to dock the panel.
+  Future<void> _showHistoryDialog(BuildContext context) {
+    return showAdaptiveFormModal<void>(
+      context: context,
+      maxWidth: 420,
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        return SizedBox(
+          key: const ValueKey('desktop-savings-history-dialog'),
+          height: 420,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Savings history',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Expanded(child: _SavingsHistoryPanel()),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _addPot(
+    BuildContext context,
+    WidgetRef ref,
+    List<Budget> budgets,
+  ) async {
     await showAdaptiveFormModal<void>(
       context: context,
       builder: (dialogContext) => SavingsPotForm(
@@ -180,7 +219,11 @@ class _DesktopSavingsScreenState extends ConsumerState<DesktopSavingsScreen> {
     );
   }
 
-  Future<void> _addMoney(BuildContext context, SavingsPot pot) async {
+  Future<void> _addMoney(
+    BuildContext context,
+    WidgetRef ref,
+    SavingsPot pot,
+  ) async {
     final amount = await showAdaptiveFormModal<double>(
       context: context,
       builder: (dialogContext) => _AmountPrompt(
@@ -199,6 +242,7 @@ class _DesktopSavingsScreenState extends ConsumerState<DesktopSavingsScreen> {
 
   Future<void> _moveFromPot(
     BuildContext context,
+    WidgetRef ref,
     SavingsPot pot,
     List<Budget> budgets,
   ) async {
@@ -251,7 +295,11 @@ class _DesktopSavingsScreenState extends ConsumerState<DesktopSavingsScreen> {
     );
   }
 
-  Future<void> _deletePot(BuildContext context, SavingsPot pot) async {
+  Future<void> _deletePot(
+    BuildContext context,
+    WidgetRef ref,
+    SavingsPot pot,
+  ) async {
     final confirmed = await AppDialog.confirm(
       context: context,
       title: 'Delete pot?',
@@ -281,16 +329,29 @@ class _HeroRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        final twoColumn = constraints.maxWidth >= _twoColumnHeroWidth;
+        // Each card's own width, so the leftover card can stack its action
+        // under the amount on narrow cards without a nested `LayoutBuilder`
+        // (which would break `IntrinsicHeight`).
+        final cardWidth = twoColumn
+            ? (constraints.maxWidth - _heroGap) / 2
+            : constraints.maxWidth;
+
         final totalCard = _TotalSavingsCard(pots: pots);
         final leftoverCard = _AvailableLeftoverCard(
           leftover: leftover,
           onMove: onMove,
+          stackAction: cardWidth < _stackedActionCardWidth,
         );
 
-        if (constraints.maxWidth < _twoColumnHeroWidth) {
+        if (!twoColumn) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [totalCard, const SizedBox(height: 16), leftoverCard],
+            children: [
+              totalCard,
+              const SizedBox(height: _heroGap),
+              leftoverCard
+            ],
           );
         }
 
@@ -299,7 +360,7 @@ class _HeroRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(child: totalCard),
-              const SizedBox(width: 16),
+              const SizedBox(width: _heroGap),
               Expanded(child: leftoverCard),
             ],
           ),
@@ -309,6 +370,10 @@ class _HeroRow extends StatelessWidget {
   }
 
   static const double _twoColumnHeroWidth = 560;
+  static const double _heroGap = 16;
+
+  /// Card width below which the `Move` action stacks under the amount.
+  static const double _stackedActionCardWidth = 320;
 }
 
 class _TotalSavingsCard extends StatelessWidget {
@@ -342,16 +407,22 @@ class _TotalSavingsCard extends StatelessWidget {
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          CurrencyText(
-            amount: total,
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: scheme.primary,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: CurrencyText(
+              amount: total,
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: scheme.primary,
+              ),
             ),
           ),
         ],
@@ -361,15 +432,35 @@ class _TotalSavingsCard extends StatelessWidget {
 }
 
 class _AvailableLeftoverCard extends StatelessWidget {
-  const _AvailableLeftoverCard({required this.leftover, required this.onMove});
+  const _AvailableLeftoverCard({
+    required this.leftover,
+    required this.onMove,
+    this.stackAction = false,
+  });
 
   final double leftover;
   final VoidCallback onMove;
+
+  /// Puts the `Move` action under the amount instead of beside it.
+  final bool stackAction;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final amount = CurrencyText(
+      amount: leftover,
+      style: theme.textTheme.titleMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    final moveButton = AppButton(
+      key: const ValueKey('desktop-move-leftover'),
+      label: 'Move',
+      icon: Icons.savings_outlined,
+      variant: AppButtonVariant.secondary,
+      onPressed: onMove,
+    );
 
     return AppCard(
       child: Column(
@@ -388,6 +479,8 @@ class _AvailableLeftoverCard extends StatelessWidget {
                 child: Text(
                   'Available leftover',
                   style: theme.textTheme.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -400,25 +493,27 @@ class _AvailableLeftoverCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: CurrencyText(
-                  amount: leftover,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+          if (stackAction) ...[
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: amount,
+            ),
+            const SizedBox(height: 8),
+            moveButton,
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: amount,
                   ),
                 ),
-              ),
-              AppButton(
-                key: const ValueKey('desktop-move-leftover'),
-                label: 'Move',
-                icon: Icons.savings_outlined,
-                variant: AppButtonVariant.secondary,
-                onPressed: onMove,
-              ),
-            ],
-          ),
+                moveButton,
+              ],
+            ),
         ],
       ),
     );

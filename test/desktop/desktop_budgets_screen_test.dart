@@ -358,6 +358,65 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('fits the header at the 584px workspace with icon actions', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(584, 560);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(wrap(summaries()));
+    await tester.pumpAndSettle();
+
+    // Nothing overflows and the title never collapses to zero width.
+    expect(tester.takeException(), isNull);
+    expect(find.text('Budgets'), findsOneWidget);
+    expect(tester.getSize(find.text('Budgets')).width, greaterThan(0));
+
+    // Compact header: the goal pill and Add budget collapse to icon buttons
+    // with the same keys, and Add expense drops its label.
+    final goalButton = find.byKey(
+      const ValueKey('desktop-budgets-goal-button'),
+    );
+    final addBudget = find.byKey(const ValueKey('desktop-add-budget'));
+    expect(goalButton, findsOneWidget);
+    expect(addBudget, findsOneWidget);
+    expect(find.text('Set monthly goal'), findsNothing);
+    expect(find.text('Add budget'), findsNothing);
+    expect(find.byTooltip('Set monthly goal'), findsOneWidget);
+    expect(find.byTooltip('Add budget'), findsOneWidget);
+    expect(find.text('Add expense'), findsNothing);
+    expect(find.byTooltip('Add expense'), findsOneWidget);
+
+    // The icon-only goal button still opens the goal editor.
+    await tester.tap(goalButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Monthly goal'), findsOneWidget);
+    expect(find.byType(Dialog), findsOneWidget);
+  });
+
+  testWidgets('starts the card grid directly under the header', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(wrap(summaries()));
+    await tester.pumpAndSettle();
+
+    final headerBottom =
+        tester.getBottomLeft(find.byType(DesktopPageHeader)).dy;
+    final firstCardTop =
+        tester.getTopLeft(find.byType(BudgetSummaryCard).first).dy;
+
+    // Top aligned instead of vertically centred: only the 24px grid padding
+    // (plus the card's own border) separates the header from the first card.
+    expect(firstCardTop, greaterThan(headerBottom));
+    expect(firstCardTop - headerBottom, lessThan(120));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('reflows to two columns at the minimum window width', (
     tester,
   ) async {

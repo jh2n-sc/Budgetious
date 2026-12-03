@@ -8,19 +8,26 @@ import 'package:budgetious/features/expenses/domain/expense.dart';
 import 'package:budgetious/features/expenses/domain/expense_filters.dart';
 import 'package:budgetious/features/expenses/presentation/desktop_expenses_screen.dart';
 import 'package:budgetious/features/expenses/presentation/expenses_screen.dart';
+import 'package:budgetious/features/expenses/presentation/desktop_expense_column_widths.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
+import 'package:budgetious/features/expenses/presentation/widgets/desktop_expense_table.dart';
 import 'package:budgetious/features/expenses/presentation/widgets/expense_form.dart';
-import 'package:budgetious/features/expenses/presentation/widgets/expense_table.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// A repository fake so delete/save never touch the real CSV files.
 class _MockExpenseRepository extends Mock implements ExpenseRepository {}
 
 void main() {
+  setUp(() {
+    // Column widths persist through shared_preferences.
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   final now = DateTime.now();
   // Stay inside the current budget month so the default filters keep every
   // fixture row visible.
@@ -159,6 +166,39 @@ void main() {
     return [for (final entry in entries) entry.key];
   }
 
+  /// The sort arrow shown on [column], or null when it is not the sort target.
+  IconData? sortIcon(WidgetTester tester, String column) {
+    final icons = find.descendant(
+      of: find.byKey(ValueKey('expense-column-$column')),
+      matching: find.byType(Icon),
+    );
+    if (icons.evaluate().isEmpty) {
+      return null;
+    }
+    return tester.widget<Icon>(icons.first).icon;
+  }
+
+  /// The rendered width of [column]: its resize handle sits on the column's
+  /// right border, so the gap between two handles is the column width.
+  double columnWidth(WidgetTester tester, DesktopExpenseColumn column) {
+    final index = DesktopExpenseColumn.values.indexOf(column);
+    final right = tester
+        .getTopRight(
+          find.byKey(ValueKey('expense-column-resize-${column.name}')),
+        )
+        .dx;
+    if (index == 0) {
+      return right - tester.getTopLeft(find.byType(DesktopExpenseTable)).dx;
+    }
+    final previous = DesktopExpenseColumn.values[index - 1];
+    final left = tester
+        .getTopRight(
+          find.byKey(ValueKey('expense-column-resize-${previous.name}')),
+        )
+        .dx;
+    return right - left;
+  }
+
   Future<void> tapColumn(WidgetTester tester, String column) async {
     await tester.tap(find.byKey(ValueKey('expense-column-$column')));
     await tester.pumpAndSettle();
@@ -196,7 +236,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('4 expenses'), findsOneWidget);
-    expect(find.byType(ExpenseTable), findsOneWidget);
+    expect(find.byType(DesktopExpenseTable), findsOneWidget);
+    expect(find.byType(DataTable), findsNothing);
 
     // No mobile chrome: no AppBar, FAB or swipe-to-dismiss rows.
     expect(find.byType(AppBar), findsNothing);
@@ -206,6 +247,10 @@ void main() {
     // The sticky header stays above the scrollable body.
     expect(find.byKey(const ValueKey('expense-column-amount')), findsOneWidget);
     expect(find.byKey(const ValueKey('expense-row-exp-rent')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('expense-column-resize-title')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('sorts by amount ascending then descending', (tester) async {
@@ -216,17 +261,15 @@ void main() {
       renderedOrder(tester),
       ['exp-book', 'exp-coffee', 'exp-bus', 'exp-rent'],
     );
-    final ascending = tester.widget<DataTable>(find.byType(DataTable));
-    expect(ascending.sortColumnIndex, 5);
-    expect(ascending.sortAscending, isTrue);
+    expect(sortIcon(tester, 'amount'), Icons.arrow_upward);
+    expect(sortIcon(tester, 'title'), isNull);
 
     await tapColumn(tester, 'amount');
     expect(
       renderedOrder(tester),
       ['exp-rent', 'exp-bus', 'exp-coffee', 'exp-book'],
     );
-    final descending = tester.widget<DataTable>(find.byType(DataTable));
-    expect(descending.sortAscending, isFalse);
+    expect(sortIcon(tester, 'amount'), Icons.arrow_downward);
   });
 
   testWidgets('sorts by title ascending then descending', (tester) async {
@@ -254,9 +297,7 @@ void main() {
       renderedOrder(tester),
       ['exp-rent', 'exp-coffee', 'exp-bus', 'exp-book'],
     );
-    final initial = tester.widget<DataTable>(find.byType(DataTable));
-    expect(initial.sortColumnIndex, 3);
-    expect(initial.sortAscending, isFalse);
+    expect(sortIcon(tester, 'date'), Icons.arrow_downward);
 
     await tapColumn(tester, 'date');
     expect(
@@ -403,6 +444,65 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(DesktopPageHeader), findsOneWidget);
-    expect(find.byType(ExpenseTable), findsOneWidget);
+    expect(find.byType(DesktopExpenseTable), findsOneWidget);
+  });
+
+  testWidgets('keeps the toolbar and table intact at the 584px side panel', (
+    tester,
+  ) async {
+    await pumpDesktop(tester, size: const Size(584, 600));
+
+    expect(tester.takeException(), isNull);
+    expect(containerOf(tester), isNotNull);
+    expect(find.byType(DesktopExpenseTable), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('desktop-expenses-reset-columns')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('desktop-expenses-summary-pill')),
+      findsOneWidget,
+    );
+
+    // The Title column starts at the card's left edge instead of being
+    // scrolled away by a fixed minimum table width.
+    final tableLeft = tester.getTopLeft(find.byType(DesktopExpenseTable)).dx;
+    final titleLeft = tester
+        .getTopLeft(find.byKey(const ValueKey('expense-column-title')))
+        .dx;
+    expect(titleLeft - tableLeft, lessThan(1));
+  });
+
+  testWidgets('Reset columns restores every resized column width', (
+    tester,
+  ) async {
+    await pumpDesktop(tester, size: const Size(584, 600));
+
+    final widths = containerOf(tester).read(desktopExpenseColumnWidthsProvider);
+    expect(widths[DesktopExpenseColumn.title], 220);
+
+    await tester.drag(
+      find.byKey(const ValueKey('expense-column-resize-title')),
+      const Offset(60, 0),
+    );
+    await tester.pumpAndSettle();
+    final resized = containerOf(tester).read(
+      desktopExpenseColumnWidthsProvider,
+    );
+    expect(resized[DesktopExpenseColumn.title], greaterThan(220));
+    expect(
+      columnWidth(tester, DesktopExpenseColumn.title),
+      closeTo(resized[DesktopExpenseColumn.title]!, 0.5),
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('desktop-expenses-reset-columns')),
+    );
+    await tester.pumpAndSettle();
+
+    final restored = containerOf(tester).read(
+      desktopExpenseColumnWidthsProvider,
+    );
+    expect(restored, defaultDesktopExpenseColumnWidths());
   });
 }

@@ -1,6 +1,11 @@
 name: Build Desktop (Windows & Linux)
 
 on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       build_windows:
@@ -30,8 +35,37 @@ permissions:
   contents: read
 
 jobs:
+  # Quality gates run once for every trigger. Analyze/test are platform
+  # independent, so they do not need the GTK or MSVC toolchains.
+  quality:
+    name: Analyze & Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Get Flutter dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+  # `inputs.*` is empty on push/pull_request, so compare against `false`
+  # instead of relying on truthiness (null != false is true).
   build-windows:
-    if: ${{ inputs.build_windows }}
+    needs: quality
+    if: ${{ inputs.build_windows != false }}
     name: Build Windows
     runs-on: windows-2022
     timeout-minutes: 45
@@ -45,17 +79,6 @@ jobs:
         with:
           channel: stable
           cache: true
-
-      - name: Generate Windows project when missing
-        shell: pwsh
-        run: |
-          if (-not (Test-Path windows)) {
-            flutter create --platforms=windows --org com.jh2n.sc --project-name budgetious "$env:TEMP\win_scaffold"
-            Copy-Item -Recurse "$env:TEMP\win_scaffold\windows" .\windows
-          }
-          if (Test-Path budgetious.ico) {
-            Copy-Item -Force budgetious.ico windows\runner\resources\app_icon.ico
-          }
 
       - name: Get Flutter dependencies
         run: flutter pub get
@@ -90,7 +113,8 @@ jobs:
           retention-days: 30
 
   build-linux:
-    if: ${{ inputs.build_linux }}
+    needs: quality
+    if: ${{ inputs.build_linux != false }}
     name: Build Linux
     runs-on: ubuntu-24.04
     timeout-minutes: 45

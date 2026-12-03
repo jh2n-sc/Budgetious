@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Budgetious
+Comment=Offline-first personal budgeting app
+Exec=budgetious
+Icon=com.jh2n.sc.budgetious
+Terminal=false
+Type=Application
+Categories=Office;Finance;
+StartupWMClass=com.jh2n.sc.budgetious

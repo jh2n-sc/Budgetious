@@ -111,14 +111,31 @@ jobs:
           & $flutter --version
           if ($LASTEXITCODE -ne 0) { throw "flutter --version failed with exit code $LASTEXITCODE" }
 
+          # Pass defines via a temporary JSON file so cmd.exe / flutter.bat never
+          # parses secret or client ID values as shell metacharacters (<, >, &, |, ^).
+          $defines = @{}
+          if ($env:GOOGLE_CLIENT_ID) { $defines['GOOGLE_CLIENT_ID'] = $env:GOOGLE_CLIENT_ID }
+          if ($env:GOOGLE_CLIENT_SECRET) { $defines['GOOGLE_CLIENT_SECRET'] = $env:GOOGLE_CLIENT_SECRET }
+          if ($env:DROPBOX_CLIENT_ID) { $defines['DROPBOX_CLIENT_ID'] = $env:DROPBOX_CLIENT_ID }
+          if ($env:DROPBOX_CLIENT_SECRET) { $defines['DROPBOX_CLIENT_SECRET'] = $env:DROPBOX_CLIENT_SECRET }
+
           $flutterArgs = @('build', 'windows', '--release')
-          if ($env:GOOGLE_CLIENT_ID) { $flutterArgs += "--dart-define=GOOGLE_CLIENT_ID=$($env:GOOGLE_CLIENT_ID)" }
-          if ($env:GOOGLE_CLIENT_SECRET) { $flutterArgs += "--dart-define=GOOGLE_CLIENT_SECRET=$($env:GOOGLE_CLIENT_SECRET)" }
-          if ($env:DROPBOX_CLIENT_ID) { $flutterArgs += "--dart-define=DROPBOX_CLIENT_ID=$($env:DROPBOX_CLIENT_ID)" }
-          if ($env:DROPBOX_CLIENT_SECRET) { $flutterArgs += "--dart-define=DROPBOX_CLIENT_SECRET=$($env:DROPBOX_CLIENT_SECRET)" }
-          Write-Host "Running $flutter $($flutterArgs -join ' ')"
-          & $flutter @flutterArgs
-          if ($LASTEXITCODE -ne 0) { throw "flutter build windows failed with exit code $LASTEXITCODE" }
+          $definesFile = $null
+          if ($defines.Count -gt 0) {
+            $definesFile = Join-Path $env:RUNNER_TEMP 'dart-defines.json'
+            $defines | ConvertTo-Json -Compress | Set-Content -Path $definesFile -Encoding utf8
+            $flutterArgs += "--dart-define-from-file=$definesFile"
+          }
+
+          try {
+            Write-Host "Running $flutter $($flutterArgs -join ' ')"
+            & $flutter @flutterArgs
+            if ($LASTEXITCODE -ne 0) { throw "flutter build windows failed with exit code $LASTEXITCODE" }
+          } finally {
+            if ($definesFile -and (Test-Path $definesFile)) {
+              Remove-Item $definesFile -Force
+            }
+          }
 
       - name: Package portable .exe (self-extracting) and .zip
         shell: pwsh
@@ -216,7 +233,7 @@ jobs:
             clang cmake ninja-build pkg-config \
             libgtk-3-dev liblzma-dev libsecret-1-dev libjsoncpp-dev \
             desktop-file-utils libglib2.0-bin librsvg2-2 file zsync \
-            gtk-update-icon-cache
+            gtk-update-icon-cache libgdk-pixbuf2.0-bin
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2

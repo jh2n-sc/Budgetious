@@ -1,3 +1,4 @@
+import 'package:budgetious/core/widgets/desktop/adaptive_modal.dart';
 import 'package:budgetious/features/savings/domain/savings_pot.dart';
 import 'package:budgetious/features/savings/presentation/providers.dart';
 import 'package:flutter/material.dart';
@@ -44,48 +45,30 @@ Future<void> showAddExpenseSheet(
     }
   }
 
-  await showModalBottomSheet<void>(
+  // Mobile keeps the scroll-controlled bottom sheet; desktop opens a centered
+  // dialog (`Esc` dismisses it) so the form reads like a web-app modal.
+  await showAdaptiveFormModal<void>(
     context: context,
-    isScrollControlled: true,
-    // Inset the whole sheet (surface + drag handle) below the phone's status
-    // bar / notch. Wrapping only the builder content in a SafeArea is not
-    // enough: the BottomSheet surface and its drag handle are painted above it.
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (sheetContext) => SafeArea(
-      // The top inset is already applied by `useSafeArea: true`.
-      top: false,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          0,
-          16,
-          MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
-        ),
-        child: SingleChildScrollView(
-          child: ExpenseForm(
-            initial: initial,
-            categories: categories,
-            budgets: budgets,
-            savingsPots: savingsPots,
-            onCancel: () => Navigator.of(sheetContext).pop(),
-            onSubmit: (_) {},
-            onSubmitWithSavings: (expense, savingsPotId) async {
-              await ref.read(expenseControllerProvider).save(expense);
-              if (savingsPotId != null) {
-                await ref.read(savingsControllerProvider).withdraw(
-                      savingsPotId,
-                      expense.amount,
-                      note: expense.title ?? expense.note ?? 'Expense',
-                    );
-              }
-              if (sheetContext.mounted) {
-                Navigator.of(sheetContext).pop();
-              }
-            },
-          ),
-        ),
-      ),
+    builder: (sheetContext) => ExpenseForm(
+      initial: initial,
+      categories: categories,
+      budgets: budgets,
+      savingsPots: savingsPots,
+      onCancel: () => Navigator.of(sheetContext).pop(),
+      onSubmit: (_) {},
+      onSubmitWithSavings: (expense, savingsPotId) async {
+        await ref.read(expenseControllerProvider).save(expense);
+        if (savingsPotId != null) {
+          await ref.read(savingsControllerProvider).withdraw(
+                savingsPotId,
+                expense.amount,
+                note: expense.title ?? expense.note ?? 'Expense',
+              );
+        }
+        if (sheetContext.mounted) {
+          Navigator.of(sheetContext).pop();
+        }
+      },
     ),
   );
 }

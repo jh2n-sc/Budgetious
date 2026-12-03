@@ -1,0 +1,69 @@
+import 'package:flutter/material.dart';
+
+/// A right-side inspector / history panel (e.g. savings history) used by
+/// desktop screens instead of dragging the user away with a new page.
+class DesktopSideDrawer extends StatelessWidget {
+  const DesktopSideDrawer({
+    super.key,
+    required this.title,
+    required this.child,
+    this.width = 360,
+    this.onClose,
+  });
+
+  final String title;
+  final Widget child;
+  final double width;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return SizedBox(
+      width: width,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          border: Border(
+            left: BorderSide(
+              color: scheme.outlineVariant.withValues(alpha: 0.4),
+            ),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (onClose != null)
+                    IconButton(
+                      tooltip: 'Close panel',
+                      onPressed: onClose,
+                      icon: const Icon(Icons.close),
+                    ),
+                ],
+              ),
+            ),
+            Divider(
+                height: 1, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+            Expanded(child: child),
+          ],
+        ),
+      ),
+    );
+  }
+}

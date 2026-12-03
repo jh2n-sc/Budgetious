@@ -79,6 +79,7 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
   };
 
   final ScrollController _verticalController = ScrollController();
+  final ScrollController _horizontalController = ScrollController();
 
   ExpenseSortColumn? _sortColumn;
   bool _sortAscending = false;
@@ -96,6 +97,7 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
   @override
   void dispose() {
     _verticalController.dispose();
+    _horizontalController.dispose();
     super.dispose();
   }
 
@@ -161,7 +163,10 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
         );
 
         return Scrollbar(
+          controller: _horizontalController,
+          notificationPredicate: (notification) => notification.depth == 0,
           child: SingleChildScrollView(
+            controller: _horizontalController,
             scrollDirection: Axis.horizontal,
             child: SizedBox(width: tableWidth, child: column),
           ),

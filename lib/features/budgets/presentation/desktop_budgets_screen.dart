@@ -1,3 +1,4 @@
+import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
 import 'package:budgetious/core/widgets/app_text_field.dart';
@@ -37,6 +38,7 @@ class DesktopBudgetsScreen extends ConsumerWidget {
         ref.watch(goalForMonthProvider(month)).valueOrNull?.amount ?? 0;
 
     return Scaffold(
+      backgroundColor: DesktopSurfaceTokens.of(context).canvasBackground,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

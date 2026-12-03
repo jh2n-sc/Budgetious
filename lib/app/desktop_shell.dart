@@ -8,6 +8,7 @@ import '../features/expenses/presentation/providers.dart';
 import '../features/expenses/presentation/widgets/add_expense_fab.dart';
 import '../features/home/presentation/providers.dart';
 import '../features/savings/presentation/providers.dart';
+import '../features/settings/presentation/desktop_settings_screen.dart';
 import '../features/sync/domain/cloud_provider.dart';
 import '../features/sync/domain/sync_status.dart';
 import '../features/sync/presentation/providers.dart';
@@ -269,6 +270,8 @@ class _SyncStatusPill extends ConsumerWidget {
             if (active != null) {
               ref.read(syncControllerProvider.notifier).syncNow();
             } else {
+              ref.read(desktopSettingsTabProvider.notifier).state =
+                  DesktopSettingsTab.sync;
               connectedNavigationShell.goBranch(
                 4,
                 initialLocation: connectedNavigationShell.currentIndex == 4,

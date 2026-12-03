@@ -1,3 +1,4 @@
+import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:budgetious/core/widgets/desktop/desktop_page_header.dart';
@@ -35,6 +36,7 @@ class DesktopSettingsScreen extends ConsumerWidget {
     final tab = ref.watch(desktopSettingsTabProvider);
 
     return Scaffold(
+      backgroundColor: DesktopSurfaceTokens.of(context).canvasBackground,
       body: Column(
         children: [
           const DesktopPageHeader(

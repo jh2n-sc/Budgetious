@@ -1,3 +1,4 @@
+import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/domain/category_icons.dart';
 import 'package:budgetious/core/domain/month_bounds.dart';
@@ -63,6 +64,7 @@ class DesktopHomeScreen extends ConsumerWidget {
     };
 
     return Scaffold(
+      backgroundColor: DesktopSurfaceTokens.of(context).canvasBackground,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

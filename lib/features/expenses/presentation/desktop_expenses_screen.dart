@@ -1,3 +1,4 @@
+import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
@@ -31,8 +32,16 @@ class DesktopExpensesScreen extends ConsumerStatefulWidget {
 }
 
 class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
-  final TextEditingController _searchController = TextEditingController();
+  late final TextEditingController _searchController;
   final FocusNode _searchFocusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(
+      text: ref.read(expenseFiltersProvider).searchQuery,
+    );
+  }
 
   @override
   void dispose() {
@@ -117,8 +126,14 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
     final categoryLabels = {
       for (final category in categories) category.id: category.name,
     };
+    final effectiveCategoryId = categoryLabels.containsKey(filters.categoryId)
+        ? filters.categoryId
+        : null;
+    final effectiveBudgetId =
+        budgetLabels.containsKey(filters.budgetId) ? filters.budgetId : null;
     final filterCount = activeFilterCount(filters, monthStartDay);
     final showReset = filterCount > 0 || filters.searchQuery.isNotEmpty;
+    final tokens = DesktopSurfaceTokens.of(context);
 
     // Keep the text field in sync when filters are reset from elsewhere.
     ref.listen<ExpenseFilters>(expenseFiltersProvider, (previous, next) {
@@ -138,6 +153,7 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
       child: Focus(
         autofocus: true,
         child: Scaffold(
+          backgroundColor: tokens.canvasBackground,
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -183,72 +199,92 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
                     ),
                     SizedBox(
                       width: 190,
-                      child: DropdownButtonFormField<String?>(
-                        key: const ValueKey('desktop-expenses-category-filter'),
-                        value: filters.categoryId,
-                        isExpanded: true,
-                        isDense: true,
+                      child: InputDecorator(
                         decoration: InputDecoration(
                           labelText: 'Category',
                           isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        items: [
-                          const DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text('All categories'),
-                          ),
-                          for (final category in categories)
-                            DropdownMenuItem<String?>(
-                              value: category.id,
-                              child: Text(category.name),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String?>(
+                            key: const ValueKey(
+                              'desktop-expenses-category-filter',
                             ),
-                        ],
-                        onChanged: (value) => _applyFilters(
-                          ExpenseFilters(
-                            categoryId: value,
-                            budgetId: filters.budgetId,
-                            fromDate: filters.fromDate,
-                            toDate: filters.toDate,
-                            searchQuery: filters.searchQuery,
+                            value: effectiveCategoryId,
+                            isExpanded: true,
+                            isDense: true,
+                            items: [
+                              const DropdownMenuItem<String?>(
+                                value: null,
+                                child: Text('All categories'),
+                              ),
+                              for (final category in categories)
+                                DropdownMenuItem<String?>(
+                                  value: category.id,
+                                  child: Text(category.name),
+                                ),
+                            ],
+                            onChanged: (value) => _applyFilters(
+                              ExpenseFilters(
+                                categoryId: value,
+                                budgetId: filters.budgetId,
+                                fromDate: filters.fromDate,
+                                toDate: filters.toDate,
+                                searchQuery: filters.searchQuery,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
                     SizedBox(
                       width: 180,
-                      child: DropdownButtonFormField<String?>(
-                        key: const ValueKey('desktop-expenses-budget-filter'),
-                        value: filters.budgetId,
-                        isExpanded: true,
-                        isDense: true,
+                      child: InputDecorator(
                         decoration: InputDecoration(
                           labelText: 'Budget',
                           isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        items: [
-                          const DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text('All budgets'),
-                          ),
-                          for (final entry in budgetLabels.entries)
-                            DropdownMenuItem<String?>(
-                              value: entry.key,
-                              child: Text(entry.value),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String?>(
+                            key: const ValueKey(
+                              'desktop-expenses-budget-filter',
                             ),
-                        ],
-                        onChanged: (value) => _applyFilters(
-                          ExpenseFilters(
-                            categoryId: filters.categoryId,
-                            budgetId: value,
-                            fromDate: filters.fromDate,
-                            toDate: filters.toDate,
-                            searchQuery: filters.searchQuery,
+                            value: effectiveBudgetId,
+                            isExpanded: true,
+                            isDense: true,
+                            items: [
+                              const DropdownMenuItem<String?>(
+                                value: null,
+                                child: Text('All budgets'),
+                              ),
+                              for (final entry in budgetLabels.entries)
+                                DropdownMenuItem<String?>(
+                                  value: entry.key,
+                                  child: Text(entry.value),
+                                ),
+                            ],
+                            onChanged: (value) => _applyFilters(
+                              ExpenseFilters(
+                                categoryId: filters.categoryId,
+                                budgetId: value,
+                                fromDate: filters.fromDate,
+                                toDate: filters.toDate,
+                                searchQuery: filters.searchQuery,
+                              ),
+                            ),
                           ),
                         ),
                       ),

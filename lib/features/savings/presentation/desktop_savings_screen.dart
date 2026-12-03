@@ -1,3 +1,4 @@
+import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
@@ -62,6 +63,7 @@ class _DesktopSavingsScreenState extends ConsumerState<DesktopSavingsScreen> {
             constraints.maxWidth >= _autoOpenWorkspaceWidth;
 
         return Scaffold(
+          backgroundColor: DesktopSurfaceTokens.of(context).canvasBackground,
           body: SafeArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

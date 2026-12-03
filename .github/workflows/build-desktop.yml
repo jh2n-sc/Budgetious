@@ -74,6 +74,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Resolve version
+        shell: pwsh
+        run: |
+          $version = ($env:GITHUB_REF_NAME -replace '/', '-')
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -104,28 +110,68 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           # Portable zip: budgetious.exe + DLLs + data, run straight from the folder.
-          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath dist\budgetious-windows-x64-portable.zip -Force
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath dist\budgetious-windows-$($env:VERSION)-x64-portable.zip -Force
           # Single-file portable .exe: 7-Zip self-extracting archive of the same
-          # Release folder. The GUI module (7z.sfx) ships next to 7z.exe.
-          $sfxModule = Join-Path (Split-Path (Get-Command 7z).Source) '7z.sfx'
-          if (-not (Test-Path $sfxModule)) { throw "7z.sfx SFX module not found at $sfxModule" }
-          7z a -sfx -mx=7 dist\budgetious-windows-x64-portable.exe .\build\windows\x64\runner\Release\*
-          if (-not (Test-Path dist\budgetious-windows-x64-portable.exe)) { throw 'SFX portable .exe was not created' }
+          # Release folder. Resolve 7-Zip deterministically instead of trusting
+          # PATH: runner images have moved both 7z.exe and the 7z.sfx module
+          # around (runner-images#9361, #6672). We need a directory that holds
+          # both files.
+          $candidates = @()
+          $cmd = Get-Command 7z.exe -ErrorAction SilentlyContinue
+          if ($cmd) { $candidates += (Split-Path -Parent $cmd.Source) }
+          $candidates += @((Join-Path $env:ProgramFiles '7-Zip'))
+          if (${env:ProgramFiles(x86)}) { $candidates += @((Join-Path ${env:ProgramFiles(x86)} '7-Zip')) }
+
+          function Find-SevenZip([string[]]$dirs) {
+            foreach ($dir in $dirs) {
+              if (-not $dir) { continue }
+              $exe = Join-Path $dir '7z.exe'
+              $sfx = Join-Path $dir '7z.sfx'
+              if ((Test-Path $exe) -and (Test-Path $sfx)) { return @{ Exe = $exe; Sfx = $sfx } }
+            }
+            return $null
+          }
+
+          $sevenZip = Find-SevenZip $candidates
+          if (-not $sevenZip) {
+            Write-Host '7-Zip (7z.exe + 7z.sfx) not found on this runner image; installing it.'
+            choco install 7zip -y --no-progress
+            $candidates += @((Join-Path $env:ProgramFiles '7-Zip'))
+            $sevenZip = Find-SevenZip $candidates
+          }
+          if (-not $sevenZip) { throw 'Could not find 7z.exe and 7z.sfx on this runner (tried PATH, Program Files and a choco install).' }
+
+          # Build a named payload archive, then prepend the SFX stub byte-for-byte.
+          # That is how 7-Zip documents self-extractors, and it avoids the `-sfx`
+          # module lookup that depends on the current directory. Note: 7z.sfx
+          # extracts into a folder the user picks and does not auto-launch
+          # budgetious.exe.
+          $payload = 'dist\budgetious-payload.7z'
+          & $sevenZip.Exe a -t7z -mx=7 $payload '.\build\windows\x64\runner\Release\*'
+          if ($LASTEXITCODE -ne 0) { throw "7z failed with exit code $LASTEXITCODE" }
+          $outExe = "dist\budgetious-windows-$($env:VERSION)-x64-portable.exe"
+          $bytes = [System.IO.File]::ReadAllBytes($sevenZip.Sfx) + [System.IO.File]::ReadAllBytes((Resolve-Path $payload).Path)
+          [System.IO.File]::WriteAllBytes((Join-Path (Get-Location) $outExe), $bytes)
+          Remove-Item $payload
+          if (-not (Test-Path $outExe)) { throw "SFX portable .exe was not created at $outExe" }
+          if ((Get-Item $outExe).Length -lt 1MB) { throw "SFX portable .exe is suspiciously small: $((Get-Item $outExe).Length) bytes" }
           Get-ChildItem dist
 
       - name: Upload portable .exe
         uses: actions/upload-artifact@v4
         with:
-          name: budgetious-windows-portable-exe
-          path: dist/budgetious-windows-x64-portable.exe
+          # Release builds come from v* tags, which contain no slashes.
+          name: budgetious-windows-portable-exe-${{ github.ref_name }}
+          path: dist/budgetious-windows-${{ github.ref_name }}-x64-portable.exe
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload portable .zip
         uses: actions/upload-artifact@v4
         with:
-          name: budgetious-windows-portable-zip
-          path: dist/budgetious-windows-x64-portable.zip
+          # Release builds come from v* tags, which contain no slashes.
+          name: budgetious-windows-portable-zip-${{ github.ref_name }}
+          path: dist/budgetious-windows-${{ github.ref_name }}-x64-portable.zip
           if-no-files-found: error
           retention-days: 30
 

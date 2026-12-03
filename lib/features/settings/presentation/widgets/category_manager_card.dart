@@ -5,6 +5,7 @@ import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
+import 'package:budgetious/core/widgets/desktop/adaptive_modal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -102,38 +103,33 @@ class CategoryManagerCard extends ConsumerWidget {
   }) {
     final controller = ref.read(categoryControllerProvider);
 
-    return showModalBottomSheet<void>(
+    // Desktop opens a centered, width-constrained dialog; mobile keeps the
+    // scroll-controlled bottom sheet. Validation and persistence stay in the
+    // shared form and controller.
+    return showAdaptiveFormModal<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-        ),
-        child: CategoryEditorForm(
-          initial: initial,
-          onCancel: () => Navigator.of(sheetContext).pop(),
-          onSubmit: (result) async {
-            if (initial == null) {
-              await controller.create(
-                name: result.name,
-                icon: result.icon,
-                colorValue: result.colorValue,
-              );
-            } else {
-              await controller.update(
-                initial,
-                name: result.name,
-                icon: result.icon,
-                colorValue: result.colorValue,
-              );
-            }
-            if (sheetContext.mounted) {
-              Navigator.of(sheetContext).pop();
-            }
-          },
-        ),
+      builder: (modalContext) => CategoryEditorForm(
+        initial: initial,
+        onCancel: () => Navigator.of(modalContext).pop(),
+        onSubmit: (result) async {
+          if (initial == null) {
+            await controller.create(
+              name: result.name,
+              icon: result.icon,
+              colorValue: result.colorValue,
+            );
+          } else {
+            await controller.update(
+              initial,
+              name: result.name,
+              icon: result.icon,
+              colorValue: result.colorValue,
+            );
+          }
+          if (modalContext.mounted) {
+            Navigator.of(modalContext).pop();
+          }
+        },
       ),
     );
   }

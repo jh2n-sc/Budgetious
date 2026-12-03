@@ -43,3 +43,8 @@ app.*.map.json
 /android/app/release
 /PAGES/
 /tmp/
+
+# Desktop packaging artifacts (local runs of the build-desktop.yml steps)
+/dist/
+/appimagetool
+/appimagetool.cached

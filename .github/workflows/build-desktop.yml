@@ -9,12 +9,12 @@ on:
   workflow_dispatch:
     inputs:
       build_windows:
-        description: 'Build Windows x64 release zip'
+        description: 'Build Windows x64 portable (.exe + .zip)'
         required: false
         default: true
         type: boolean
       build_linux:
-        description: 'Build Linux x64 release tar.gz'
+        description: 'Build Linux x64 AppImage (+ .tar.gz bundle)'
         required: false
         default: true
         type: boolean
@@ -35,7 +35,7 @@ permissions:
   contents: read
 
 jobs:
-  # Quality gates run once for every trigger. Analyze/test are platform
+  # Quality gates run on every push/PR/tag/dispatch. Analyze/test are platform
   # independent, so they do not need the GTK or MSVC toolchains.
   quality:
     name: Analyze & Test
@@ -61,12 +61,12 @@ jobs:
       - name: Test
         run: flutter test
 
-  # `inputs.*` is empty on push/pull_request, so compare against `false`
-  # instead of relying on truthiness (null != false is true).
+  # Release builds run on version tags (per AGENTS.md) and manual dispatch.
+  # `inputs.*` is empty on push/pull_request, so only evaluate it for dispatch.
   build-windows:
     needs: quality
-    if: ${{ inputs.build_windows != false }}
-    name: Build Windows
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_windows != false) || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) }}
+    name: Build Windows Portable
     runs-on: windows-2022
     timeout-minutes: 45
 
@@ -91,31 +91,48 @@ jobs:
           DROPBOX_CLIENT_ID: ${{ inputs.dropbox_client_id || secrets.DROPBOX_CLIENT_ID }}
           DROPBOX_CLIENT_SECRET: ${{ secrets.DROPBOX_CLIENT_SECRET }}
         run: |
-          $args = @('build', 'windows', '--release')
-          if ($env:GOOGLE_CLIENT_ID) { $args += "--dart-define=GOOGLE_CLIENT_ID=$($env:GOOGLE_CLIENT_ID)" }
-          if ($env:GOOGLE_CLIENT_SECRET) { $args += "--dart-define=GOOGLE_CLIENT_SECRET=$($env:GOOGLE_CLIENT_SECRET)" }
-          if ($env:DROPBOX_CLIENT_ID) { $args += "--dart-define=DROPBOX_CLIENT_ID=$($env:DROPBOX_CLIENT_ID)" }
-          if ($env:DROPBOX_CLIENT_SECRET) { $args += "--dart-define=DROPBOX_CLIENT_SECRET=$($env:DROPBOX_CLIENT_SECRET)" }
-          flutter @args
+          # NOTE: never name this variable $args - it is a PowerShell automatic variable.
+          $flutterArgs = @('build', 'windows', '--release')
+          if ($env:GOOGLE_CLIENT_ID) { $flutterArgs += "--dart-define=GOOGLE_CLIENT_ID=$($env:GOOGLE_CLIENT_ID)" }
+          if ($env:GOOGLE_CLIENT_SECRET) { $flutterArgs += "--dart-define=GOOGLE_CLIENT_SECRET=$($env:GOOGLE_CLIENT_SECRET)" }
+          if ($env:DROPBOX_CLIENT_ID) { $flutterArgs += "--dart-define=DROPBOX_CLIENT_ID=$($env:DROPBOX_CLIENT_ID)" }
+          if ($env:DROPBOX_CLIENT_SECRET) { $flutterArgs += "--dart-define=DROPBOX_CLIENT_SECRET=$($env:DROPBOX_CLIENT_SECRET)" }
+          flutter @flutterArgs
 
-      - name: Package Windows bundle
+      - name: Package portable .exe (self-extracting) and .zip
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath dist\budgetious-windows-x64.zip -Force
+          # Portable zip: budgetious.exe + DLLs + data, run straight from the folder.
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath dist\budgetious-windows-x64-portable.zip -Force
+          # Single-file portable .exe: 7-Zip self-extracting archive of the same
+          # Release folder. The GUI module (7z.sfx) ships next to 7z.exe.
+          $sfxModule = Join-Path (Split-Path (Get-Command 7z).Source) '7z.sfx'
+          if (-not (Test-Path $sfxModule)) { throw "7z.sfx SFX module not found at $sfxModule" }
+          7z a -sfx -mx=7 dist\budgetious-windows-x64-portable.exe .\build\windows\x64\runner\Release\*
+          if (-not (Test-Path dist\budgetious-windows-x64-portable.exe)) { throw 'SFX portable .exe was not created' }
+          Get-ChildItem dist
 
-      - name: Upload Windows bundle
+      - name: Upload portable .exe
         uses: actions/upload-artifact@v4
         with:
-          name: budgetious-windows-x64
-          path: dist/budgetious-windows-x64.zip
+          name: budgetious-windows-portable-exe
+          path: dist/budgetious-windows-x64-portable.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload portable .zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgetious-windows-portable-zip
+          path: dist/budgetious-windows-x64-portable.zip
           if-no-files-found: error
           retention-days: 30
 
   build-linux:
     needs: quality
-    if: ${{ inputs.build_linux != false }}
-    name: Build Linux
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_linux != false) || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) }}
+    name: Build Linux AppImage
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -153,15 +170,60 @@ jobs:
           [ -n "$DROPBOX_CLIENT_SECRET" ] && ARGS+=("--dart-define=DROPBOX_CLIENT_SECRET=$DROPBOX_CLIENT_SECRET")
           flutter "${ARGS[@]}"
 
-      - name: Package Linux bundle
+      - name: Package AppImage
+        env:
+          ARCH: x86_64
+        run: |
+          set -euxo pipefail
+          # Assemble the AppDir. The Flutter linux bundle (budgetious + lib/ + data/)
+          # is self-contained and resolves lib/ and data/ relative to the binary, so
+          # everything goes into usr/bin and the AppRun script simply execs it.
+          AppDir=dist/AppDir
+          mkdir -p "$AppDir/usr/bin" "$AppDir/usr/share/icons/hicolor/1024x1024/apps"
+          cp -R build/linux/x64/release/bundle/. "$AppDir/usr/bin/"
+          cp logo.png "$AppDir/budgetious.png"
+          cp logo.png "$AppDir/usr/share/icons/hicolor/1024x1024/apps/budgetious.png"
+          cat > "$AppDir/budgetious.desktop" <<'EOF'
+          [Desktop Entry]
+          Name=Budgetious
+          Comment=Offline-first personal budgeting app
+          Exec=budgetious
+          Icon=budgetious
+          Terminal=false
+          Type=Application
+          Categories=Office;Finance;
+          StartupWMClass=com.jh2n.sc.budgetious
+          EOF
+          cat > "$AppDir/AppRun" <<'EOF'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/bin/budgetious" "$@"
+          EOF
+          chmod +x "$AppDir/AppRun"
+          # Runners have no FUSE, so extract-and-run appimagetool itself.
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ./appimagetool --appimage-extract-and-run "$AppDir" dist/Budgetious-x86_64.AppImage
+          test -f dist/Budgetious-x86_64.AppImage
+          ls -la dist
+
+      - name: Package tar.gz bundle
         run: |
           mkdir -p dist
           tar -czf dist/budgetious-linux-x64.tar.gz -C build/linux/x64/release bundle
 
-      - name: Upload Linux bundle
+      - name: Upload AppImage
         uses: actions/upload-artifact@v4
         with:
-          name: budgetious-linux-x64
+          name: budgetious-linux-appimage
+          path: dist/Budgetious-x86_64.AppImage
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload tar.gz bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgetious-linux-x64-tarball
           path: dist/budgetious-linux-x64.tar.gz
           if-no-files-found: error
           retention-days: 30

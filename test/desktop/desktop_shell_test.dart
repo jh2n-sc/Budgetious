@@ -1,4 +1,5 @@
 import 'package:budgetious/app/desktop_shell.dart';
+import 'package:budgetious/app/desktop_sidebar_state.dart';
 import 'package:budgetious/app/home_screen.dart';
 import 'package:budgetious/app/router.dart';
 import 'package:budgetious/app/theme.dart';
@@ -10,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _paths = <String>['/', '/budgets', '/expenses', '/savings', '/settings'];
 
@@ -39,13 +41,28 @@ GoRouter _testRouter() {
 
 /// Pumps the desktop shell with both cloud providers disconnected unless
 /// [googleDriveConnected] / [dropboxConnected] say otherwise.
+///
+/// The window defaults to 1280x800 with an explicit *expanded* sidebar choice
+/// so these cases keep exercising the full-width rail; pass [collapsedChoice]
+/// as `null` to leave the sidebar following the window width instead.
 Future<void> _pumpShell(
   WidgetTester tester, {
   bool googleDriveConnected = false,
   bool dropboxConnected = false,
   AppLayoutMode layoutMode = AppLayoutMode.desktop,
   ThemeData? theme,
+  Size size = const Size(1280, 800),
+  bool? collapsedChoice = false,
 }) async {
+  SharedPreferences.setMockInitialValues(
+    collapsedChoice == null
+        ? <String, Object>{}
+        : <String, Object>{kSidebarCollapsedPreferenceKey: collapsedChoice},
+  );
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -90,11 +107,9 @@ void main() {
   testWidgets('shell lays out at the 840x560 minimum window size', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(840, 560);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    await _pumpShell(tester);
+    // The rail would auto-collapse at this width; the explicit expanded choice
+    // below keeps this case about the minimum-size layout of the full rail.
+    await _pumpShell(tester, size: const Size(840, 560));
 
     expect(tester.takeException(), isNull);
     expect(

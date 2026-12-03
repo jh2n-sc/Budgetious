@@ -1,4 +1,5 @@
 import 'package:budgetious/core/domain/category.dart';
+import 'package:budgetious/core/platform/app_layout_mode.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
@@ -9,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/expense.dart';
+import 'desktop_expenses_screen.dart';
 import 'providers.dart';
 import 'widgets/add_expense_fab.dart';
 import 'widgets/expense_filters.dart';
@@ -22,6 +24,12 @@ class ExpensesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Desktop (Linux / Windows) renders the web-app workspace instead of the
+    // mobile AppBar + FAB + swipe-to-dismiss list.
+    if (ref.watch(appLayoutModeProvider).isDesktop) {
+      return const DesktopExpensesScreen();
+    }
+
     final expenses = ref.watch(filteredExpensesProvider);
     final total = ref.watch(filteredTotalProvider);
     final categories =

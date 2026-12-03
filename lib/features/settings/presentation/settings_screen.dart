@@ -1,3 +1,4 @@
+import 'package:budgetious/core/platform/app_layout_mode.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../sync/presentation/widgets/sync_section.dart';
 import '../domain/app_settings.dart';
+import 'desktop_settings_screen.dart';
 import 'providers.dart';
 import 'widgets/backup_settings_card.dart';
 import 'widgets/budget_data_card.dart';
@@ -77,6 +79,12 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Linux/Windows render the sub-tabbed web-app workspace; iOS/Android keep
+    // the original single-column stack untouched.
+    if (ref.watch(appLayoutModeProvider).isDesktop) {
+      return const DesktopSettingsScreen();
+    }
+
     final settings = ref.watch(settingsControllerProvider);
     final controller = ref.read(settingsControllerProvider.notifier);
     final theme = Theme.of(context);

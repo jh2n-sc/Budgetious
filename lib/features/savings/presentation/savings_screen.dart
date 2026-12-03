@@ -1,3 +1,4 @@
+import 'package:budgetious/core/platform/app_layout_mode.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
@@ -15,6 +16,7 @@ import 'package:intl/intl.dart';
 
 import '../domain/savings_pot.dart';
 import '../domain/savings_transaction.dart';
+import 'desktop_savings_screen.dart';
 import 'providers.dart';
 import 'widgets/move_leftover_sheet.dart';
 import 'widgets/savings_pot_card.dart';
@@ -26,6 +28,10 @@ class SavingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(appLayoutModeProvider).isDesktop) {
+      return const DesktopSavingsScreen();
+    }
+
     final pots = ref.watch(savingsPotsProvider);
     final leftover = ref.watch(availableLeftoverProvider).valueOrNull ?? 0;
     final budgets =

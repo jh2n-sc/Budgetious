@@ -1,6 +1,7 @@
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/domain/month_bounds.dart';
 import 'package:budgetious/core/domain/category_icons.dart';
+import 'package:budgetious/core/platform/app_layout_mode.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import '../../goals/presentation/widgets/monthly_goal_card.dart';
 import '../../settings/presentation/providers.dart';
 import '../../sync/presentation/providers.dart';
 import '../domain/home_dashboard.dart';
+import 'desktop_home_screen.dart';
 import 'providers.dart';
 import 'widgets/category_pie_chart.dart';
 import 'widgets/category_ranking.dart';
@@ -45,6 +47,11 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final ref = this.ref;
+    // Desktop (Linux / Windows) renders the wide bento workspace; everything
+    // below is the untouched mobile presentation.
+    if (ref.watch(appLayoutModeProvider).isDesktop) {
+      return const DesktopHomeScreen();
+    }
     final dashboard = ref.watch(homeDashboardProvider);
     final categories =
         ref.watch(categoryListProvider).valueOrNull ?? const <Category>[];

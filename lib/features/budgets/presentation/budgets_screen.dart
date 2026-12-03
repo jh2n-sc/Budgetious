@@ -1,4 +1,5 @@
 import 'package:budgetious/core/domain/category.dart';
+import 'package:budgetious/core/platform/app_layout_mode.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
@@ -14,6 +15,7 @@ import '../../goals/presentation/widgets/monthly_goal_card.dart';
 import '../../home/presentation/providers.dart';
 import '../../savings/presentation/providers.dart';
 import '../domain/budget.dart';
+import 'desktop_budgets_screen.dart';
 import 'providers.dart';
 import 'widgets/budget_form.dart';
 import 'widgets/budget_list.dart';
@@ -23,6 +25,11 @@ class BudgetsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Desktop (Linux / Windows) renders the wide card grid; everything below is
+    // the untouched mobile presentation.
+    if (ref.watch(appLayoutModeProvider).isDesktop) {
+      return const DesktopBudgetsScreen();
+    }
     final summaries = ref.watch(budgetSummariesProvider);
     final month = ref.watch(currentBudgetMonthProvider);
     final goalAmount =

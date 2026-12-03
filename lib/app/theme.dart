@@ -1,5 +1,139 @@
 import 'package:flutter/material.dart';
 
+/// Desktop-only surfaces that have no Material role: the workspace canvas, the
+/// Yubico-style left rail, its stadium navigation highlights and the storage /
+/// sync status pill. Registered as a [ThemeExtension] so widgets read them from
+/// `Theme.of(context)` without hardcoding brightness checks.
+@immutable
+class DesktopSurfaceTokens extends ThemeExtension<DesktopSurfaceTokens> {
+  const DesktopSurfaceTokens({
+    required this.canvasBackground,
+    required this.sidebarBackground,
+    required this.statusPillBackground,
+    required this.statusPillForeground,
+    required this.navActiveBackground,
+    required this.navActiveForeground,
+    required this.navHoverBackground,
+  });
+
+  /// Deep evergreen canvas / crisp sage canvas behind the workspace content.
+  final Color canvasBackground;
+
+  /// Olive-charcoal rail in dark mode, soft sage rail in light mode.
+  final Color sidebarBackground;
+
+  /// Bright sage pill at the top of the rail (Yubico's `USB` pill).
+  final Color statusPillBackground;
+
+  /// Text and icon color on the status pill.
+  final Color statusPillForeground;
+
+  /// Fill of the active stadium navigation item.
+  final Color navActiveBackground;
+
+  /// Label and icon color of the active stadium navigation item.
+  final Color navActiveForeground;
+
+  /// Hover tint for inactive navigation items.
+  final Color navHoverBackground;
+
+  static const DesktopSurfaceTokens light = DesktopSurfaceTokens(
+    canvasBackground: Color(0xFFF3F6F3),
+    sidebarBackground: Color(0xFFE7EFE9),
+    statusPillBackground: Color(0xFFB8DDBF),
+    statusPillForeground: Color(0xFF12341F),
+    navActiveBackground: Color(0xFFD2E8D7),
+    navActiveForeground: Color(0xFF12341F),
+    navHoverBackground: Color(0x1412341F),
+  );
+
+  static const DesktopSurfaceTokens dark = DesktopSurfaceTokens(
+    canvasBackground: Color(0xFF101210),
+    sidebarBackground: Color(0xFF19201B),
+    statusPillBackground: Color(0xFFA8CFA0),
+    statusPillForeground: Color(0xFF102615),
+    navActiveBackground: Color(0xFF2B3B2C),
+    navActiveForeground: Color(0xFFE4EFE5),
+    navHoverBackground: Color(0x1AE4EFE5),
+  );
+
+  /// Tokens for the current [Theme], falling back by brightness when the theme
+  /// was built without the extension (e.g. a bare `ThemeData()` in a test).
+  static DesktopSurfaceTokens of(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.extension<DesktopSurfaceTokens>() ??
+        (theme.brightness == Brightness.dark ? dark : light);
+  }
+
+  @override
+  DesktopSurfaceTokens copyWith({
+    Color? canvasBackground,
+    Color? sidebarBackground,
+    Color? statusPillBackground,
+    Color? statusPillForeground,
+    Color? navActiveBackground,
+    Color? navActiveForeground,
+    Color? navHoverBackground,
+  }) {
+    return DesktopSurfaceTokens(
+      canvasBackground: canvasBackground ?? this.canvasBackground,
+      sidebarBackground: sidebarBackground ?? this.sidebarBackground,
+      statusPillBackground: statusPillBackground ?? this.statusPillBackground,
+      statusPillForeground: statusPillForeground ?? this.statusPillForeground,
+      navActiveBackground: navActiveBackground ?? this.navActiveBackground,
+      navActiveForeground: navActiveForeground ?? this.navActiveForeground,
+      navHoverBackground: navHoverBackground ?? this.navHoverBackground,
+    );
+  }
+
+  @override
+  DesktopSurfaceTokens lerp(
+    covariant ThemeExtension<DesktopSurfaceTokens>? other,
+    double t,
+  ) {
+    if (other is! DesktopSurfaceTokens) {
+      return this;
+    }
+    return DesktopSurfaceTokens(
+      canvasBackground: Color.lerp(
+        canvasBackground,
+        other.canvasBackground,
+        t,
+      )!,
+      sidebarBackground: Color.lerp(
+        sidebarBackground,
+        other.sidebarBackground,
+        t,
+      )!,
+      statusPillBackground: Color.lerp(
+        statusPillBackground,
+        other.statusPillBackground,
+        t,
+      )!,
+      statusPillForeground: Color.lerp(
+        statusPillForeground,
+        other.statusPillForeground,
+        t,
+      )!,
+      navActiveBackground: Color.lerp(
+        navActiveBackground,
+        other.navActiveBackground,
+        t,
+      )!,
+      navActiveForeground: Color.lerp(
+        navActiveForeground,
+        other.navActiveForeground,
+        t,
+      )!,
+      navHoverBackground: Color.lerp(
+        navHoverBackground,
+        other.navHoverBackground,
+        t,
+      )!,
+    );
+  }
+}
+
 abstract final class AppTheme {
   static const _light = ColorScheme(
     brightness: Brightness.light,
@@ -78,6 +212,11 @@ abstract final class AppTheme {
       colorScheme: scheme,
       useMaterial3: true,
       scaffoldBackgroundColor: scheme.surfaceContainerLowest,
+      extensions: <ThemeExtension<dynamic>>[
+        scheme.brightness == Brightness.dark
+            ? DesktopSurfaceTokens.dark
+            : DesktopSurfaceTokens.light,
+      ],
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surfaceContainerLow,
         foregroundColor: scheme.onSurface,

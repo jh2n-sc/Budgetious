@@ -11,14 +11,13 @@ import 'package:budgetious/features/expenses/presentation/providers.dart';
 import 'package:budgetious/features/goals/data/goal_repository.dart';
 import 'package:budgetious/features/goals/domain/monthly_goal.dart';
 import 'package:budgetious/features/goals/presentation/providers.dart';
-import 'package:budgetious/features/goals/presentation/widgets/monthly_goal_card.dart';
 import 'package:budgetious/features/home/presentation/desktop_home_screen.dart';
 import 'package:budgetious/features/home/presentation/home_dashboard_screen.dart';
 import 'package:budgetious/features/home/presentation/providers.dart';
 import 'package:budgetious/features/home/presentation/widgets/category_pie_chart.dart';
 import 'package:budgetious/features/home/presentation/widgets/category_ranking.dart';
+import 'package:budgetious/features/home/presentation/widgets/desktop_kpi_card.dart';
 import 'package:budgetious/features/home/presentation/widgets/home_progress_chart.dart';
-import 'package:budgetious/features/home/presentation/widgets/home_summary_cards.dart';
 import 'package:budgetious/features/sync/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -157,6 +156,12 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
+  /// The shared KPI card that renders [label].
+  Finder kpiCard(String label) => find.ancestor(
+        of: find.text(label),
+        matching: find.byType(DesktopKpiCard),
+      );
+
   testWidgets('routes HomeDashboardScreen to the desktop bento workspace', (
     tester,
   ) async {
@@ -192,8 +197,11 @@ void main() {
     // Top KPI row.
     expect(find.text('Monthly budget'), findsOneWidget);
     expect(find.text('Spent this month'), findsOneWidget);
-    expect(find.byType(BudgetLimitCard), findsOneWidget);
-    expect(find.byType(SpendTrendCard), findsOneWidget);
+    // "Monthly goal" also labels the progress chart's series control.
+    expect(find.text('Monthly goal'), findsWidgets);
+    expect(find.byType(DesktopKpiCard), findsNWidgets(3));
+    expect(find.text('Fixed ceiling for this month'), findsOneWidget);
+    expect(find.text('Goal for this month'), findsOneWidget);
 
     // Analytics split.
     expect(find.byType(HomeProgressChart), findsOneWidget);
@@ -213,14 +221,93 @@ void main() {
     await tester.pumpWidget(wrap(container));
     await tester.pumpAndSettle();
 
-    final limitCard = tester.getTopLeft(find.byType(BudgetLimitCard));
-    final trendCard = tester.getTopLeft(find.byType(SpendTrendCard));
-    final goalCard = tester.getTopLeft(find.byType(MonthlyGoalCard));
+    final limitCard = tester.getTopLeft(kpiCard('Monthly budget'));
+    final trendCard = tester.getTopLeft(kpiCard('Spent this month'));
+    final goalCard = tester.getTopLeft(kpiCard('Monthly goal'));
 
     expect(trendCard.dy, limitCard.dy);
     expect(goalCard.dy, limitCard.dy);
     expect(trendCard.dx, greaterThan(limitCard.dx));
     expect(goalCard.dx, greaterThan(trendCard.dx));
+  });
+
+  testWidgets('gives all three KPI cards the same height and top edge', (
+    tester,
+  ) async {
+    sizeDesktopView(tester);
+    final container = containerWith();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    final limit = kpiCard('Monthly budget');
+    final trend = kpiCard('Spent this month');
+    final goal = kpiCard('Monthly goal');
+
+    final limitSize = tester.getSize(limit);
+    final trendSize = tester.getSize(trend);
+    final goalSize = tester.getSize(goal);
+
+    // One shared card layout inside an equal-height row.
+    expect(trendSize.height, limitSize.height);
+    expect(goalSize.height, limitSize.height);
+    expect(limitSize.width, trendSize.width);
+    expect(goalSize.width, limitSize.width);
+
+    final limitTop = tester.getTopLeft(limit).dy;
+    expect(tester.getTopLeft(trend).dy, limitTop);
+    expect(tester.getTopLeft(goal).dy, limitTop);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('renders the KPI and analytics cards top-aligned, not centred', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final container = containerWith();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    final headerBottom =
+        tester.getBottomLeft(find.byType(DesktopPageHeader)).dy;
+    // The scroll view starts right under the header (24px canvas padding).
+    expect(
+      tester.getTopLeft(kpiCard('Monthly budget')).dy,
+      lessThan(headerBottom + 60),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('uses the larger desktop legend type in the category pie', (
+    tester,
+  ) async {
+    sizeDesktopView(tester);
+    final container = containerWith();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    final legendLabel = tester.widget<Text>(
+      find.descendant(
+        of: find.byType(CategoryPieChart),
+        matching: find.text('Food'),
+      ),
+    );
+    final fontSize = legendLabel.style!.fontSize!;
+    expect(fontSize, greaterThanOrEqualTo(14));
+
+    // The chart itself is drawn larger than the mobile 140px default.
+    final chart = tester.getSize(
+      find.byKey(const ValueKey('home-category-pie')),
+    );
+    expect(chart.width, 180);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('month stepper steps months and "Today" returns to now', (
@@ -323,7 +410,7 @@ void main() {
   testWidgets('stacks the KPI cards and analytics on a narrow workspace', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(700, 700);
+    tester.view.physicalSize = const Size(584, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final container = containerWith();
@@ -332,9 +419,9 @@ void main() {
     await tester.pumpWidget(wrap(container));
     await tester.pumpAndSettle();
 
-    final limitCard = tester.getTopLeft(find.byType(BudgetLimitCard));
-    final trendCard = tester.getTopLeft(find.byType(SpendTrendCard));
-    final goalCard = tester.getTopLeft(find.byType(MonthlyGoalCard));
+    final limitCard = tester.getTopLeft(kpiCard('Monthly budget'));
+    final trendCard = tester.getTopLeft(kpiCard('Spent this month'));
+    final goalCard = tester.getTopLeft(kpiCard('Monthly goal'));
 
     // Below the wide breakpoints the bento rows stack vertically.
     expect(trendCard.dx, limitCard.dx);

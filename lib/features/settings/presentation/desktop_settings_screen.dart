@@ -78,9 +78,19 @@ class DesktopSettingsScreen extends ConsumerWidget {
 
 /// Flush-left tab row with a subtle bottom border, mirroring the sidebar's
 /// stadium selection language.
+///
+/// The row adapts to the workspace width: with room to spare (>= [_labelsAbove])
+/// each tab shows its icon and label; on narrower windows the tabs collapse to
+/// icon-only pills with tooltips, so all four stay fully visible and the row
+/// never scrolls or clips.
 class _DesktopSettingsTabBar extends StatelessWidget {
-  const _DesktopSettingsTabBar(
-      {required this.selected, required this.onSelected});
+  const _DesktopSettingsTabBar({
+    required this.selected,
+    required this.onSelected,
+  });
+
+  /// Workspace width at or above which tabs show their labels.
+  static const _labelsAbove = 760.0;
 
   final DesktopSettingsTab selected;
   final ValueChanged<DesktopSettingsTab> onSelected;
@@ -89,56 +99,65 @@ class _DesktopSettingsTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.35),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showLabels = constraints.maxWidth >= _labelsAbove;
+
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.35),
+              ),
+            ),
           ),
-        ),
-      ),
-      // Scrollable so the four tabs never overflow on narrow windows or at
-      // larger text scales.
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            _DesktopSettingsTabButton(
-              key: const ValueKey('desktop-settings-tab-general'),
-              icon: Icons.tune_outlined,
-              label: 'General',
-              tab: DesktopSettingsTab.general,
-              selected: selected,
-              onSelected: onSelected,
-            ),
-            _DesktopSettingsTabButton(
-              key: const ValueKey('desktop-settings-tab-categories'),
-              icon: Icons.category_outlined,
-              label: 'Categories',
-              tab: DesktopSettingsTab.categories,
-              selected: selected,
-              onSelected: onSelected,
-            ),
-            _DesktopSettingsTabButton(
-              key: const ValueKey('desktop-settings-tab-sync'),
-              icon: Icons.cloud_sync_outlined,
-              label: 'Cloud Sync',
-              tab: DesktopSettingsTab.sync,
-              selected: selected,
-              onSelected: onSelected,
-            ),
-            _DesktopSettingsTabButton(
-              key: const ValueKey('desktop-settings-tab-backups'),
-              icon: Icons.folder_zip_outlined,
-              label: 'Data & Backups',
-              tab: DesktopSettingsTab.backups,
-              selected: selected,
-              onSelected: onSelected,
-            ),
-          ],
-        ),
-      ),
+          // A `Wrap` (not a scrolling row) keeps every tab reachable without
+          // clipping at any supported width.
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _DesktopSettingsTabButton(
+                key: const ValueKey('desktop-settings-tab-general'),
+                icon: Icons.tune_outlined,
+                label: 'General',
+                tab: DesktopSettingsTab.general,
+                selected: selected,
+                showLabel: showLabels,
+                onSelected: onSelected,
+              ),
+              _DesktopSettingsTabButton(
+                key: const ValueKey('desktop-settings-tab-categories'),
+                icon: Icons.category_outlined,
+                label: 'Categories',
+                tab: DesktopSettingsTab.categories,
+                selected: selected,
+                showLabel: showLabels,
+                onSelected: onSelected,
+              ),
+              _DesktopSettingsTabButton(
+                key: const ValueKey('desktop-settings-tab-sync'),
+                icon: Icons.cloud_sync_outlined,
+                label: 'Cloud Sync',
+                tab: DesktopSettingsTab.sync,
+                selected: selected,
+                showLabel: showLabels,
+                onSelected: onSelected,
+              ),
+              _DesktopSettingsTabButton(
+                key: const ValueKey('desktop-settings-tab-backups'),
+                icon: Icons.folder_zip_outlined,
+                label: 'Data & Backups',
+                tab: DesktopSettingsTab.backups,
+                selected: selected,
+                showLabel: showLabels,
+                onSelected: onSelected,
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -150,6 +169,7 @@ class _DesktopSettingsTabButton extends StatelessWidget {
     required this.label,
     required this.tab,
     required this.selected,
+    required this.showLabel,
     required this.onSelected,
   });
 
@@ -157,6 +177,9 @@ class _DesktopSettingsTabButton extends StatelessWidget {
   final String label;
   final DesktopSettingsTab tab;
   final DesktopSettingsTab selected;
+
+  /// When false the tab renders as an icon-only pill labelled by a tooltip.
+  final bool showLabel;
   final ValueChanged<DesktopSettingsTab> onSelected;
 
   @override
@@ -167,34 +190,49 @@ class _DesktopSettingsTabButton extends StatelessWidget {
     final foreground =
         isSelected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant;
 
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Material(
-        color: isSelected ? scheme.primaryContainer : Colors.transparent,
-        borderRadius: BorderRadius.circular(999),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => onSelected(tab),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 18, color: foreground),
-                const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: foreground,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
-              ],
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 18, color: foreground),
+        if (showLabel) ...[
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: foreground,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
             ),
           ),
+        ],
+      ],
+    );
+
+    final pill = Material(
+      color: isSelected ? scheme.primaryContainer : Colors.transparent,
+      borderRadius: BorderRadius.circular(999),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => onSelected(tab),
+        child: Padding(
+          padding: showLabel
+              ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
+              : const EdgeInsets.all(10),
+          child: content,
         ),
       ),
     );
+
+    return showLabel
+        ? pill
+        : Tooltip(
+            message: label,
+            child: Semantics(
+              label: label,
+              button: true,
+              selected: isSelected,
+              child: pill,
+            ),
+          );
   }
 }
 

@@ -4,6 +4,7 @@ import 'package:budgetious/core/domain/category_icons.dart';
 import 'package:budgetious/core/domain/month_bounds.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
 import 'package:budgetious/core/widgets/app_text_field.dart';
+import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:budgetious/core/widgets/desktop/adaptive_modal.dart';
 import 'package:budgetious/core/widgets/desktop/desktop_empty_state.dart';
 import 'package:budgetious/core/widgets/desktop/desktop_page_header.dart';
@@ -15,14 +16,13 @@ import '../../budgets/presentation/providers.dart';
 import '../../expenses/presentation/providers.dart';
 import '../../expenses/presentation/widgets/add_expense_fab.dart';
 import '../../goals/presentation/providers.dart';
-import '../../goals/presentation/widgets/monthly_goal_card.dart';
 import '../../settings/presentation/providers.dart';
 import '../domain/home_dashboard.dart';
 import 'providers.dart';
 import 'widgets/category_pie_chart.dart';
 import 'widgets/category_ranking.dart';
+import 'widgets/desktop_kpi_card.dart';
 import 'widgets/home_progress_chart.dart';
-import 'widgets/home_summary_cards.dart';
 
 /// Desktop (Linux / Windows) Home view: the Yubico-style workspace header with
 /// an inline month stepper, followed by a bento grid of KPI cards and the
@@ -76,7 +76,8 @@ class DesktopHomeScreen extends ConsumerWidget {
               onAddExpense: () => showAddExpenseSheet(context, ref),
             ),
             Expanded(
-              child: Center(
+              child: Align(
+                alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1280),
                   child: dashboard.when(
@@ -215,6 +216,9 @@ class _DesktopMonthStepper extends ConsumerWidget {
 }
 
 /// The top bento row: budget ceiling, current spend and the editable goal.
+///
+/// All three cards share [DesktopKpiCard]; on a wide workspace they sit in one
+/// equal-height row so their labels, values and footers line up.
 class _KpiRow extends StatelessWidget {
   const _KpiRow({
     required this.dashboard,
@@ -228,35 +232,185 @@ class _KpiRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final budgetLimit = BudgetLimitCard(amount: dashboard.budgetLimit);
-    final spendTrend = SpendTrendCard(dashboard: dashboard);
-    final goal = MonthlyGoalCard(amount: goalAmount, onEdit: onEditGoal);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final cards = <Widget>[
+      DesktopKpiCard(
+        icon: Icons.savings_outlined,
+        label: 'Monthly budget',
+        value: CurrencyText(
+          amount: dashboard.budgetLimit,
+          style: theme.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        iconBackground: scheme.primaryContainer,
+        iconForeground: scheme.onPrimaryContainer,
+        footer: Text(
+          'Fixed ceiling for this month',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+      DesktopKpiCard(
+        icon: Icons.receipt_long_outlined,
+        label: 'Spent this month',
+        value: CurrencyText(
+          amount: dashboard.currentSpend,
+          style: theme.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        iconBackground: scheme.tertiaryContainer,
+        iconForeground: scheme.onTertiaryContainer,
+        footer: _SpendFooter(dashboard: dashboard),
+      ),
+      DesktopKpiCard(
+        icon: Icons.flag_outlined,
+        label: 'Monthly goal',
+        value: goalAmount > 0
+            ? CurrencyText(
+                amount: goalAmount,
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              )
+            : Text(
+                'No goal set',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+        iconBackground: scheme.tertiaryContainer,
+        iconForeground: scheme.onTertiaryContainer,
+        trailing: IconButton(
+          tooltip: goalAmount > 0 ? 'Edit goal' : 'Set goal',
+          icon: Icon(
+            goalAmount > 0 ? Icons.edit_outlined : Icons.add,
+            size: 18,
+          ),
+          visualDensity: VisualDensity.compact,
+          onPressed: onEditGoal,
+        ),
+        footer: Text(
+          'Goal for this month',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    ];
 
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= DesktopHomeScreen._kpiRowBreakpoint) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: budgetLimit),
-              const SizedBox(width: 16),
-              Expanded(child: spendTrend),
-              const SizedBox(width: 16),
-              Expanded(child: goal),
-            ],
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: cards[0]),
+                const SizedBox(width: 16),
+                Expanded(child: cards[1]),
+                const SizedBox(width: 16),
+                Expanded(child: cards[2]),
+              ],
+            ),
           );
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            budgetLimit,
+            cards[0],
             const SizedBox(height: 16),
-            spendTrend,
+            cards[1],
             const SizedBox(height: 16),
-            goal,
+            cards[2],
           ],
         );
       },
+    );
+  }
+}
+
+/// `left` pill plus the off-budget note, shown under "Spent this month".
+class _SpendFooter extends StatelessWidget {
+  const _SpendFooter({required this.dashboard});
+
+  final HomeDashboard dashboard;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final overBudget = dashboard.budgetLimit > 0 &&
+        dashboard.currentSpend > dashboard.budgetLimit;
+    final pillColor = overBudget
+        ? scheme.error
+        : dashboard.leftover > 0
+            ? scheme.primary
+            : scheme.onSurfaceVariant;
+    final pillIcon = overBudget
+        ? Icons.warning_amber_rounded
+        : Icons.account_balance_wallet_outlined;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: pillColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(pillIcon, size: 15, color: pillColor),
+                const SizedBox(width: 6),
+                CurrencyText(
+                  amount: dashboard.leftover,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: pillColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  'left',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: pillColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        // Spending on off-budget budgets sits outside the monthly ceiling, so
+        // it is shown here instead of inflating 'Spent this month'.
+        if (dashboard.offBudgetSpend > 0) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Text(
+                'Off-budget: ',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              CurrencyText(
+                amount: dashboard.offBudgetSpend,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }
@@ -270,14 +424,29 @@ class _AnalyticsSplit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // The desktop canvas has room for a larger legend than the mobile card.
+    final labelStyle = theme.textTheme.bodyLarge;
+    final emphasisStyle = theme.textTheme.titleSmall?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
     final breakdown = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        CategoryPieChart(slices: _buildSlices(dashboard, categories)),
+        CategoryPieChart(
+          slices: _buildSlices(dashboard, categories),
+          legendLabelStyle: labelStyle,
+          legendValueStyle: emphasisStyle,
+          chartSize: 180,
+          legendRowPadding: 5,
+        ),
         const SizedBox(height: 16),
         CategoryRanking(
           spending: dashboard.categorySpending,
           categories: categories,
+          labelStyle: labelStyle,
+          amountStyle: emphasisStyle,
+          shareStyle: theme.textTheme.labelLarge,
         ),
       ],
     );

@@ -12,10 +12,22 @@ class CategoryRanking extends StatelessWidget {
     super.key,
     required this.spending,
     required this.categories,
+    this.labelStyle,
+    this.amountStyle,
+    this.shareStyle,
   });
 
   final List<HomeCategorySpend> spending;
   final Map<String, Category> categories;
+
+  /// Category name style; defaults to the mobile `bodyMedium`.
+  final TextStyle? labelStyle;
+
+  /// Amount style; defaults to the mobile `labelLarge`.
+  final TextStyle? amountStyle;
+
+  /// Percentage style; defaults to the mobile `labelSmall`.
+  final TextStyle? shareStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -34,9 +46,10 @@ class CategoryRanking extends StatelessWidget {
           if (spending.isEmpty)
             Text(
               'No spending recorded this month.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             )
           else
             for (var index = 0; index < spending.length; index++) ...[
@@ -46,6 +59,9 @@ class CategoryRanking extends StatelessWidget {
                 item: spending[index],
                 category: categories[spending[index].categoryId],
                 share: total <= 0 ? 0 : spending[index].amount / total,
+                labelStyle: labelStyle,
+                amountStyle: amountStyle,
+                shareStyle: shareStyle,
               ),
             ],
         ],
@@ -60,12 +76,18 @@ class _RankingRow extends StatelessWidget {
     required this.item,
     required this.category,
     required this.share,
+    required this.labelStyle,
+    required this.amountStyle,
+    required this.shareStyle,
   });
 
   final int rank;
   final HomeCategorySpend item;
   final Category? category;
   final double share;
+  final TextStyle? labelStyle;
+  final TextStyle? amountStyle;
+  final TextStyle? shareStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -84,9 +106,10 @@ class _RankingRow extends StatelessWidget {
               width: 22,
               child: Text(
                 '$rank',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                style: Theme.of(context)
+                    .textTheme
+                    .labelLarge
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
             CircleAvatar(
@@ -104,20 +127,19 @@ class _RankingRow extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: Theme.of(context).textTheme.bodyMedium,
+                style: labelStyle ?? Theme.of(context).textTheme.bodyMedium,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             Text(
               '${(share * 100).toStringAsFixed(0)}%',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+              style: (shareStyle ?? Theme.of(context).textTheme.labelSmall)
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(width: 12),
             CurrencyText(
               amount: item.amount,
-              style: Theme.of(context).textTheme.labelLarge,
+              style: amountStyle ?? Theme.of(context).textTheme.labelLarge,
             ),
           ],
         ),

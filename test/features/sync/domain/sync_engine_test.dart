@@ -12,6 +12,19 @@ void main() {
     };
   }
 
+  Map<String, String> tombstone(
+    String tableName,
+    String recordId,
+    String updatedAt,
+  ) {
+    return {
+      'id': '$tableName:$recordId',
+      'tableName': tableName,
+      'recordId': recordId,
+      'updatedAt': updatedAt,
+    };
+  }
+
   group('mergeRows', () {
     test('keeps rows that only exist locally', () {
       final merged = engine.mergeRows(
@@ -160,6 +173,135 @@ void main() {
       );
 
       expect(conflicts, isEmpty);
+    });
+
+    test('a tombstoned row is not reported as a conflict', () {
+      final conflicts = engine.detectConflicts(
+        [row('a', '2024-01-01T00:00:00Z', name: 'local-a')],
+        [row('a', '2024-02-01T00:00:00Z', name: 'remote-a')],
+        'id',
+        fileName: 'budgets.csv',
+        tableName: 'budgets.csv',
+        tombstones: [
+          tombstone('budgets.csv', 'a', '2024-03-01T00:00:00Z'),
+        ],
+      );
+
+      expect(conflicts, isEmpty);
+    });
+
+    test('a tombstone for another table does not hide a conflict', () {
+      final conflicts = engine.detectConflicts(
+        [row('a', '2024-01-01T00:00:00Z', name: 'local-a')],
+        [row('a', '2024-02-01T00:00:00Z', name: 'remote-a')],
+        'id',
+        fileName: 'expenses.csv',
+        tableName: 'expenses.csv',
+        tombstones: [
+          tombstone('budgets.csv', 'a', '2024-03-01T00:00:00Z'),
+        ],
+      );
+
+      expect(conflicts, hasLength(1));
+    });
+
+    test('a row edited after its delete still reports a conflict', () {
+      final conflicts = engine.detectConflicts(
+        [row('a', '2024-04-01T00:00:00Z', name: 'local-a')],
+        [row('a', '2024-02-01T00:00:00Z', name: 'remote-a')],
+        'id',
+        fileName: 'budgets.csv',
+        tableName: 'budgets.csv',
+        tombstones: [
+          tombstone('budgets.csv', 'a', '2024-03-01T00:00:00Z'),
+        ],
+      );
+
+      expect(conflicts, hasLength(1));
+    });
+  });
+
+  group('filterTombstoned', () {
+    test('drops a row whose tombstone is newer', () {
+      final filtered = engine.filterTombstoned(
+        {
+          'a': row('a', '2024-01-01T00:00:00Z'),
+          'b': row('b', '2024-01-01T00:00:00Z'),
+        },
+        tableName: 'budgets.csv',
+        tombstones: [tombstone('budgets.csv', 'a', '2024-02-01T00:00:00Z')],
+      );
+
+      expect(filtered.keys, ['b']);
+    });
+
+    test('drops a row when the tombstone is the same instant', () {
+      const timestamp = '2024-01-01T00:00:00Z';
+      final filtered = engine.filterTombstoned(
+        {'a': row('a', timestamp)},
+        tableName: 'budgets.csv',
+        tombstones: [tombstone('budgets.csv', 'a', timestamp)],
+      );
+
+      expect(filtered, isEmpty);
+    });
+
+    test('keeps a row edited after the delete', () {
+      final filtered = engine.filterTombstoned(
+        {'a': row('a', '2024-03-01T00:00:00Z', name: 'edited')},
+        tableName: 'budgets.csv',
+        tombstones: [tombstone('budgets.csv', 'a', '2024-02-01T00:00:00Z')],
+      );
+
+      expect(filtered['a']!['name'], 'edited');
+    });
+
+    test('ignores tombstones for other tables', () {
+      final filtered = engine.filterTombstoned(
+        {'a': row('a', '2024-01-01T00:00:00Z')},
+        tableName: 'expenses.csv',
+        tombstones: [tombstone('budgets.csv', 'a', '2024-02-01T00:00:00Z')],
+      );
+
+      expect(filtered.keys, ['a']);
+    });
+
+    test('returns the rows untouched when there are no tombstones', () {
+      final merged = {'a': row('a', '2024-01-01T00:00:00Z')};
+      final filtered = engine.filterTombstoned(
+        merged,
+        tableName: 'budgets.csv',
+        tombstones: const [],
+      );
+
+      expect(filtered.keys, ['a']);
+    });
+
+    test('uses the newest tombstone when a record was deleted twice', () {
+      // The row is newer than the first delete but older than the second one.
+      final filtered = engine.filterTombstoned(
+        {'a': row('a', '2024-01-20T00:00:00Z')},
+        tableName: 'budgets.csv',
+        tombstones: [
+          tombstone('budgets.csv', 'a', '2024-01-15T00:00:00Z'),
+          tombstone('budgets.csv', 'a', '2024-02-01T00:00:00Z'),
+        ],
+      );
+
+      expect(filtered, isEmpty);
+    });
+
+    test('honours a custom id column', () {
+      final filtered = engine.filterTombstoned(
+        {
+          'k1': {'key': 'k1', 'updatedAt': '2024-01-01T00:00:00Z'},
+        },
+        tableName: 'budgets.csv',
+        tombstones: [tombstone('budgets.csv', 'k1', '2024-02-01T00:00:00Z')],
+        idColumn: 'key',
+      );
+
+      expect(filtered, isEmpty);
     });
   });
 }

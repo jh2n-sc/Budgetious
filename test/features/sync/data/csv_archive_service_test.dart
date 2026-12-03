@@ -78,6 +78,8 @@ void main() {
         .thenAnswer((_) async => fileFor('leftovers.csv'));
     when(() => paths.budgetCreditsFile())
         .thenAnswer((_) async => fileFor('budget_credits.csv'));
+    when(() => paths.deletedRecordsFile())
+        .thenAnswer((_) async => fileFor(deletedRecordsFileName));
   });
 
   tearDown(() async {
@@ -348,6 +350,122 @@ void main() {
       expect(summary.counts.containsKey('savings.csv'), isFalse);
       final rows = await store.readAll(fileFor('savings.csv'));
       expect(rows.single['name'], 'Keep');
+    });
+
+    test('a merge import respects local tombstones', () async {
+      await writeCsv(deletedRecordsFileName, CsvSchema.deletedRecordColumns, [
+        {
+          'id': 'budgets.csv:b1',
+          'tableName': 'budgets.csv',
+          'recordId': 'b1',
+          'updatedAt': '2026-05-02T00:00:00Z',
+        },
+      ]);
+      final bundle = codec.decode(
+        codec.encode(
+          tables: {
+            'budgets.csv': (
+              headers: CsvSchema.budgetColumns,
+              rows: [
+                {
+                  'id': 'b1',
+                  'name': 'Deleted elsewhere',
+                  'updatedAt': '2026-05-01T00:00:00Z',
+                },
+                {
+                  'id': 'b2',
+                  'name': 'New',
+                  'updatedAt': '2026-05-01T00:00:00Z',
+                },
+              ],
+            ),
+          },
+        ),
+      );
+
+      await buildService(_FakeBundlePicker()).applyImportedBundle(bundle);
+
+      final rows = await store.readAll(fileFor('budgets.csv'));
+      expect(rows.map((row) => row['id']), ['b2']);
+    });
+
+    test('a merge import also applies tombstones from the bundle', () async {
+      await writeCsv('budgets.csv', CsvSchema.budgetColumns, [
+        {
+          'id': 'b1',
+          'name': 'Stale',
+          'updatedAt': '2026-05-01T00:00:00Z',
+        },
+      ]);
+      final bundle = codec.decode(
+        codec.encode(
+          tables: {
+            'budgets.csv': (
+              headers: CsvSchema.budgetColumns,
+              rows: [
+                {
+                  'id': 'b1',
+                  'name': 'Stale',
+                  'updatedAt': '2026-05-01T00:00:00Z',
+                },
+              ],
+            ),
+            deletedRecordsFileName: (
+              headers: CsvSchema.deletedRecordColumns,
+              rows: [
+                {
+                  'id': 'budgets.csv:b1',
+                  'tableName': 'budgets.csv',
+                  'recordId': 'b1',
+                  'updatedAt': '2026-05-03T00:00:00Z',
+                },
+              ],
+            ),
+          },
+        ),
+      );
+
+      await buildService(_FakeBundlePicker()).applyImportedBundle(bundle);
+
+      expect(await store.readAll(fileFor('budgets.csv')), isEmpty);
+      expect(
+        await store.readAll(fileFor(deletedRecordsFileName)),
+        hasLength(1),
+      );
+    });
+
+    test('replace clears local tombstones when the bundle has none', () async {
+      await writeCsv(deletedRecordsFileName, CsvSchema.deletedRecordColumns, [
+        {
+          'id': 'budgets.csv:b1',
+          'tableName': 'budgets.csv',
+          'recordId': 'b1',
+          'updatedAt': '2026-05-02T00:00:00Z',
+        },
+      ]);
+      final bundle = codec.decode(
+        codec.encode(
+          tables: {
+            'budgets.csv': (
+              headers: CsvSchema.budgetColumns,
+              rows: [
+                {
+                  'id': 'b1',
+                  'name': 'Restored',
+                  'updatedAt': '2026-05-01T00:00:00Z',
+                },
+              ],
+            ),
+          },
+        ),
+      );
+
+      await buildService(_FakeBundlePicker())
+          .applyImportedBundle(bundle, replaceExisting: true);
+
+      final tombstones = await store.readAll(fileFor(deletedRecordsFileName));
+      expect(tombstones, isEmpty);
+      expect(await store.readAll(fileFor('budgets.csv')), hasLength(1));
     });
   });
 }

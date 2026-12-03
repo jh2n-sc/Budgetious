@@ -79,6 +79,13 @@ final availableLeftoverProvider = FutureProvider<double>((ref) async {
     return 0;
   }
 
+  // Off-budget expenses are tracked outside the monthly ceiling, so they must
+  // never eat into the monthly leftover that gets rolled over.
+  final offBudgetIds = <String>{
+    for (final budget in budgets)
+      if (budget.type == BudgetType.offBudget) budget.id,
+  };
+
   final ceiling = monthlyBudgets.fold<double>(
     0,
     (total, budget) => total + budget.amount,
@@ -115,6 +122,10 @@ final availableLeftoverProvider = FutureProvider<double>((ref) async {
     for (final expense in expenses) {
       if (!expense.spentAt.isBefore(month) &&
           expense.spentAt.isBefore(nextMonth)) {
+        if (expense.budgetId != null &&
+            offBudgetIds.contains(expense.budgetId)) {
+          continue;
+        }
         spent += expense.amount;
       }
     }

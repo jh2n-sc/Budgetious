@@ -48,8 +48,20 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
     final dashboard = ref.watch(homeDashboardProvider);
     final categories =
         ref.watch(categoryListProvider).valueOrNull ?? const <Category>[];
-    final categoryIndex = {
+    // The dashboard buckets off-budget spend under a synthetic category id, so
+    // the pie chart and the ranking need a matching entry. The progress chart
+    // reads `categoryListProvider` directly, so this entry never leaks into its
+    // category dropdown.
+    final categoryIndex = <String, Category>{
       for (final category in categories) category.id: category,
+      HomeDashboard.offBudgetCategoryId: Category(
+        id: HomeDashboard.offBudgetCategoryId,
+        name: 'Off-budget',
+        colorValue: 0xFF8A5A44,
+        createdAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        icon: 'savings',
+      ),
     };
 
     return Scaffold(

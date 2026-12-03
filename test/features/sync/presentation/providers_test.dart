@@ -1,9 +1,12 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/secure_storage/secure_token_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/features/budgets/data/budget_repository.dart';
+import 'package:budgetious/features/budgets/domain/budget.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart'
     show
         budgetCreditsProvider,
@@ -28,6 +31,7 @@ import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:budgetious/features/sync/data/remote_csv_store.dart';
 import 'package:budgetious/features/sync/data/sync_bundle_codec.dart';
+import 'package:budgetious/features/sync/data/sync_tables.dart';
 import 'package:budgetious/features/sync/domain/cloud_provider.dart';
 import 'package:budgetious/features/sync/domain/sync_status.dart';
 import 'package:budgetious/features/sync/presentation/providers.dart';
@@ -44,6 +48,16 @@ class MockSecureTokenStore extends Mock implements SecureTokenStore {}
 class MockRemoteCsvStore extends Mock implements RemoteCsvStore {}
 
 class MockBackupService extends Mock implements BackupService {}
+
+/// [StoragePaths] backed by a temp directory instead of `path_provider`.
+class _TempStoragePaths extends StoragePaths {
+  _TempStoragePaths(this.directory);
+
+  final Directory directory;
+
+  @override
+  Future<Directory> dataDir() async => directory;
+}
 
 class _FixedSettingsController extends SettingsController {
   _FixedSettingsController(this.settings);
@@ -97,6 +111,8 @@ void main() {
         .thenAnswer((_) async => File('/tmp/leftovers.csv'));
     when(() => storagePaths.budgetCreditsFile())
         .thenAnswer((_) async => File('/tmp/budget_credits.csv'));
+    when(() => storagePaths.deletedRecordsFile())
+        .thenAnswer((_) async => File('/tmp/deleted_records.csv'));
     when(() => remoteStore.download(any())).thenAnswer((_) async => const []);
     when(
       () => remoteStore.upload(any(), any(), any()),
@@ -117,11 +133,13 @@ void main() {
   ProviderContainer buildContainer(
     AppSettings settings, {
     List<Override> extraOverrides = const [],
+    CsvStore? store,
+    StoragePaths? paths,
   }) {
     return ProviderContainer(
       overrides: [
-        csvStoreProvider.overrideWithValue(csvStore),
-        storagePathsProvider.overrideWithValue(storagePaths),
+        csvStoreProvider.overrideWithValue(store ?? csvStore),
+        storagePathsProvider.overrideWithValue(paths ?? storagePaths),
         secureTokenStoreProvider.overrideWithValue(tokenStore),
         remoteCsvStoreProvider.overrideWithValue(remoteStore),
         backupServiceProvider.overrideWithValue(backupService),
@@ -454,6 +472,234 @@ void main() {
 
     expect(written.keys, contains('savings_transactions.csv'));
     expect(written.keys, contains('budget_credits.csv'));
-    expect(written.keys.length, 8);
+    expect(written.keys.length, 9);
+    expect(written.keys, contains(deletedRecordsFileName));
+  });
+
+  group('sync tombstones', () {
+    late Directory tempDir;
+    late _TempStoragePaths tempPaths;
+    late CsvStore realStore;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('sync_tombstone_test_');
+      tempPaths = _TempStoragePaths(tempDir);
+      realStore = CsvStore();
+    });
+
+    tearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    Budget budget({String id = 'b1', DateTime? updatedAt}) => Budget(
+          id: id,
+          name: 'Food',
+          categoryId: 'cat-1',
+          amount: 100,
+          periodStart: DateTime.utc(2020, 1, 1),
+          periodEnd: DateTime.utc(2020, 1, 31),
+          createdAt: DateTime.utc(2020, 1, 1),
+          updatedAt: updatedAt ?? DateTime.utc(2020, 1, 2),
+        );
+
+    Future<List<Map<String, String>>> readTable(String fileName) =>
+        realStore.readAll(File('${tempDir.path}/$fileName'));
+
+    Future<void> writeTable(
+      String fileName,
+      List<String> headers,
+      List<Map<String, String>> rows,
+    ) =>
+        realStore.writeAll(File('${tempDir.path}/$fileName'), headers, rows);
+
+    ProviderContainer buildRealContainer() => buildContainer(
+          const AppSettings(backupBeforeSync: false),
+          store: realStore,
+          paths: tempPaths,
+        );
+
+    void stubRemoteBundle(
+      Map<String, ({List<String> headers, List<Map<String, String>> rows})>
+          tables,
+    ) {
+      final bytes = const SyncBundleCodec().encode(tables: tables);
+      when(() => remoteStore.downloadBundle(SyncBundleCodec.bundleFileName))
+          .thenAnswer((_) async => RemoteBundleDownload(bytes: bytes));
+    }
+
+    Map<String, List<Map<String, String>>> captureUpload() {
+      final uploaded = <String, List<Map<String, String>>>{};
+      when(() => remoteStore.uploadBundle(any(), any())).thenAnswer((
+        invocation,
+      ) async {
+        final bytes = invocation.positionalArguments[1] as Uint8List;
+        final bundle = const SyncBundleCodec().decode(bytes);
+        uploaded
+          ..clear()
+          ..addAll(bundle.tables);
+        return const RemoteBundleMetadata(revision: 'rev');
+      });
+      return uploaded;
+    }
+
+    test('a deleted budget stays deleted and is stripped from the upload',
+        () async {
+      final repository = BudgetRepository(store: realStore, paths: tempPaths);
+      await repository.saveBudget(budget());
+      await repository.deleteBudget('b1');
+      expect(await readTable('budgets.csv'), isEmpty);
+
+      // The remote bundle still holds the budget that was just deleted.
+      stubRemoteBundle({
+        'budgets.csv': (
+          headers: CsvSchema.budgetColumns,
+          rows: [
+            {
+              'id': 'b1',
+              'name': 'Food',
+              'updatedAt': '2020-01-02T00:00:00.000Z',
+            },
+          ],
+        ),
+      });
+      final uploaded = captureUpload();
+
+      final container = buildRealContainer();
+      addTearDown(container.dispose);
+      await container.read(syncControllerProvider.notifier).syncNow();
+
+      expect(
+        await readTable('budgets.csv'),
+        isEmpty,
+        reason: 'the sync must not resurrect a deleted budget',
+      );
+      expect(uploaded['budgets.csv'], isEmpty);
+      final tombstones = await readTable(deletedRecordsFileName);
+      expect(
+        tombstones.map((row) => row['id']),
+        contains('budgets.csv:b1'),
+      );
+      expect(uploaded[deletedRecordsFileName], isNotEmpty);
+      expect(container.read(syncControllerProvider).status, SyncStatus.synced);
+    });
+
+    test('a remote tombstone deletes an older local budget', () async {
+      await writeTable('budgets.csv', CsvSchema.budgetColumns, [
+        {
+          'id': 'b1',
+          'name': 'Stale',
+          'updatedAt': '2020-01-02T00:00:00.000Z',
+        },
+      ]);
+      stubRemoteBundle({
+        'budgets.csv': (
+          headers: CsvSchema.budgetColumns,
+          rows: [
+            {
+              'id': 'b1',
+              'name': 'Stale',
+              'updatedAt': '2020-01-02T00:00:00.000Z',
+            },
+          ],
+        ),
+        deletedRecordsFileName: (
+          headers: CsvSchema.deletedRecordColumns,
+          rows: [
+            {
+              'id': 'budgets.csv:b1',
+              'tableName': 'budgets.csv',
+              'recordId': 'b1',
+              'updatedAt': '2021-01-01T00:00:00.000Z',
+            },
+          ],
+        ),
+      });
+      final uploaded = captureUpload();
+
+      final container = buildRealContainer();
+      addTearDown(container.dispose);
+      await container.read(syncControllerProvider.notifier).syncNow();
+
+      expect(await readTable('budgets.csv'), isEmpty);
+      expect(uploaded['budgets.csv'], isEmpty);
+      expect(
+        await readTable(deletedRecordsFileName),
+        hasLength(1),
+        reason: 'the remote tombstone is merged into the local file',
+      );
+    });
+
+    test('an edit newer than the tombstone survives', () async {
+      await writeTable('budgets.csv', CsvSchema.budgetColumns, [
+        {
+          'id': 'b1',
+          'name': 'Renamed',
+          'updatedAt': '2022-01-01T00:00:00.000Z',
+        },
+      ]);
+      stubRemoteBundle({
+        deletedRecordsFileName: (
+          headers: CsvSchema.deletedRecordColumns,
+          rows: [
+            {
+              'id': 'budgets.csv:b1',
+              'tableName': 'budgets.csv',
+              'recordId': 'b1',
+              'updatedAt': '2021-01-01T00:00:00.000Z',
+            },
+          ],
+        ),
+      });
+
+      final container = buildRealContainer();
+      addTearDown(container.dispose);
+      await container.read(syncControllerProvider.notifier).syncNow();
+
+      final budgets = await readTable('budgets.csv');
+      expect(budgets, hasLength(1));
+      expect(budgets.single['name'], 'Renamed');
+    });
+
+    test('a delete is not reported as a conflict', () async {
+      await writeTable('budgets.csv', CsvSchema.budgetColumns, [
+        {
+          'id': 'b1',
+          'name': 'Local',
+          'updatedAt': '2020-01-02T00:00:00.000Z',
+        },
+      ]);
+      stubRemoteBundle({
+        'budgets.csv': (
+          headers: CsvSchema.budgetColumns,
+          rows: [
+            {
+              'id': 'b1',
+              'name': 'Remote',
+              'updatedAt': '2020-01-03T00:00:00.000Z',
+            },
+          ],
+        ),
+      });
+      await writeTable(deletedRecordsFileName, CsvSchema.deletedRecordColumns, [
+        {
+          'id': 'budgets.csv:b1',
+          'tableName': 'budgets.csv',
+          'recordId': 'b1',
+          'updatedAt': '2021-01-01T00:00:00.000Z',
+        },
+      ]);
+      captureUpload();
+
+      final container = buildRealContainer();
+      addTearDown(container.dispose);
+      await container.read(syncControllerProvider.notifier).syncNow();
+
+      final state = container.read(syncControllerProvider);
+      expect(state.conflicts, isEmpty);
+      expect(state.message, isNull);
+      expect(await readTable('budgets.csv'), isEmpty);
+    });
   });
 }

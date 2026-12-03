@@ -84,10 +84,19 @@ class HomeDashboard {
     required this.budgetLimit,
     required this.currentSpend,
     required this.lastSpend,
+    required this.offBudgetSpend,
     required this.categorySpending,
     required this.budgets,
     required this.expenses,
-  });
+    required Set<String> offBudgetIds,
+  }) : _offBudgetIds = offBudgetIds;
+
+  /// Synthetic category id that buckets spending on off-budget budgets.
+  ///
+  /// Off-budget budgets are outside the monthly ceiling, so their expenses are
+  /// excluded from [currentSpend], [lastSpend], [leftover] and every progress
+  /// series, yet they still deserve a row in the category breakdown.
+  static const String offBudgetCategoryId = '__off_budget__';
 
   factory HomeDashboard.from({
     required DateTime now,
@@ -135,17 +144,33 @@ class HomeDashboard {
       (total, budget) => total + budget.amount,
     );
 
+    final offBudgetIds = <String>{
+      for (final budget in budgets)
+        if (budget.type == BudgetType.offBudget) budget.id,
+    };
+
     var currentSpend = 0.0;
     var lastSpend = 0.0;
+    var offBudgetSpend = 0.0;
     final spendingByCategory = <String, double>{};
 
     for (final expense in expenses) {
+      final offBudget =
+          expense.budgetId != null && offBudgetIds.contains(expense.budgetId);
       if (_isWithin(expense.spentAt, currentStart, currentEnd)) {
-        currentSpend += expense.amount;
-        spendingByCategory[expense.categoryId] =
-            (spendingByCategory[expense.categoryId] ?? 0) + expense.amount;
+        if (offBudget) {
+          offBudgetSpend += expense.amount;
+          spendingByCategory[offBudgetCategoryId] =
+              (spendingByCategory[offBudgetCategoryId] ?? 0) + expense.amount;
+        } else {
+          currentSpend += expense.amount;
+          spendingByCategory[expense.categoryId] =
+              (spendingByCategory[expense.categoryId] ?? 0) + expense.amount;
+        }
       } else if (_isWithin(expense.spentAt, lastStart, lastEnd)) {
-        lastSpend += expense.amount;
+        if (!offBudget) {
+          lastSpend += expense.amount;
+        }
       }
     }
 
@@ -171,9 +196,11 @@ class HomeDashboard {
       budgetLimit: budgetLimit,
       currentSpend: currentSpend,
       lastSpend: lastSpend,
+      offBudgetSpend: offBudgetSpend,
       categorySpending: categorySpending,
       budgets: monthBudgets,
       expenses: expenses,
+      offBudgetIds: offBudgetIds,
     );
   }
 
@@ -213,7 +240,18 @@ class HomeDashboard {
   final double currentSpend;
   final double lastSpend;
 
+  /// Current-month spend booked against off-budget budgets.
+  ///
+  /// Tracked separately because it never counts toward [budgetLimit],
+  /// [leftover] or the progress series.
+  final double offBudgetSpend;
+
+  /// Ids of every off-budget budget, used to classify expenses.
+  final Set<String> _offBudgetIds;
+
   /// Current-month spend per category, highest first.
+  ///
+  /// Spend on off-budget budgets is grouped under [offBudgetCategoryId].
   final List<HomeCategorySpend> categorySpending;
 
   final List<Budget> budgets;
@@ -248,6 +286,12 @@ class HomeDashboard {
     final lastByDay = List<double>.filled(daysInLastMonth, 0);
 
     for (final expense in expenses) {
+      // Off-budget spending is outside the monthly ceiling, so it never feeds
+      // the cumulative lines, the pace or the projection.
+      if (expense.budgetId != null &&
+          _offBudgetIds.contains(expense.budgetId)) {
+        continue;
+      }
       if (categoryId != null && expense.categoryId != categoryId) {
         continue;
       }

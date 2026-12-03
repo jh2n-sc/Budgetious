@@ -31,9 +31,11 @@ void main() {
     required String categoryId,
     required double amount,
     required DateTime spentAt,
+    String? budgetId,
   }) {
     return Expense(
       id: id,
+      budgetId: budgetId,
       categoryId: categoryId,
       amount: amount,
       spentAt: spentAt,
@@ -513,6 +515,145 @@ void main() {
     test('monthStartDay is exposed clamped', () {
       expect(buildWithStartDay().monthStartDay, 25);
       expect(buildWithStartDay(monthStartDay: 99).monthStartDay, 31);
+    });
+  });
+
+  group('off-budget expenses', () {
+    final offBudgetBudget = budget(
+      id: 'off-budget',
+      categoryId: 'cat-food',
+      amount: 500,
+      start: DateTime(2026, 3, 1),
+      end: DateTime(2026, 3, 31),
+    ).copyWith(type: BudgetType.offBudget);
+
+    final offBudgetExpense = expense(
+      id: 'off-1',
+      categoryId: 'cat-food',
+      amount: 250,
+      spentAt: DateTime(2026, 3, 5),
+      budgetId: 'off-budget',
+    );
+
+    final lastMonthOffBudgetExpense = expense(
+      id: 'off-2',
+      categoryId: 'cat-food',
+      amount: 175,
+      spentAt: DateTime(2026, 2, 10),
+      budgetId: 'off-budget',
+    );
+
+    final onBudgetExpense = expense(
+      id: 'on-1',
+      categoryId: 'cat-food',
+      amount: 100,
+      spentAt: DateTime(2026, 3, 2),
+    );
+
+    HomeDashboard build() => HomeDashboard.from(
+          now: now,
+          today: DateTime(2026, 3, 15),
+          budgets: [...budgets, offBudgetBudget],
+          expenses: [
+            onBudgetExpense,
+            offBudgetExpense,
+            lastMonthOffBudgetExpense,
+            expense(
+              id: 'on-2',
+              categoryId: 'cat-food',
+              amount: 60,
+              spentAt: DateTime(2026, 2, 11),
+            ),
+          ],
+        );
+
+    test('do not count toward current spend, last spend or leftover', () {
+      final dashboard = build();
+
+      expect(dashboard.budgetLimit, 1400);
+      expect(dashboard.currentSpend, 100);
+      expect(dashboard.lastSpend, 60);
+      expect(dashboard.leftover, 1300);
+      expect(dashboard.offBudgetSpend, 250);
+    });
+
+    test('are grouped under their own category bucket', () {
+      final dashboard = build();
+
+      expect(dashboard.categorySpending, hasLength(2));
+      expect(
+        dashboard.categorySpending.first.categoryId,
+        HomeDashboard.offBudgetCategoryId,
+      );
+      expect(dashboard.categorySpending.first.amount, 250);
+      expect(dashboard.categorySpending.last.categoryId, 'cat-food');
+      expect(dashboard.categorySpending.last.amount, 100);
+    });
+
+    test('are excluded from the unfiltered progress series', () {
+      final series = build().progressFor(null);
+
+      expect(series.budgetLimit, 1400);
+      expect(series.currentCumulative.length, 31);
+      // Only the on-budget expense counts, on day 2 (index 1).
+      expect(series.currentCumulative[1], 100);
+      expect(series.currentCumulative.last, 100);
+      expect(series.lastCumulative.last, 60);
+      expect(series.dailyPace, closeTo(100 / 15, 1e-9));
+      expect(series.projectedTotal, closeTo((100 / 15) * 31, 1e-9));
+    });
+
+    test('are excluded from a category-filtered progress series', () {
+      final series = build().progressFor('cat-food');
+
+      expect(series.currentCumulative.last, 100);
+      expect(series.lastCumulative.last, 60);
+      expect(series.dailyPace, closeTo(100 / 15, 1e-9));
+      expect(series.projectedTotal, closeTo((100 / 15) * 31, 1e-9));
+    });
+
+    test('an expense pointing at a monthly budget still counts', () {
+      final dashboard = HomeDashboard.from(
+        now: now,
+        budgets: [...budgets, offBudgetBudget],
+        expenses: [
+          expense(
+            id: 'linked-monthly',
+            categoryId: 'cat-food',
+            amount: 40,
+            spentAt: DateTime(2026, 3, 3),
+            budgetId: 'food',
+          ),
+        ],
+      );
+
+      expect(dashboard.currentSpend, 40);
+      expect(dashboard.offBudgetSpend, 0);
+      expect(
+        dashboard.categorySpending.single.categoryId,
+        'cat-food',
+      );
+    });
+
+    test('no off-budget budgets means no off-budget bucket', () {
+      final dashboard = HomeDashboard.from(
+        now: now,
+        budgets: budgets,
+        expenses: [
+          expense(
+            id: 'orphan',
+            categoryId: 'cat-food',
+            amount: 30,
+            spentAt: DateTime(2026, 3, 4),
+            budgetId: 'off-budget',
+          ),
+        ],
+      );
+
+      // The referenced budget is not in the list, so the expense is on-budget.
+      expect(dashboard.offBudgetSpend, 0);
+      expect(dashboard.currentSpend, 30);
+      expect(dashboard.categorySpending.single.amount, 30);
     });
   });
 }

@@ -47,8 +47,14 @@ Future<void> showAddExpenseSheet(
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    // Inset the whole sheet (surface + drag handle) below the phone's status
+    // bar / notch. Wrapping only the builder content in a SafeArea is not
+    // enough: the BottomSheet surface and its drag handle are painted above it.
+    useSafeArea: true,
     showDragHandle: true,
     builder: (sheetContext) => SafeArea(
+      // The top inset is already applied by `useSafeArea: true`.
+      top: false,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           16,

@@ -1,5 +1,18 @@
 abstract final class CsvSchema {
-  static const int schemaVersion = 6;
+  static const int schemaVersion = 7;
+
+  /// Tombstones for deleted records, so a delete survives a sync instead of
+  /// being resurrected by the remote copy of the row.
+  ///
+  /// `id` is the composite `'$tableName:$recordId'`; `updatedAt` is the
+  /// deletion time and is compared against a row's own `updatedAt` when
+  /// merging (`deleted_records.csv` itself is merged on `id`).
+  static const List<String> deletedRecordColumns = [
+    'id',
+    'tableName',
+    'recordId',
+    'updatedAt',
+  ];
 
   static const List<String> budgetColumns = [
     'id',

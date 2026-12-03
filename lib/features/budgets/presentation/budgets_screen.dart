@@ -183,6 +183,7 @@ class BudgetsScreen extends ConsumerWidget {
     return showModalBottomSheet<double>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
         child: Padding(
@@ -219,6 +220,7 @@ class BudgetsScreen extends ConsumerWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (sheetContext) => Padding(
         padding: EdgeInsets.only(

@@ -2,8 +2,17 @@ import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('schema version is 6', () {
-    expect(CsvSchema.schemaVersion, 6);
+  test('schema version is 7', () {
+    expect(CsvSchema.schemaVersion, 7);
+  });
+
+  test('deleted record columns match the tombstone layout', () {
+    expect(CsvSchema.deletedRecordColumns, [
+      'id',
+      'tableName',
+      'recordId',
+      'updatedAt',
+    ]);
   });
 
   test('budget columns match the canonical layout', () {

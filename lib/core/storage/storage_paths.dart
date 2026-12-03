@@ -55,6 +55,12 @@ class StoragePaths {
     return File('${dir.path}${Platform.pathSeparator}budget_credits.csv');
   }
 
+  /// Tombstones for deleted rows; synced so deletes propagate between devices.
+  Future<File> deletedRecordsFile() async {
+    final dir = await dataDir();
+    return File('${dir.path}${Platform.pathSeparator}deleted_records.csv');
+  }
+
   Future<File> metaFile() async {
     final dir = await dataDir();
     return File('${dir.path}${Platform.pathSeparator}meta.json');
@@ -89,6 +95,7 @@ class StoragePaths {
       await goalsFile(),
       await leftoversFile(),
       await budgetCreditsFile(),
+      await deletedRecordsFile(),
     ];
   }
 

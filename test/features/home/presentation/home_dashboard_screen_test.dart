@@ -52,9 +52,15 @@ void main() {
     );
   }
 
-  Expense expense(String categoryId, double amount, DateTime spentAt) {
+  Expense expense(
+    String categoryId,
+    double amount,
+    DateTime spentAt, {
+    String? budgetId,
+  }) {
     return Expense(
       id: '${categoryId}_${spentAt.day}_$amount',
+      budgetId: budgetId,
       categoryId: categoryId,
       amount: amount,
       spentAt: spentAt,
@@ -301,5 +307,41 @@ void main() {
     final appBarBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
     final monthTop = tester.getTopLeft(find.text('March 2026')).dy;
     expect(monthTop, greaterThanOrEqualTo(appBarBottom));
+  });
+
+  testWidgets('off-budget spending is excluded from the monthly total', (
+    tester,
+  ) async {
+    final offBudgetBudget = budget(
+      id: 'off-budget',
+      categoryId: 'cat-food',
+      amount: 500,
+    ).copyWith(type: BudgetType.offBudget);
+    final container = containerWith(
+      [
+        expense('cat-food', 400, DateTime(2026, 3, 10)),
+        expense('cat-food', 250, DateTime(2026, 3, 12), budgetId: 'off-budget'),
+      ],
+      monthBudgets: [...budgets(), offBudgetBudget],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    // The ceiling stays at the monthly budgets and the off-budget expense does
+    // not inflate 'Spent this month' or reduce the leftover.
+    expect(find.text(r'$1,400.00'), findsOneWidget);
+    expect(find.text(r'$400.00'), findsOneWidget);
+    expect(find.text(r'$1,000.00'), findsOneWidget);
+
+    // The off-budget amount is surfaced as its own summary caption.
+    expect(find.text('Off-budget: '), findsOneWidget);
+    expect(find.text(r'$250.00'), findsWidgets);
+
+    await tester.scrollUntilVisible(find.byType(CategoryRanking), 300);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Off-budget'), findsWidgets);
   });
 }

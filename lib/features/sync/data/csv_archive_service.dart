@@ -103,7 +103,7 @@ class BundleImportSummary {
 }
 
 /// Exports and imports the whole app as a single `budgetious_sync.zip`
-/// containing all eight synced CSV tables plus a manifest.
+/// containing all nine synced CSV tables plus a manifest.
 ///
 /// Encoding/decoding is delegated to [SyncBundleCodec]; merges reuse
 /// [SyncEngine] so import behaves exactly like a cloud sync.
@@ -212,6 +212,24 @@ class AppDataArchiveService {
   }) async {
     await _snapshotBeforeImport();
 
+    // Tombstones are resolved first so a merge can suppress rows deleted on
+    // this device, even when the bundle was exported before the delete.
+    final tombstoneTable = syncedTables.firstWhere(
+      (table) => table.fileName == deletedRecordsFileName,
+    );
+    final tombstoneFile = await tombstoneTable.resolve(_paths);
+    final incomingTombstones = bundle.tables[deletedRecordsFileName];
+    final tombstones = replaceExisting
+        ? (incomingTombstones ?? const <Map<String, String>>[])
+        : _engine
+            .mergeRows(
+              await _store.readAll(tombstoneFile),
+              incomingTombstones ?? const [],
+              'id',
+            )
+            .values
+            .toList(growable: false);
+
     final counts = <String, int>{};
     for (final table in syncedTables) {
       final incoming = bundle.tables[table.fileName];
@@ -223,16 +241,33 @@ class AppDataArchiveService {
       final List<Map<String, String>> rows;
       if (replaceExisting) {
         rows = incoming;
+      } else if (table.fileName == deletedRecordsFileName) {
+        rows = tombstones;
       } else {
         final existing = await _store.readAll(file);
         rows = _engine
-            .mergeRows(existing, incoming, 'id')
+            .filterTombstoned(
+              _engine.mergeRows(existing, incoming, 'id'),
+              tableName: table.fileName,
+              tombstones: tombstones,
+            )
             .values
             .toList(growable: false);
       }
 
       await _store.writeAll(file, table.headers, rows);
       counts[table.fileName] = rows.length;
+    }
+
+    // Replacing every table with a bundle that carries no tombstones must not
+    // leave local tombstones behind: they would suppress the imported rows on
+    // the next sync.
+    if (replaceExisting && incomingTombstones == null) {
+      await _store.writeAll(
+        tombstoneFile,
+        tombstoneTable.headers,
+        const <Map<String, String>>[],
+      );
     }
 
     return BundleImportSummary(counts: counts);

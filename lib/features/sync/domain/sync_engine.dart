@@ -59,6 +59,50 @@ class SyncEngine {
     return merged;
   }
 
+  /// Drops [merged] rows that a tombstone says were deleted.
+  ///
+  /// A row survives only when it has no tombstone for its [tableName], or when
+  /// the row was edited strictly after it was deleted (so an edit made on
+  /// another device still comes back). A tombstone at least as new as the row
+  /// wins, which is what stops a hard-deleted row from being re-inserted by a
+  /// stale remote copy.
+  Map<String, Map<String, String>> filterTombstoned(
+    Map<String, Map<String, String>> merged, {
+    required String tableName,
+    required Iterable<Map<String, String>> tombstones,
+    String idColumn = 'id',
+  }) {
+    final deletedAt = <String, DateTime>{};
+    for (final tombstone in tombstones) {
+      if ((tombstone['tableName'] ?? '') != tableName) {
+        continue;
+      }
+      final recordId = tombstone['recordId'] ?? '';
+      if (recordId.isEmpty) {
+        continue;
+      }
+      final timestamp = _updatedAt(tombstone);
+      final existing = deletedAt[recordId];
+      if (existing == null || timestamp.isAfter(existing)) {
+        deletedAt[recordId] = timestamp;
+      }
+    }
+
+    if (deletedAt.isEmpty) {
+      return merged;
+    }
+
+    final survivors = <String, Map<String, String>>{};
+    merged.forEach((key, row) {
+      final id = row[idColumn] ?? key;
+      final tombstoneAt = deletedAt[id];
+      if (tombstoneAt == null || _updatedAt(row).isAfter(tombstoneAt)) {
+        survivors[key] = row;
+      }
+    });
+    return survivors;
+  }
+
   /// Surfaces the winner for a single conflicting row so the UI can show it.
   SyncConflict resolveConflict(
     Map<String, String> local,
@@ -82,11 +126,16 @@ class SyncEngine {
   }
 
   /// Rows present on both sides whose content differs, newest-first wins.
+  ///
+  /// Rows suppressed by a tombstone are not reported: a delete is not a
+  /// conflict, so passing the merged [tombstones] keeps the banner honest.
   List<SyncConflict> detectConflicts(
     List<Map<String, String>> local,
     List<Map<String, String>> remote,
     String idColumn, {
     String fileName = '',
+    String tableName = '',
+    Iterable<Map<String, String>> tombstones = const [],
   }) {
     final remoteById = <String, Map<String, String>>{};
     for (final row in remote) {
@@ -107,6 +156,14 @@ class SyncEngine {
       if (remoteRow == null || !_differs(localRow, remoteRow)) {
         continue;
       }
+      if (!_survivesTombstone(
+        localRow,
+        tableName: tableName,
+        idColumn: idColumn,
+        tombstones: tombstones,
+      )) {
+        continue;
+      }
 
       conflicts.add(
         resolveConflict(
@@ -119,6 +176,32 @@ class SyncEngine {
     }
 
     return conflicts;
+  }
+
+  /// Whether [row] is not suppressed by the tombstone matching its id.
+  bool _survivesTombstone(
+    Map<String, String> row, {
+    required String tableName,
+    required String idColumn,
+    required Iterable<Map<String, String>> tombstones,
+  }) {
+    final id = row[idColumn] ?? '';
+    if (id.isEmpty || tableName.isEmpty) {
+      return true;
+    }
+
+    for (final tombstone in tombstones) {
+      if ((tombstone['tableName'] ?? '') != tableName) {
+        continue;
+      }
+      if ((tombstone['recordId'] ?? '') != id) {
+        continue;
+      }
+      if (!_updatedAt(row).isAfter(_updatedAt(tombstone))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   static DateTime _updatedAt(Map<String, String> row) {

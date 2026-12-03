@@ -113,6 +113,28 @@ class SpendTrendCard extends StatelessWidget {
               ],
             ),
           ),
+          // Spending on off-budget budgets sits outside the monthly ceiling, so
+          // it is shown here instead of inflating 'Spent this month'.
+          if (dashboard.offBudgetSpend > 0) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Text(
+                  'Off-budget: ',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+                CurrencyText(
+                  amount: dashboard.offBudgetSpend,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

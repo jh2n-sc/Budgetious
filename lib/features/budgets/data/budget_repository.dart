@@ -1,8 +1,12 @@
 import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
+import 'package:budgetious/core/csv/deletion_tracker.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
 
 import '../domain/budget.dart';
+
+/// File name used for this table's tombstones in `deleted_records.csv`.
+const String _budgetsTable = 'budgets.csv';
 
 class BudgetRepository {
   BudgetRepository({required CsvStore store, required StoragePaths paths})
@@ -11,6 +15,8 @@ class BudgetRepository {
 
   final CsvStore _store;
   final StoragePaths _paths;
+
+  DeletionTracker get _tracker => DeletionTracker(store: _store, paths: _paths);
 
   Future<List<Budget>> fetchBudgets() async {
     final file = await _paths.budgetsFile();
@@ -66,6 +72,11 @@ class BudgetRepository {
     };
     byId[budget.id] = _rowFromBudget(budget);
     await _store.writeAll(file, CsvSchema.budgetColumns, byId.values.toList());
+    // Saving brings the budget back, so any older tombstone must go.
+    await _tracker.clearDeletion(
+      tableName: _budgetsTable,
+      recordId: budget.id,
+    );
   }
 
   /// Upserts every budget, used by CSV import. Rows sharing an id with an
@@ -81,6 +92,10 @@ class BudgetRepository {
       byId[budget.id] = _rowFromBudget(budget);
     }
     await _store.writeAll(file, CsvSchema.budgetColumns, byId.values.toList());
+    await _tracker.clearDeletions(
+      tableName: _budgetsTable,
+      recordIds: budgets.map((budget) => budget.id),
+    );
     return byId.values.map(_budgetFromRow).toList();
   }
 
@@ -117,6 +132,12 @@ class BudgetRepository {
     final rows = await _store.readAll(file);
     final remaining = rows.where((row) => row['id'] != id).toList();
     await _store.writeAll(file, CsvSchema.budgetColumns, remaining);
+    // The row is gone locally, so the sync merge needs a tombstone to stop the
+    // remote copy from resurrecting it.
+    await _tracker.recordDeletion(
+      tableName: _budgetsTable,
+      recordId: id,
+    );
   }
 
   Budget _budgetFromRow(Map<String, String> row) {

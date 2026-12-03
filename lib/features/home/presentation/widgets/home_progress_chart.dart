@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
@@ -107,11 +108,11 @@ class HomeProgressChart extends ConsumerWidget {
                         ? const Center(child: Text('No spending to chart yet'))
                         : CustomPaint(
                             key: const ValueKey('home-progress-chart'),
-                            painter: _ProgressChartPainter(
+                            painter: ProgressChartPainter(
                               series: series,
                               currencyCode: currencyCode,
-                              ceilingColor: scheme.secondary,
-                              goalColor: scheme.tertiary,
+                              ceilingColor: AppTheme.ceilingAccent(scheme),
+                              goalColor: AppTheme.goalAccent(scheme),
                               goalAmount: goalAmount,
                               currentColor: scheme.primary,
                               projectionColor: projectionColor,
@@ -131,8 +132,12 @@ class HomeProgressChart extends ConsumerWidget {
             spacing: 16,
             runSpacing: 8,
             children: [
-              _LegendItem(color: scheme.secondary, label: 'Budget ceiling'),
-              _LegendItem(color: scheme.tertiary, label: 'Monthly goal'),
+              _LegendItem(
+                color: AppTheme.ceilingAccent(scheme),
+                label: 'Budget ceiling',
+              ),
+              _LegendItem(
+                  color: AppTheme.goalAccent(scheme), label: 'Monthly goal'),
               _LegendItem(color: scheme.primary, label: 'This month'),
               if (dataSeries != null && dataSeries.hasProjection)
                 _LegendItem(
@@ -163,7 +168,7 @@ Color _projectionColor({
     return scheme.error;
   }
   if (goalAmount > 0 && projectedTotal > goalAmount) {
-    return scheme.secondary;
+    return AppTheme.goalAccent(scheme);
   }
   return scheme.primary;
 }
@@ -269,8 +274,8 @@ String _formatAmount(double value, String currencyCode) {
   ).format(value);
 }
 
-class _ProgressChartPainter extends CustomPainter {
-  _ProgressChartPainter({
+class ProgressChartPainter extends CustomPainter {
+  ProgressChartPainter({
     required this.series,
     required this.currencyCode,
     required this.ceilingColor,
@@ -300,6 +305,52 @@ class _ProgressChartPainter extends CustomPainter {
   static const _rightPadding = 8.0;
   static const _topPadding = 10.0;
   static const _bottomPadding = 22.0;
+
+  /// Fraction of the plot height at which the budget ceiling (or the monthly
+  /// goal) line sits, leaving a clear 10% headroom band above it for the
+  /// projection to cross the ceiling.
+  static const double ceilingFigureFraction = 0.90;
+
+  /// Y-axis upper bound for [series].
+  ///
+  /// The ceiling is anchored at [ceilingFigureFraction] of the plot height, so
+  /// `budgetLimit / maxValue == 0.90`. A projection that overshoots the ceiling
+  /// therefore crosses the ceiling line just below the top edge and clips
+  /// cleanly inside the plot instead of flattening the ceiling towards the
+  /// middle of the chart.
+  ///
+  /// The baseline is `max(budgetLimit, goalAmount)`, raised to the actual spend
+  /// to date when the month has already overspent, so real over-budget spending
+  /// never clips off the chart. `projectedTotal` deliberately does *not* inflate
+  /// the axis: the dashed projection is clipped to the plot and its exact value
+  /// is already shown by the projection pill above the chart.
+  @visibleForTesting
+  static double computeMaxValue({
+    required HomeProgressSeries series,
+    required double goalAmount,
+  }) {
+    var baselineMax = math.max(series.budgetLimit, goalAmount);
+    final elapsed =
+        series.elapsedDays.clamp(0, series.currentCumulative.length);
+    for (var i = 0; i < elapsed; i++) {
+      final value = series.currentCumulative[i];
+      if (value > baselineMax) {
+        baselineMax = value;
+      }
+    }
+
+    // Nothing to scale against (no ceiling, no goal, no spend yet): size the
+    // axis from the projection alone, or fall back to a harmless unit range.
+    if (baselineMax <= 0) {
+      final projectedTotal = series.projectedTotal;
+      if (projectedTotal != null && projectedTotal > 0) {
+        return projectedTotal / ceilingFigureFraction;
+      }
+      return 1.0;
+    }
+
+    return baselineMax / ceilingFigureFraction;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -406,28 +457,7 @@ class _ProgressChartPainter extends CustomPainter {
 
   /// Y-axis upper bound, protected against a runaway projection spike.
   double _maxValue() {
-    var baselineMax = math.max(series.budgetLimit, goalAmount);
-    final elapsed =
-        series.elapsedDays.clamp(0, series.currentCumulative.length);
-    for (var i = 0; i < elapsed; i++) {
-      final value = series.currentCumulative[i];
-      if (value > baselineMax) {
-        baselineMax = value;
-      }
-    }
-
-    final projectedTotal = series.projectedTotal;
-    if (projectedTotal != null) {
-      final cappedProjection = baselineMax > 0
-          ? math.min(projectedTotal, baselineMax * 2.0)
-          : projectedTotal;
-      return math.max(baselineMax, cappedProjection) * 1.15;
-    }
-
-    if (baselineMax <= 0) {
-      return 1;
-    }
-    return baselineMax * 1.15;
+    return computeMaxValue(series: series, goalAmount: goalAmount);
   }
 
   double _yFor(double value, double maxValue, Rect plot) {
@@ -599,7 +629,7 @@ class _ProgressChartPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ProgressChartPainter oldDelegate) {
+  bool shouldRepaint(ProgressChartPainter oldDelegate) {
     return oldDelegate.series != series ||
         oldDelegate.currencyCode != currencyCode ||
         oldDelegate.ceilingColor != ceilingColor ||

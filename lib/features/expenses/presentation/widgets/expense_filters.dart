@@ -175,6 +175,7 @@ class _ExpenseFiltersBarState extends State<ExpenseFiltersBar> {
     final result = await showModalBottomSheet<ExpenseFilters>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (sheetContext) => ExpenseFiltersDialog(
         filters: widget.filters,

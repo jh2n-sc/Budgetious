@@ -63,6 +63,16 @@ abstract final class AppTheme {
 
   static ThemeData get dark => _theme(_dark);
 
+  /// Red accent for the budget-ceiling highlight (summary card and chart line).
+  static Color ceilingAccent(ColorScheme scheme) => scheme.error;
+
+  /// Amber accent for the monthly-goal highlight (summary card and chart
+  /// line), tuned per brightness to stay readable on the card surfaces.
+  static Color goalAccent(ColorScheme scheme) =>
+      scheme.brightness == Brightness.dark
+          ? const Color(0xFFF2BC30)
+          : const Color(0xFFDFA400);
+
   static ThemeData _theme(ColorScheme scheme) {
     return ThemeData(
       colorScheme: scheme,

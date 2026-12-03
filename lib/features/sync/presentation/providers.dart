@@ -270,17 +270,58 @@ class SyncController extends Notifier<SyncState> {
 
       final mergedTables =
           <String, ({List<String> headers, List<Map<String, String>> rows})>{};
+
+      // Tombstones are merged first: every other table is then filtered
+      // through the result, which both keeps a deleted row out of the local
+      // CSVs and strips it from the uploaded bundle.
+      final tombstoneTable = syncedTables.firstWhere(
+        (table) => table.fileName == deletedRecordsFileName,
+      );
+      final tombstoneFile = await tombstoneTable.resolve(paths);
+      final mergedTombstones = engine
+          .mergeRows(
+            await csvStore.readAll(tombstoneFile),
+            remoteTables[deletedRecordsFileName] ?? const [],
+            'id',
+          )
+          .values
+          .toList(growable: false);
+      await csvStore.writeAll(
+        tombstoneFile,
+        tombstoneTable.headers,
+        mergedTombstones,
+      );
+      mergedTables[deletedRecordsFileName] = (
+        headers: tombstoneTable.headers,
+        rows: mergedTombstones,
+      );
+
       for (final table in syncedTables) {
+        if (table.fileName == deletedRecordsFileName) {
+          continue;
+        }
+
         final file = await table.resolve(paths);
         final local = await csvStore.readAll(file);
         final remote = remoteTables[table.fileName] ?? const [];
 
         conflicts.addAll(
-          engine.detectConflicts(local, remote, 'id', fileName: table.fileName),
+          engine.detectConflicts(
+            local,
+            remote,
+            'id',
+            fileName: table.fileName,
+            tableName: table.fileName,
+            tombstones: mergedTombstones,
+          ),
         );
 
         final merged = engine
-            .mergeRows(local, remote, 'id')
+            .filterTombstoned(
+              engine.mergeRows(local, remote, 'id'),
+              tableName: table.fileName,
+              tombstones: mergedTombstones,
+            )
             .values
             .toList(growable: false);
 

@@ -1,7 +1,11 @@
 import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
+import 'package:budgetious/core/csv/deletion_tracker.dart';
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+
+/// File name used for this table's tombstones in `deleted_records.csv`.
+const String _categoriesTable = 'categories.csv';
 
 class CategoryRepository {
   CategoryRepository({
@@ -12,6 +16,9 @@ class CategoryRepository {
 
   final CsvStore _csvStore;
   final StoragePaths _storagePaths;
+
+  DeletionTracker get _tracker =>
+      DeletionTracker(store: _csvStore, paths: _storagePaths);
 
   Future<List<Category>> fetchCategories() async {
     final file = await _storagePaths.categoriesFile();
@@ -39,6 +46,11 @@ class CategoryRepository {
     }
 
     await _writeAll(updated);
+    // Re-saving a category clears any tombstone from an earlier delete.
+    await _tracker.clearDeletion(
+      tableName: _categoriesTable,
+      recordId: category.id,
+    );
   }
 
   Future<void> deleteCategory(String id) async {
@@ -47,6 +59,8 @@ class CategoryRepository {
         .where((category) => category.id != id)
         .toList(growable: false);
     await _writeAll(remaining);
+    // Tombstone the delete so a sync cannot re-insert the remote copy.
+    await _tracker.recordDeletion(tableName: _categoriesTable, recordId: id);
   }
 
   Future<void> _writeAll(List<Category> categories) async {

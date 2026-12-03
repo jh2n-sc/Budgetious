@@ -94,6 +94,35 @@ Riverpod is the single state container and DI mechanism.
 `go_router` owns all navigation. Routes are declared in one place (`app/router.dart`)
 and reference Riverpod-backed screens.
 
+## Platform-adaptive presentation
+
+The same five branches (Home, Budgets, Expenses, Savings, Settings) render a
+mobile UI on iOS/Android and a desktop UI on Windows/Linux. The split lives
+entirely in the `presentation` layer:
+
+```text
+GoRouter StatefulShellRoute
+  -> AdaptiveAppShell (app/router.dart)
+       -> TargetPlatform.linux / windows : DesktopShell (app/desktop_shell.dart)
+       -> TargetPlatform.iOS / android   : HomeScreen (app/home_screen.dart)
+  -> platform gate per feature screen:
+       desktop_*_screen.dart  (desktop platforms)
+       *_screen.dart         (mobile platforms)
+```
+
+Rules:
+
+- `AdaptiveAppShell` picks the shell once; each feature screen picks its own
+  variant by `TargetPlatform`, so a single branch can still be tested on any device.
+- Desktop screens reuse every repository, model, and provider — only widgets differ.
+- Shared desktop primitives live in `lib/core/widgets/desktop/`
+  (`DesktopPageHeader`, adaptive modal, `DesktopSideDrawer`, `DesktopEmptyState`).
+- Desktop-only preferences (sidebar collapse state, expense column widths) are
+  Riverpod notifiers persisted through `shared_preferences`; they never affect
+  mobile layout.
+- Desktop windows range from 840×560 to any maximized size; every screen must stay
+  overflow-free at both extremes (`test/desktop/` enforces this).
+
 ## Cloud sync
 
 Google Drive and Dropbox are treated identically: remote CSV-file stores.

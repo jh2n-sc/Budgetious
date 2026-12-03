@@ -66,6 +66,23 @@ action color, and a single warm amber accent used only for moments of attention
 | `focus` | `oklch(0.760 0.120 150)` | `#6BC48F` | Focus ring, 3:1 contrast |
 | `selection` | `oklch(0.320 0.050 150)` | `#1E4430` | Text selection, active rows |
 
+## Desktop surface tokens
+
+Windows/Linux screens read extra Yubico-style surface colors from a
+`ThemeExtension<DesktopSurfaceTokens>` in [theme.dart](lib/app/theme.dart)
+(`DesktopSurfaceTokens.of(context)`); every desktop scaffold uses
+`canvasBackground` behind its workspace:
+
+| Token | Light | Dark | Purpose |
+| --- | --- | --- | --- |
+| `canvasBackground` | `#F3F6F3` | `#101210` | Workspace canvas behind all 5 desktop screens |
+| `sidebarBackground` | `#E7EFE9` | `#19201B` | Collapsible left rail (256px / 72px) |
+| `statusPillBackground` | `#B8DDBF` | `#A8CFA0` | Storage & Sync stadium pill |
+| `statusPillForeground` | `#12341F` | `#102615` | Text/icons on the status pill |
+| `navActiveBackground` | `#D2E8D7` | `#2B3B2C` | Active stadium nav item |
+| `navActiveForeground` | `#12341F` | `#E4EFE5` | Active nav item icon/label |
+| `navHoverBackground` | `#12341F @ 8%` | `#E4EFE5 @ 10%` | Nav hover tint |
+
 ## Usage
 
 - **60-30-10, rebalanced for product UI:** ~70% neutral surfaces, ~25% primary action

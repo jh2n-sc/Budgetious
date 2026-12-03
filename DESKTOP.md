@@ -1,5 +1,14 @@
 # Linux & Windows Desktop Plan — Yubico Authenticator / Web-App Style
 
+> [!SUCCESS]
+> **Status: fully implemented on `main`.** All four roadmap phases below are complete and
+> verified (527 tests passing, Linux debug + release AOT builds, Windows runner scaffolded and
+> wired into CI). A follow-up UX polish pass added: a collapsible sidebar (hamburger/`Ctrl+B`,
+> persisted choice), an overflow-proof compact page header, drag-resizable persisted expense
+> columns, top-aligned Budgets/Home canvases, an adaptive Savings history (docked ≥1100px,
+> dialog below), uniform Home KPI cards with larger chart text, and icon-only Settings tabs
+> under 760px. This document is kept as the original design reference.
+
 ## 1. Vision & Design Reference
 
 Build a native **Linux** and **Windows** desktop experience for **Budgetious** modeled on **Yubico Authenticator**'s desktop interface and modern web-application ergonomics, while keeping **100% identical functionality, local CSV storage, cloud sync, and Riverpod business logic** as the mobile app — and leaving the existing **iOS / Android mobile UI untouched**.
@@ -87,7 +96,9 @@ Every feature available on mobile is preserved on desktop with mouse/keyboard-fi
 - Keep [build_linux_preview.sh](tool/build_linux_preview.sh) and [run_linux_preview.sh](tool/run_linux_preview.sh) compatible (already links `gtk3-devel` and `libsecret-devel` for `flutter_secure_storage`).
 
 ### 5.2 Windows Runner (`windows/`)
-- `windows/` is not yet generated in the repository. Bootstrap it via:
+- ~~`windows/` is not yet generated in the repository.~~ **Done — the `windows/` runner is
+  committed** (`main.cpp`, `win32_window.cpp`, `Runner.rc`, `app_icon.ico`) and consumed
+  directly by CI. The configuration below is what it implements:
   ```sh
   flutter config --enable-windows-desktop
   flutter create --platforms=windows --project-name=budgetious .

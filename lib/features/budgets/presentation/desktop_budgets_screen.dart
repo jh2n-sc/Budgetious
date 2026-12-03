@@ -8,12 +8,14 @@ import 'package:budgetious/core/widgets/desktop/desktop_empty_state.dart';
 import 'package:budgetious/core/widgets/desktop/desktop_page_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../expenses/presentation/providers.dart';
 import '../../expenses/presentation/widgets/add_expense_fab.dart';
 import '../../goals/presentation/providers.dart';
 import '../../home/presentation/providers.dart';
 import '../../savings/presentation/providers.dart';
+import '../../settings/presentation/providers.dart';
 import '../domain/budget.dart';
 import '../domain/budget_math.dart';
 import 'providers.dart';
@@ -36,6 +38,9 @@ class DesktopBudgetsScreen extends ConsumerWidget {
     final month = ref.watch(currentBudgetMonthProvider);
     final goalAmount =
         ref.watch(goalForMonthProvider(month)).valueOrNull?.amount ?? 0;
+    final goalLabel = goalAmount > 0
+        ? 'Goal: ${_formatGoal(ref, goalAmount)}'
+        : 'Set monthly goal';
 
     return Scaffold(
       backgroundColor: DesktopSurfaceTokens.of(context).canvasBackground,
@@ -45,26 +50,43 @@ class DesktopBudgetsScreen extends ConsumerWidget {
           children: [
             DesktopPageHeader(
               title: 'Budgets',
-              actions: [
+              actionsBuilder: (context, compact) => [
                 _GoalPillButton(
                   goalAmount: goalAmount,
+                  compact: compact,
+                  tooltip: goalLabel,
                   onPressed: () => _editGoal(context, ref, month, goalAmount),
                 ),
-                FilledButton.tonalIcon(
-                  key: const ValueKey('desktop-add-budget'),
-                  onPressed: () => _addBudget(context, ref),
-                  icon: const Icon(
-                    Icons.account_balance_wallet_outlined,
-                    size: 18,
+                if (compact)
+                  IconButton.filledTonal(
+                    key: const ValueKey('desktop-add-budget'),
+                    tooltip: 'Add budget',
+                    onPressed: () => _addBudget(context, ref),
+                    icon: const Icon(Icons.account_balance_wallet_outlined),
+                  )
+                else
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('desktop-add-budget'),
+                    onPressed: () => _addBudget(context, ref),
+                    icon: const Icon(
+                      Icons.account_balance_wallet_outlined,
+                      size: 18,
+                    ),
+                    label: const Text(
+                      'Add budget',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                  label: const Text('Add budget'),
-                ),
               ],
               onRefresh: () => _refresh(ref),
               onAddExpense: () => showAddExpenseSheet(context, ref),
             ),
             Expanded(
-              child: Center(
+              // Top-aligned so the card grid starts directly under the header
+              // on tall windows instead of being vertically centred.
+              child: Align(
+                alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1280),
                   child: summaries.when(
@@ -110,6 +132,18 @@ class DesktopBudgetsScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// Currency-formatted goal amount used in the compact pill's tooltip.
+  String _formatGoal(WidgetRef ref, double amount) {
+    final code = ref.watch(
+      settingsControllerProvider.select((settings) => settings.currencyCode),
+    );
+    return NumberFormat.currency(
+      locale: 'en_US',
+      symbol: currencySymbol(code),
+      decimalDigits: 2,
+    ).format(amount);
   }
 
   void _addBudget(BuildContext context, WidgetRef ref) {
@@ -279,17 +313,37 @@ class DesktopBudgetsScreen extends ConsumerWidget {
 }
 
 /// The inline monthly-goal pill in the header: shows the current goal amount or
-/// invites the user to set one.
+/// invites the user to set one. Collapses to an icon-only button when the
+/// header is compact.
 class _GoalPillButton extends StatelessWidget {
-  const _GoalPillButton({required this.goalAmount, required this.onPressed});
+  const _GoalPillButton({
+    required this.goalAmount,
+    required this.onPressed,
+    required this.tooltip,
+    this.compact = false,
+  });
 
   final double goalAmount;
   final VoidCallback onPressed;
+  final String tooltip;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hasGoal = goalAmount > 0;
+
+    if (compact) {
+      return IconButton.outlined(
+        key: const ValueKey('desktop-budgets-goal-button'),
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: Icon(
+          Icons.flag_outlined,
+          color: hasGoal ? theme.colorScheme.primary : null,
+        ),
+      );
+    }
 
     return OutlinedButton(
       key: const ValueKey('desktop-budgets-goal-button'),

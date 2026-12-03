@@ -249,6 +249,75 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('shows icon + label tabs on a wide workspace', (tester) async {
+    await pumpDesktopSettings(tester);
+
+    for (final name in const [
+      'General',
+      'Categories',
+      'Cloud Sync',
+      'Data & Backups',
+    ]) {
+      expect(find.text(name), findsOneWidget, reason: name);
+    }
+
+    // Switching tabs still works with the labelled row.
+    await tester.tap(tab('backups'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BudgetDataCard), findsOneWidget);
+
+    await tester.tap(tab('general'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings-currency-dropdown')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('collapses to icon-only tabs that fit a 584 wide workspace', (
+    tester,
+  ) async {
+    await pumpDesktopSettings(tester, size: const Size(584, 800));
+
+    // Icon-only: no tab label text, but each tab keeps its tooltip.
+    for (final name in const [
+      'General',
+      'Categories',
+      'Cloud Sync',
+      'Data & Backups',
+    ]) {
+      expect(find.text(name), findsNothing, reason: name);
+      expect(find.byTooltip(name), findsOneWidget, reason: name);
+    }
+
+    // Every tab is fully on screen — the row neither scrolls nor clips.
+    final screenWidth = tester.getSize(find.byType(MaterialApp)).width;
+    for (final name in const ['general', 'categories', 'sync', 'backups']) {
+      final rect = tester.getRect(tab(name));
+      expect(rect.left, greaterThanOrEqualTo(0), reason: name);
+      expect(rect.right, lessThanOrEqualTo(screenWidth), reason: name);
+    }
+    expect(tester.takeException(), isNull);
+
+    // Switching tabs works in icon-only mode too.
+    await tester.tap(tab('categories'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoryManagerCard), findsOneWidget);
+
+    await tester.tap(tab('sync'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SyncSection), findsOneWidget);
+
+    await tester.tap(tab('general'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings-currency-dropdown')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('lays out at the 840x560 minimum window size', (tester) async {
     await pumpDesktopSettings(tester, size: const Size(840, 560));
 

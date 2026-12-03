@@ -18,9 +18,28 @@ class PieSlice {
 
 /// Pie chart of current-month spending grouped by category.
 class CategoryPieChart extends StatelessWidget {
-  const CategoryPieChart({super.key, required this.slices});
+  const CategoryPieChart({
+    super.key,
+    required this.slices,
+    this.legendLabelStyle,
+    this.legendValueStyle,
+    this.chartSize = 140,
+    this.legendRowPadding = 3,
+  });
 
   final List<PieSlice> slices;
+
+  /// Legend category name style; defaults to the compact mobile `bodySmall`.
+  final TextStyle? legendLabelStyle;
+
+  /// Legend amount style; defaults to the compact mobile `labelSmall`.
+  final TextStyle? legendValueStyle;
+
+  /// Diameter of the donut chart in logical pixels.
+  final double chartSize;
+
+  /// Vertical padding of each legend row; defaults to the mobile spacing.
+  final double legendRowPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -39,17 +58,18 @@ class CategoryPieChart extends StatelessWidget {
           if (total <= 0)
             Text(
               'No expenses recorded this month.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             )
           else
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 SizedBox(
-                  width: 140,
-                  height: 140,
+                  width: chartSize,
+                  height: chartSize,
                   child: CustomPaint(
                     key: const ValueKey('home-category-pie'),
                     painter: _PiePainter(
@@ -66,7 +86,9 @@ class CategoryPieChart extends StatelessWidget {
                     children: [
                       for (final slice in slices)
                         Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          padding: EdgeInsets.symmetric(
+                            vertical: legendRowPadding,
+                          ),
                           child: Row(
                             children: [
                               Container(
@@ -81,17 +103,15 @@ class CategoryPieChart extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   slice.label,
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.bodySmall,
+                                  style: legendLabelStyle ??
+                                      Theme.of(context).textTheme.bodySmall,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                               CurrencyText(
                                 amount: slice.value,
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.labelSmall,
+                                style: legendValueStyle ??
+                                    Theme.of(context).textTheme.labelSmall,
                               ),
                             ],
                           ),

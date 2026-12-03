@@ -13,10 +13,11 @@ import 'package:intl/intl.dart';
 
 import '../domain/expense.dart';
 import '../domain/expense_filters.dart';
+import 'desktop_expense_column_widths.dart';
 import 'providers.dart';
 import 'widgets/add_expense_fab.dart';
+import 'widgets/desktop_expense_table.dart';
 import 'widgets/expense_filters.dart' show activeFilterCount;
-import 'widgets/expense_table.dart';
 
 const String _dateFormat = 'MMM d, y';
 
@@ -323,10 +324,20 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
                       TextButton.icon(
                         key: const ValueKey('desktop-expenses-reset-filters'),
                         onPressed: () => _resetFilters(monthStartDay),
-                        icon:
-                            const Icon(Icons.filter_alt_off_outlined, size: 18),
+                        icon: const Icon(
+                          Icons.filter_alt_off_outlined,
+                          size: 18,
+                        ),
                         label: const Text('Reset'),
                       ),
+                    TextButton.icon(
+                      key: const ValueKey('desktop-expenses-reset-columns'),
+                      onPressed: () => ref
+                          .read(desktopExpenseColumnWidthsProvider.notifier)
+                          .resetAll(),
+                      icon: const Icon(Icons.view_column_outlined, size: 18),
+                      label: const Text('Reset columns'),
+                    ),
                     _SummaryPill(
                       key: const ValueKey('desktop-expenses-summary-pill'),
                       count: expenses.valueOrNull?.length ?? 0,
@@ -348,22 +359,20 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
                       ),
                     ),
                     child: expenses.when(
-                      data: (items) => ExpenseTable(
+                      data: (items) => DesktopExpenseTable(
                         expenses: items,
                         categoryLabels: categoryLabels,
                         budgetLabels: budgetLabels,
                         hasSearchQuery: filters.searchQuery.trim().isNotEmpty,
                         hasActiveFilters: filterCount > 0,
-                        useDesktopEmptyState: true,
                         onRowTap: (expense) =>
                             showAddExpenseSheet(context, ref, initial: expense),
                         onRowEdit: (expense) =>
                             showAddExpenseSheet(context, ref, initial: expense),
                         onRowDelete: _deleteExpense,
                       ),
-                      loading: () => const Center(
-                        child: AppLoadingIndicator(size: 24),
-                      ),
+                      loading: () =>
+                          const Center(child: AppLoadingIndicator(size: 24)),
                       error: (error, __) => DesktopEmptyState(
                         icon: Icons.error_outline,
                         title: 'Could not load expenses',
@@ -450,9 +459,7 @@ class _DateFilterButton extends StatelessWidget {
       side: BorderSide(
         color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
       ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     );
   }
 }

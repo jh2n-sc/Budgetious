@@ -12,6 +12,7 @@ import '../features/settings/presentation/desktop_settings_screen.dart';
 import '../features/sync/domain/cloud_provider.dart';
 import '../features/sync/domain/sync_status.dart';
 import '../features/sync/presentation/providers.dart';
+import 'desktop_sidebar_state.dart';
 import 'theme.dart';
 
 /// One entry of the Yubico-style primary navigation rail.
@@ -85,6 +86,10 @@ class DesktopShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = DesktopSurfaceTokens.of(context);
 
+    void toggleSidebar() => ref
+        .read(desktopSidebarChoiceProvider.notifier)
+        .toggle(windowWidth: MediaQuery.sizeOf(context).width);
+
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
@@ -103,6 +108,8 @@ class DesktopShell extends ConsumerWidget {
         const SingleActivator(LogicalKeyboardKey.f5): () => _refresh(ref),
         const SingleActivator(LogicalKeyboardKey.keyR, control: true): () =>
             _refresh(ref),
+        const SingleActivator(LogicalKeyboardKey.keyB, control: true):
+            toggleSidebar,
       },
       child: Focus(
         autofocus: true,
@@ -120,17 +127,18 @@ class DesktopShell extends ConsumerWidget {
   }
 }
 
-/// The fixed `256px` Yubico-style rail: brand wordmark, storage & sync status
-/// pill, four primary destinations and bottom-pinned Settings.
+/// The Yubico-style rail: brand wordmark, storage & sync status pill, four
+/// primary destinations and bottom-pinned Settings.
+///
+/// The rail animates between [kSidebarExpandedWidth] and
+/// [kSidebarCollapsedWidth]; collapsed it renders icon-only stadium buttons
+/// with tooltips. The effective state comes from
+/// [resolveSidebarCollapsed] so an explicit user choice always wins over the
+/// window-width default.
 class DesktopSidebar extends ConsumerWidget {
-  const DesktopSidebar({
-    super.key,
-    required this.navigationShell,
-    this.width = 256,
-  });
+  const DesktopSidebar({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
-  final double width;
 
   void _goBranch(int index) => navigationShell.goBranch(
         index,
@@ -140,52 +148,117 @@ class DesktopSidebar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = DesktopSurfaceTokens.of(context);
+    final userChoice = ref.watch(desktopSidebarChoiceProvider);
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final collapsed = resolveSidebarCollapsed(
+      userChoice: userChoice,
+      windowWidth: windowWidth,
+    );
 
-    return SizedBox(
-      width: width,
+    void toggle() => ref
+        .read(desktopSidebarChoiceProvider.notifier)
+        .toggle(windowWidth: windowWidth);
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      width: collapsed ? kSidebarCollapsedWidth : kSidebarExpandedWidth,
       child: Material(
         color: tokens.sidebarBackground,
         borderRadius: const BorderRadius.horizontal(right: Radius.circular(16)),
         clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 20),
-            Center(
-              child: Text(
-                'budgetious',
-                key: const ValueKey('desktop-brand-wordmark'),
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
-                  color: tokens.navActiveForeground,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            _SyncStatusPill(
-              connectedNavigationShell: navigationShell,
-            ),
-            const SizedBox(height: 14),
-            for (var i = 0; i < _primaryNavItems.length; i++)
-              _DesktopNavItem(
-                item: _primaryNavItems[i],
-                index: i,
-                selected: navigationShell.currentIndex == i,
-                onTap: () => _goBranch(i),
-              ),
-            const Spacer(),
-            _DesktopNavItem(
-              item: _settingsNavItem,
-              index: 4,
-              selected: navigationShell.currentIndex == 4,
-              onTap: () => _goBranch(4),
-            ),
-            const SizedBox(height: 12),
-          ],
+        child: ClipRect(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Labels stay hidden until the rail is wide enough to hold them
+              // so neither state nor the transition between them can overflow.
+              final iconOnly = constraints.maxWidth < 200;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 20),
+                  if (iconOnly)
+                    Center(
+                      child: _SidebarToggleButton(
+                        collapsed: collapsed,
+                        onPressed: toggle,
+                      ),
+                    )
+                  else
+                    Row(
+                      children: [
+                        _SidebarToggleButton(
+                          collapsed: collapsed,
+                          onPressed: toggle,
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: Text(
+                              'budgetious',
+                              key: const ValueKey('desktop-brand-wordmark'),
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.5,
+                                color: tokens.navActiveForeground,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 16),
+                  _SyncStatusPill(
+                    connectedNavigationShell: navigationShell,
+                    iconOnly: iconOnly,
+                  ),
+                  const SizedBox(height: 14),
+                  for (var i = 0; i < _primaryNavItems.length; i++)
+                    _DesktopNavItem(
+                      item: _primaryNavItems[i],
+                      index: i,
+                      selected: navigationShell.currentIndex == i,
+                      onTap: () => _goBranch(i),
+                      iconOnly: iconOnly,
+                    ),
+                  const Spacer(),
+                  _DesktopNavItem(
+                    item: _settingsNavItem,
+                    index: 4,
+                    selected: navigationShell.currentIndex == 4,
+                    onTap: () => _goBranch(4),
+                    iconOnly: iconOnly,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              );
+            },
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// The hamburger that collapses and expands the rail (`Ctrl+B` does the same).
+class _SidebarToggleButton extends StatelessWidget {
+  const _SidebarToggleButton({
+    required this.collapsed,
+    required this.onPressed,
+  });
+
+  final bool collapsed;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      key: const ValueKey('desktop-sidebar-toggle'),
+      onPressed: onPressed,
+      icon: const Icon(Icons.menu, size: 20),
+      color: DesktopSurfaceTokens.of(context).navActiveForeground,
+      tooltip: collapsed ? 'Expand sidebar' : 'Collapse sidebar',
     );
   }
 }
@@ -194,9 +267,15 @@ class DesktopSidebar extends ConsumerWidget {
 /// live cloud-sync indicator. Tapping it syncs now (connected) or opens the
 /// cloud sync settings (not connected).
 class _SyncStatusPill extends ConsumerWidget {
-  const _SyncStatusPill({required this.connectedNavigationShell});
+  const _SyncStatusPill({
+    required this.connectedNavigationShell,
+    this.iconOnly = false,
+  });
 
   final StatefulNavigationShell connectedNavigationShell;
+
+  /// Collapsed rail: a 48px stadium holding just the status icon.
+  final bool iconOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -222,12 +301,14 @@ class _SyncStatusPill extends ConsumerWidget {
       active = CloudProvider.dropbox;
     }
 
-    final (String providerLabel, String statusLabel, IconData icon) =
-        switch ((active, syncStatus)) {
+    final (String providerLabel, String statusLabel, IconData icon) = switch ((
+      active,
+      syncStatus,
+    )) {
       (null, _) => (
           'Local CSV',
           'Offline · Local storage',
-          Icons.folder_outlined
+          Icons.folder_outlined,
         ),
       (final provider?, SyncStatus.syncing) => (
           provider.label,
@@ -256,28 +337,60 @@ class _SyncStatusPill extends ConsumerWidget {
         ),
     };
 
+    void onTap() {
+      if (active != null) {
+        ref.read(syncControllerProvider.notifier).syncNow();
+      } else {
+        ref.read(desktopSettingsTabProvider.notifier).state =
+            DesktopSettingsTab.sync;
+        connectedNavigationShell.goBranch(
+          4,
+          initialLocation: connectedNavigationShell.currentIndex == 4,
+        );
+      }
+    }
+
+    if (iconOnly) {
+      return Center(
+        child: Tooltip(
+          message: '$providerLabel · $statusLabel',
+          child: Material(
+            key: const ValueKey('desktop-sync-status-pill'),
+            color: tokens.statusPillBackground,
+            borderRadius: BorderRadius.circular(999),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              mouseCursor: SystemMouseCursors.click,
+              onTap: onTap,
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: Icon(
+                    icon,
+                    size: 20,
+                    color: tokens.statusPillForeground,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.only(right: 12),
       child: Material(
         key: const ValueKey('desktop-sync-status-pill'),
         color: tokens.statusPillBackground,
-        borderRadius:
-            const BorderRadius.horizontal(right: Radius.circular(999)),
+        borderRadius: const BorderRadius.horizontal(
+          right: Radius.circular(999),
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           mouseCursor: SystemMouseCursors.click,
-          onTap: () {
-            if (active != null) {
-              ref.read(syncControllerProvider.notifier).syncNow();
-            } else {
-              ref.read(desktopSettingsTabProvider.notifier).state =
-                  DesktopSettingsTab.sync;
-              connectedNavigationShell.goBranch(
-                4,
-                initialLocation: connectedNavigationShell.currentIndex == 4,
-              );
-            }
-          },
+          onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Row(
@@ -323,19 +436,24 @@ class _SyncStatusPill extends ConsumerWidget {
 }
 
 /// Flush-left, stadium-right navigation row. The active row paints a muted
-/// evergreen pill behind a filled icon and w600 label.
+/// evergreen pill behind a filled icon and w600 label. Collapsed, the row
+/// becomes a centered icon-only stadium button with a tooltip.
 class _DesktopNavItem extends StatelessWidget {
   const _DesktopNavItem({
     required this.item,
     required this.index,
     required this.selected,
     required this.onTap,
+    this.iconOnly = false,
   });
 
   final _DesktopNavItemData item;
   final int index;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Collapsed rail: icon only, centered inside a 48px stadium.
+  final bool iconOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -344,6 +462,45 @@ class _DesktopNavItem extends StatelessWidget {
     final tokens = DesktopSurfaceTokens.of(context);
     final foreground =
         selected ? tokens.navActiveForeground : scheme.onSurfaceVariant;
+
+    if (iconOnly) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Semantics(
+          selected: selected,
+          button: true,
+          label: item.label,
+          child: Tooltip(
+            message: item.label,
+            child: Center(
+              child: Material(
+                key: ValueKey('desktop-nav-$index'),
+                color:
+                    selected ? tokens.navActiveBackground : Colors.transparent,
+                borderRadius: BorderRadius.circular(24),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onTap,
+                  hoverColor: tokens.navHoverBackground,
+                  mouseCursor: SystemMouseCursors.click,
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Center(
+                      child: Icon(
+                        selected ? item.filledIcon : item.icon,
+                        size: 20,
+                        color: foreground,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.only(right: 12, bottom: 4),

@@ -62,6 +62,60 @@ class SettingsController extends Notifier<AppSettings> {
     );
   }
 
+  Future<void> setCustomBackupDir(String? path) {
+    final trimmed = path?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return _update(state.copyWith(clearCustomBackupDir: true));
+    }
+    return _update(state.copyWith(customBackupDir: trimmed));
+  }
+
+  Future<void> setLocalSyncFolderPath(String? path) {
+    final trimmed = path?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return _update(state.copyWith(clearLocalSyncFolderPath: true));
+    }
+    return _update(state.copyWith(localSyncFolderPath: trimmed));
+  }
+
+  Future<void> setPreferredSyncProviderId(String? providerId) {
+    final trimmed = providerId?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return _update(state.copyWith(clearPreferredSyncProviderId: true));
+    }
+    return _update(state.copyWith(preferredSyncProviderId: trimmed));
+  }
+
+  Future<void> setUiScale(double scale) {
+    return _update(state.copyWith(uiScale: clampUiScale(scale)));
+  }
+
+  /// Steps up to the next supported scale, stopping at the largest one.
+  Future<void> zoomIn() {
+    for (final scale in supportedUiScales) {
+      if (scale > state.uiScale) {
+        return setUiScale(scale);
+      }
+    }
+    return setUiScale(maxUiScale);
+  }
+
+  /// Steps down to the next supported scale, stopping at the smallest one.
+  Future<void> zoomOut() {
+    for (final scale in supportedUiScales.reversed) {
+      if (scale < state.uiScale) {
+        return setUiScale(scale);
+      }
+    }
+    return setUiScale(minUiScale);
+  }
+
+  Future<void> resetZoom() => setUiScale(defaultUiScale);
+
+  Future<void> setWindowSizePreset(DesktopWindowSizePreset preset) {
+    return _update(state.copyWith(windowSizePreset: preset));
+  }
+
   Future<void> _update(AppSettings settings) async {
     _edited = true;
     state = settings;

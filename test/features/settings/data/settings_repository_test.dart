@@ -83,4 +83,103 @@ void main() {
 
     expect(settings.themeMode, ThemeMode.system);
   });
+
+  test('saves and reloads desktop settings', () async {
+    final repository = SettingsRepository();
+
+    await repository.save(
+      const AppSettings(
+        customBackupDir: '/tmp/backups',
+        localSyncFolderPath: '/tmp/sync',
+        preferredSyncProviderId: 'dropbox',
+        uiScale: 1.25,
+        windowSizePreset: DesktopWindowSizePreset.large,
+      ),
+    );
+
+    final loaded = await SettingsRepository().load();
+    expect(loaded.customBackupDir, '/tmp/backups');
+    expect(loaded.localSyncFolderPath, '/tmp/sync');
+    expect(loaded.preferredSyncProviderId, 'dropbox');
+    expect(loaded.uiScale, 1.25);
+    expect(loaded.windowSizePreset, DesktopWindowSizePreset.large);
+  });
+
+  test('defaults desktop settings when nothing is stored', () async {
+    final settings = await SettingsRepository().load();
+
+    expect(settings.customBackupDir, isNull);
+    expect(settings.localSyncFolderPath, isNull);
+    expect(settings.preferredSyncProviderId, isNull);
+    expect(settings.uiScale, defaultUiScale);
+    expect(settings.windowSizePreset, DesktopWindowSizePreset.auto);
+  });
+
+  test('clearing a nullable path removes the stored key', () async {
+    final repository = SettingsRepository();
+    await repository.save(
+      const AppSettings(
+        customBackupDir: '/tmp/backups',
+        localSyncFolderPath: '/tmp/sync',
+        preferredSyncProviderId: 'dropbox',
+      ),
+    );
+
+    await repository.save(const AppSettings());
+
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.containsKey(SettingsRepository.backupDirKey), isFalse);
+    expect(
+      preferences.containsKey(SettingsRepository.localSyncFolderKey),
+      isFalse,
+    );
+    expect(
+        preferences.containsKey(SettingsRepository.syncProviderKey), isFalse);
+
+    final loaded = await SettingsRepository().load();
+    expect(loaded.customBackupDir, isNull);
+    expect(loaded.localSyncFolderPath, isNull);
+    expect(loaded.preferredSyncProviderId, isNull);
+  });
+
+  test('empty and whitespace-only paths load as null', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      SettingsRepository.backupDirKey: '   ',
+      SettingsRepository.localSyncFolderKey: '',
+      SettingsRepository.syncProviderKey: '\t',
+    });
+
+    final settings = await SettingsRepository().load();
+
+    expect(settings.customBackupDir, isNull);
+    expect(settings.localSyncFolderPath, isNull);
+    expect(settings.preferredSyncProviderId, isNull);
+  });
+
+  test('trims stored paths on load', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      SettingsRepository.backupDirKey: '  /tmp/backups  ',
+    });
+
+    expect((await SettingsRepository().load()).customBackupDir, '/tmp/backups');
+  });
+
+  test('clamps an out-of-range stored UI scale', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      SettingsRepository.uiScaleKey: 4.0,
+    });
+
+    expect((await SettingsRepository().load()).uiScale, maxUiScale);
+  });
+
+  test('falls back to auto for an unknown stored window preset', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      SettingsRepository.windowSizePresetKey: 'gigantic',
+    });
+
+    expect(
+      (await SettingsRepository().load()).windowSizePreset,
+      DesktopWindowSizePreset.auto,
+    );
+  });
 }

@@ -120,8 +120,10 @@ void main() {
     expect((await service.listSnapshots()).single.fileCount, 1);
     // The constructor default keeps hand-built snapshots valid.
     expect(
-      BackupSnapshot(directory: created.directory, createdAt: created.createdAt)
-          .fileCount,
+      BackupSnapshot(
+        directory: created.directory,
+        createdAt: created.createdAt,
+      ).fileCount,
       0,
     );
   });
@@ -217,19 +219,23 @@ void main() {
     expect(listed.single.name, '20260501-100000-000000000');
   });
 
-  test('deleteSnapshot returns false when the folder is already gone',
-      () async {
-    final service = BackupService(storagePaths: _TempStoragePaths(root));
-    final missing = Directory('${root.path}/backups/20260501-090000-000000000');
+  test(
+    'deleteSnapshot returns false when the folder is already gone',
+    () async {
+      final service = BackupService(storagePaths: _TempStoragePaths(root));
+      final missing = Directory(
+        '${root.path}/backups/20260501-090000-000000000',
+      );
 
-    final snapshot = BackupSnapshot(
-      directory: missing,
-      createdAt: DateTime.utc(2026, 5, 1, 9),
-    );
+      final snapshot = BackupSnapshot(
+        directory: missing,
+        createdAt: DateTime.utc(2026, 5, 1, 9),
+      );
 
-    expect(await snapshot.directory.exists(), isFalse);
-    expect(await service.deleteSnapshot(snapshot), isFalse);
-  });
+      expect(await snapshot.directory.exists(), isFalse);
+      expect(await service.deleteSnapshot(snapshot), isFalse);
+    },
+  );
 
   test('deleteSnapshot refuses invalid folder names', () async {
     final service = BackupService(storagePaths: _TempStoragePaths(root));
@@ -282,5 +288,98 @@ void main() {
 
     expect(await service.prune(maxCount: 0), 0);
     expect(await service.listSnapshots(), hasLength(1));
+  });
+
+  group('custom backups directory', () {
+    test('createSnapshot creates and writes into a missing custom dir',
+        () async {
+      await writeCsv('budgets.csv', 'id,name\nb1,Food\n');
+      final customPath = '${root.path}/custom_backups';
+      final service = BackupService(
+        storagePaths: _TempStoragePaths(root),
+        clock: () => DateTime.utc(2026, 5, 1, 9),
+        customBackupsDirPath: '  $customPath  ',
+      );
+
+      final resolved = await service.currentBackupsDir();
+      expect(resolved.path, customPath);
+
+      final created = await service.createSnapshot(
+        strategy: BackupStrategy.timestamped,
+        maxCount: 5,
+      );
+
+      expect(created, isNotNull);
+      expect(created!.directory.parent.path, customPath);
+      expect(
+        await File('${created.directory.path}/budgets.csv').readAsString(),
+        'id,name\nb1,Food\n',
+      );
+      // The default location is never resolved, so it is not even created.
+      expect(await Directory('${root.path}/backups').exists(), isFalse);
+      expect((await service.listSnapshots()).single.name, created.name);
+    });
+
+    test('listSnapshots returns an empty list for a missing custom dir',
+        () async {
+      final service = BackupService(
+        storagePaths: _TempStoragePaths(root),
+        customBackupsDirPath: '${root.path}/gone',
+      );
+
+      expect(await service.listSnapshots(), const <BackupSnapshot>[]);
+      // Listing must not resurrect the folder.
+      expect(await Directory('${root.path}/gone').exists(), isFalse);
+    });
+
+    test('prune and deleteSnapshot work inside the custom dir', () async {
+      final customPath = '${root.path}/custom_backups';
+      final service = BackupService(
+        storagePaths: _TempStoragePaths(root),
+        customBackupsDirPath: customPath,
+      );
+
+      for (final hour in [8, 9, 10]) {
+        final dir = Directory(
+          '$customPath/20260501-${hour.toString().padLeft(2, '0')}'
+          '0000-000000000',
+        );
+        await dir.create(recursive: true);
+      }
+
+      expect(await service.listSnapshots(), hasLength(3));
+      expect(await service.prune(maxCount: 2), 1);
+
+      final remaining = await service.listSnapshots();
+      expect(remaining, hasLength(2));
+      expect(remaining.first.name, '20260501-100000-000000000');
+
+      expect(await service.deleteSnapshot(remaining.first), isTrue);
+      expect(
+        await Directory('$customPath/20260501-100000-000000000').exists(),
+        isFalse,
+      );
+      expect(await service.listSnapshots(), hasLength(1));
+    });
+
+    test('an empty or blank custom path falls back to the default dir',
+        () async {
+      final service = BackupService(
+        storagePaths: _TempStoragePaths(root),
+        customBackupsDirPath: '   ',
+      );
+
+      expect((await service.currentBackupsDir()).path, '${root.path}/backups');
+    });
+
+    test('currentBackupsDir does not create a missing custom dir', () async {
+      final service = BackupService(
+        storagePaths: _TempStoragePaths(root),
+        customBackupsDirPath: '${root.path}/not_yet',
+      );
+
+      await service.currentBackupsDir();
+      expect(await Directory('${root.path}/not_yet').exists(), isFalse);
+    });
   });
 }

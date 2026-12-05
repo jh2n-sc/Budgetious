@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:budgetious/features/settings/data/settings_repository.dart';
 import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
@@ -17,6 +19,28 @@ class _FakeSettingsRepository extends SettingsRepository {
   Future<void> save(AppSettings settings) async {
     stored = settings;
   }
+}
+
+/// Repository whose [load] only completes when the test says so, so the
+/// in-flight restore can be observed.
+class _ControlledSettingsRepository extends SettingsRepository {
+  final Completer<AppSettings> loadCompleter = Completer<AppSettings>();
+
+  @override
+  Future<AppSettings> load() => loadCompleter.future;
+
+  @override
+  Future<void> save(AppSettings settings) async {}
+}
+
+/// Repository whose [load] always fails, like unreadable preferences.
+class _FailingSettingsRepository extends SettingsRepository {
+  @override
+  Future<AppSettings> load() async =>
+      throw StateError('preferences unreadable');
+
+  @override
+  Future<void> save(AppSettings settings) async {}
 }
 
 void main() {
@@ -270,4 +294,53 @@ void main() {
       DesktopWindowSizePreset.maximized,
     );
   });
+
+  test('ensureLoaded waits for SettingsRepository.load to complete', () async {
+    final repository = _ControlledSettingsRepository();
+    final container = ProviderContainer(
+      overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(settingsControllerProvider.notifier);
+    expect(container.read(settingsControllerProvider).backupBeforeSync, isTrue);
+
+    var loaded = false;
+    final pending = controller.ensureLoaded().then((_) => loaded = true);
+
+    await pumpEventQueue();
+    expect(loaded, isFalse, reason: 'load() has not completed yet');
+    // Defaults stay in effect while the restore is still in flight.
+    expect(container.read(settingsControllerProvider).backupBeforeSync, isTrue);
+
+    repository.loadCompleter.complete(
+      const AppSettings(backupBeforeSync: false),
+    );
+    await pending;
+
+    expect(loaded, isTrue);
+    expect(
+      container.read(settingsControllerProvider).backupBeforeSync,
+      isFalse,
+    );
+  });
+
+  test(
+    'ensureLoaded completes cleanly when SettingsRepository.load throws',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(
+            _FailingSettingsRepository(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(settingsControllerProvider.notifier);
+
+      await expectLater(controller.ensureLoaded(), completes);
+      expect(container.read(settingsControllerProvider), const AppSettings());
+    },
+  );
 }

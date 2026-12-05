@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,11 +13,28 @@ final settingsRepositoryProvider = Provider<SettingsRepository>(
 class SettingsController extends Notifier<AppSettings> {
   bool _edited = false;
 
+  /// Tracks the in-flight restore of persisted preferences.
+  ///
+  /// Initialized eagerly (never `late`) so [ensureLoaded] is safe to call even
+  /// when a subclass overrides [build] without calling `super.build()`.
+  Future<void> _loadFuture = Future<void>.value();
+
   @override
   AppSettings build() {
-    unawaited(_restore());
+    _edited = false;
+    // Errors are swallowed inside _restore(), so this future never completes
+    // with an unhandled error and needs no unawaited() wrapper.
+    _loadFuture = _restore();
     return const AppSettings();
   }
+
+  /// Completes once persisted preferences have been read from storage.
+  ///
+  /// Startup and sync callers must await this before reading settings that
+  /// gate their behavior (for example `backupBeforeSync` for the pre-sync
+  /// snapshot); otherwise they observe the defaults from [build] instead of
+  /// the values the user actually stored.
+  Future<void> ensureLoaded() => _loadFuture;
 
   Future<void> _restore() async {
     try {
@@ -51,15 +66,11 @@ class SettingsController extends Notifier<AppSettings> {
   }
 
   Future<void> setBackupMaxCount(int maxCount) {
-    return _update(
-      state.copyWith(backupMaxCount: clampBackupCount(maxCount)),
-    );
+    return _update(state.copyWith(backupMaxCount: clampBackupCount(maxCount)));
   }
 
   Future<void> setMonthStartDay(int day) {
-    return _update(
-      state.copyWith(monthStartDay: clampMonthStartDay(day)),
-    );
+    return _update(state.copyWith(monthStartDay: clampMonthStartDay(day)));
   }
 
   Future<void> setCustomBackupDir(String? path) {

@@ -1,4 +1,51 @@
+import 'package:budgetious/features/expenses/domain/expense.dart';
+
 import 'budget.dart';
+
+/// Totals expenses per budget id, counting only expenses that fall inside the
+/// budget's own period. This lets a recurring budget reset its spending each
+/// month even though the row (and id) is rolled forward in place.
+///
+/// Expenses without a budget id, or booked against an unknown budget, are
+/// ignored.
+Map<String, double> computeSpentByBudget(
+  List<Budget> budgets,
+  List<Expense> expenses,
+) {
+  final budgetsById = {for (final budget in budgets) budget.id: budget};
+  final totals = <String, double>{};
+
+  for (final expense in expenses) {
+    final budgetId = expense.budgetId;
+    if (budgetId == null || budgetId.isEmpty) {
+      continue;
+    }
+    final budget = budgetsById[budgetId];
+    if (budget == null) {
+      continue;
+    }
+    if (!_withinPeriod(expense.spentAt, budget)) {
+      continue;
+    }
+    totals[budgetId] = (totals[budgetId] ?? 0.0) + expense.amount;
+  }
+
+  return totals;
+}
+
+bool _withinPeriod(DateTime spentAt, Budget budget) {
+  final start = DateTime(
+    budget.periodStart.year,
+    budget.periodStart.month,
+    budget.periodStart.day,
+  );
+  final endExclusive = DateTime(
+    budget.periodEnd.year,
+    budget.periodEnd.month,
+    budget.periodEnd.day,
+  ).add(const Duration(days: 1));
+  return !spentAt.isBefore(start) && spentAt.isBefore(endExclusive);
+}
 
 abstract final class BudgetMath {
   static double remaining(Budget budget, double totalSpent) {

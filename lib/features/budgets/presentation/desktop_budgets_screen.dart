@@ -10,11 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../expenses/presentation/providers.dart';
 import '../../expenses/presentation/widgets/add_expense_fab.dart';
 import '../../goals/presentation/providers.dart';
-import '../../home/presentation/providers.dart';
-import '../../savings/presentation/providers.dart';
 import '../../settings/presentation/providers.dart';
 import '../domain/budget.dart';
 import '../domain/budget_math.dart';
@@ -150,28 +147,13 @@ class DesktopBudgetsScreen extends ConsumerWidget {
     final items = ref.read(budgetSummariesProvider).valueOrNull ?? const [];
     _showBudgetForm(
       context,
-      template: _latestBudget([for (final item in items) item.budget]),
+      template: BudgetController.latestBudget(
+          [for (final item in items) item.budget]),
     );
   }
 
   void _refresh(WidgetRef ref) {
-    ref.invalidate(budgetListProvider);
-    ref.invalidate(spentByBudgetProvider);
-    ref.invalidate(budgetSummariesProvider);
-    ref.invalidate(categoryListProvider);
-  }
-
-  Budget? _latestBudget(List<Budget> budgets) {
-    if (budgets.isEmpty) {
-      return null;
-    }
-    var latest = budgets.first;
-    for (final budget in budgets.skip(1)) {
-      if (budget.updatedAt.isAfter(latest.updatedAt)) {
-        latest = budget;
-      }
-    }
-    return latest;
+    ref.read(budgetControllerProvider).refresh();
   }
 
   /// Sets (or clears, when the amount is not positive) the goal for [month].
@@ -208,11 +190,10 @@ class DesktopBudgetsScreen extends ConsumerWidget {
       label: 'Amount to add',
       submitLabel: 'Add',
     );
-    if (amount == null || amount <= 0) {
+    if (amount == null) {
       return;
     }
-    await ref.read(budgetRepositoryProvider).addMoney(budget.id, amount);
-    _invalidateBudgetDependents(ref);
+    await ref.read(budgetControllerProvider).addMoney(budget, amount);
   }
 
   Future<void> _showBudgetForm(
@@ -258,21 +239,15 @@ class DesktopBudgetsScreen extends ConsumerWidget {
     required BudgetFormResult result,
     Budget? existing,
   }) async {
-    final now = DateTime.now();
-    final budget = Budget(
-      id: existing?.id ?? 'budget-${now.microsecondsSinceEpoch}',
-      name: result.name,
-      categoryId: result.categoryId,
-      amount: result.amount,
-      periodStart: result.periodStart,
-      periodEnd: result.periodEnd,
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: now,
-      type: result.type,
-    );
-
-    await ref.read(budgetRepositoryProvider).saveBudget(budget);
-    _invalidateBudgetDependents(ref);
+    await ref.read(budgetControllerProvider).saveBudget(
+          existing: existing,
+          name: result.name,
+          categoryId: result.categoryId,
+          amount: result.amount,
+          periodStart: result.periodStart,
+          periodEnd: result.periodEnd,
+          type: result.type,
+        );
     navigator.pop();
   }
 
@@ -291,19 +266,7 @@ class DesktopBudgetsScreen extends ConsumerWidget {
       return;
     }
 
-    await ref.read(budgetRepositoryProvider).deleteBudget(budget.id);
-    _invalidateBudgetDependents(ref);
-  }
-
-  void _invalidateBudgetDependents(WidgetRef ref) {
-    ref
-      ..invalidate(budgetListProvider)
-      ..invalidate(spentByBudgetProvider)
-      ..invalidate(budgetSummariesProvider)
-      ..invalidate(expenseBudgetLabelsProvider)
-      ..invalidate(availableLeftoverProvider)
-      ..invalidate(homeDashboardProvider)
-      ..invalidate(homeMonthBoundsProvider);
+    await ref.read(budgetControllerProvider).deleteBudget(budget);
   }
 }
 

@@ -4,7 +4,6 @@ import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
 import 'package:budgetious/features/budgets/data/budget_credit_repository.dart';
 import 'package:budgetious/features/budgets/data/budget_repository.dart';
-import 'package:budgetious/features/budgets/data/budget_spend_source.dart';
 import 'package:budgetious/features/budgets/domain/budget.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/savings/data/savings_repository.dart';
@@ -43,9 +42,6 @@ void main() {
         storagePathsProvider.overrideWithValue(paths),
         budgetRepositoryProvider.overrideWith(
           (ref) => BudgetRepository(store: store, paths: paths),
-        ),
-        budgetSpendSourceProvider.overrideWith(
-          (ref) => BudgetSpendSource(store: store, paths: paths),
         ),
         budgetCreditRepositoryProvider.overrideWith(
           (ref) => BudgetCreditRepository(store: store, paths: paths),

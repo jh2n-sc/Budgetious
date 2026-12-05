@@ -4,7 +4,7 @@ import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
-import 'package:budgetious/core/widgets/app_text_field.dart';
+import 'package:budgetious/core/widgets/amount_prompt_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -143,8 +143,8 @@ class BudgetsScreen extends ConsumerWidget {
     DateTime month,
     double currentAmount,
   ) async {
-    final amount = await _showAmountSheet(
-      context,
+    final amount = await showAmountPromptModal(
+      context: context,
       title: 'Monthly goal',
       label: 'Goal amount',
       submitLabel: 'Save',
@@ -164,8 +164,8 @@ class BudgetsScreen extends ConsumerWidget {
     WidgetRef ref,
     Budget budget,
   ) async {
-    final amount = await _showAmountSheet(
-      context,
+    final amount = await showAmountPromptModal(
+      context: context,
       title: 'Add money to "${budget.name}"',
       label: 'Amount to add',
       submitLabel: 'Add',
@@ -175,48 +175,6 @@ class BudgetsScreen extends ConsumerWidget {
     }
     await ref.read(budgetRepositoryProvider).addMoney(budget.id, amount);
     _invalidateBudgetDependents(ref);
-  }
-
-  /// Smooth, borderless bottom-sheet prompt for a single amount. Returns the
-  /// entered amount, or `null` when the sheet was dismissed.
-  Future<double?> _showAmountSheet(
-    BuildContext context, {
-    required String title,
-    required String label,
-    required String submitLabel,
-    double? initialAmount,
-    VoidCallback? onClear,
-  }) {
-    return showModalBottomSheet<double>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            0,
-            16,
-            MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
-          ),
-          child: _AmountSheet(
-            title: title,
-            label: label,
-            submitLabel: submitLabel,
-            initialAmount: initialAmount,
-            onClear: onClear == null
-                ? null
-                : () {
-                    onClear();
-                    Navigator.of(sheetContext).pop();
-                  },
-            onCancel: () => Navigator.of(sheetContext).pop(),
-            onSubmit: (amount) => Navigator.of(sheetContext).pop(amount),
-          ),
-        ),
-      ),
-    );
   }
 
   Future<void> _showBudgetForm(
@@ -316,116 +274,5 @@ class BudgetsScreen extends ConsumerWidget {
       ..invalidate(availableLeftoverProvider)
       ..invalidate(homeDashboardProvider)
       ..invalidate(homeMonthBoundsProvider);
-  }
-}
-
-/// Borderless amount prompt used by "add money" and the monthly goal editor.
-class _AmountSheet extends StatefulWidget {
-  const _AmountSheet({
-    required this.title,
-    required this.label,
-    required this.submitLabel,
-    required this.onCancel,
-    required this.onSubmit,
-    this.initialAmount,
-    this.onClear,
-  });
-
-  final String title;
-  final String label;
-  final String submitLabel;
-  final double? initialAmount;
-  final VoidCallback? onCancel;
-  final VoidCallback? onClear;
-  final ValueChanged<double> onSubmit;
-
-  @override
-  State<_AmountSheet> createState() => _AmountSheetState();
-}
-
-class _AmountSheetState extends State<_AmountSheet> {
-  late final TextEditingController _controller;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    final initial = widget.initialAmount;
-    _controller = TextEditingController(
-      text: initial == null ? '' : initial.toStringAsFixed(2),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final parsed = double.tryParse(_controller.text.trim());
-    if (parsed == null) {
-      setState(() => _error = 'Enter a valid amount.');
-      return;
-    }
-    widget.onSubmit(parsed);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final onClear = widget.onClear;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 16),
-        AppTextField(
-          label: widget.label,
-          controller: _controller,
-          hintText: '0.00',
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          errorText: _error,
-          onChanged: (_) {
-            if (_error != null) {
-              setState(() => _error = null);
-            }
-          },
-        ),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            if (onClear != null) ...[
-              Expanded(
-                child: AppButton(
-                  label: 'Clear',
-                  variant: AppButtonVariant.tertiary,
-                  expanded: true,
-                  onPressed: onClear,
-                ),
-              ),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: AppButton(
-                label: 'Cancel',
-                variant: AppButtonVariant.tertiary,
-                expanded: true,
-                onPressed: widget.onCancel,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: AppButton(
-                label: widget.submitLabel,
-                expanded: true,
-                onPressed: _submit,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
   }
 }

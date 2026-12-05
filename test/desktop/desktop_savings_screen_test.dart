@@ -9,6 +9,8 @@ import 'package:budgetious/features/savings/domain/savings_transaction.dart';
 import 'package:budgetious/features/savings/presentation/desktop_savings_screen.dart';
 import 'package:budgetious/features/savings/presentation/providers.dart';
 import 'package:budgetious/features/savings/presentation/savings_screen.dart';
+import 'package:budgetious/core/widgets/amount_prompt_form.dart';
+import 'package:budgetious/features/savings/presentation/widgets/move_from_pot_form.dart';
 import 'package:budgetious/features/savings/presentation/widgets/move_leftover_sheet.dart';
 import 'package:budgetious/features/savings/presentation/widgets/savings_pot_card.dart';
 import 'package:budgetious/features/savings/presentation/widgets/savings_pot_form.dart';
@@ -351,6 +353,7 @@ void main() {
     expect(find.text('Add money to "Vacation"'), findsOneWidget);
     expect(find.byType(Dialog), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byType(AmountPromptForm), findsOneWidget);
 
     await tester.enterText(find.widgetWithText(TextField, 'Amount'), '75');
     await tester.tap(find.text('Add'));
@@ -363,6 +366,7 @@ void main() {
     expect(find.text('Move money from "Vacation"'), findsOneWidget);
     expect(find.byType(Dialog), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byType(MoveFromPotForm), findsOneWidget);
 
     await tester.enterText(find.widgetWithText(TextField, 'Amount'), '50');
     await tester.tap(find.text('Deduct').last);

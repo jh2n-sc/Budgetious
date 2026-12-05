@@ -4,6 +4,7 @@ import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/savings/domain/savings_pot.dart';
 import 'package:budgetious/features/savings/presentation/providers.dart';
 import 'package:budgetious/features/savings/presentation/savings_screen.dart';
+import 'package:budgetious/features/savings/presentation/widgets/move_from_pot_form.dart';
 import 'package:budgetious/features/savings/presentation/widgets/savings_pot_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -129,6 +130,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Move money from "Vacation"'), findsOneWidget);
+    // The shared move-from-pot form opens in the mobile bottom-sheet seam.
+    expect(find.byType(MoveFromPotForm), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byType(Dialog), findsNothing);
 
     // Rejects amount above pot balance ($250).
     await tester.enterText(find.widgetWithText(TextField, 'Amount'), '300');

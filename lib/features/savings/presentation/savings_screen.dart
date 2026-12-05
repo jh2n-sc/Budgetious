@@ -4,8 +4,9 @@ import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
-import 'package:budgetious/core/widgets/app_text_field.dart';
+import 'package:budgetious/core/widgets/amount_prompt_form.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
+import 'package:budgetious/core/widgets/desktop/adaptive_modal.dart';
 import 'package:budgetious/features/budgets/domain/budget.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
@@ -18,6 +19,7 @@ import '../domain/savings_pot.dart';
 import '../domain/savings_transaction.dart';
 import 'desktop_savings_screen.dart';
 import 'providers.dart';
+import 'widgets/move_from_pot_form.dart';
 import 'widgets/move_leftover_sheet.dart';
 import 'widgets/savings_pot_card.dart';
 import 'widgets/savings_pot_form.dart';
@@ -162,8 +164,8 @@ class SavingsScreen extends ConsumerWidget {
     WidgetRef ref,
     SavingsPot pot,
   ) async {
-    final amount = await _showAmountSheet(
-      context,
+    final amount = await showAmountPromptModal(
+      context: context,
       title: 'Add money to "${pot.name}"',
       label: 'Amount',
       submitLabel: 'Add',
@@ -182,78 +184,31 @@ class SavingsScreen extends ConsumerWidget {
   ) async {
     final monthlyBudgets =
         budgets.where((budget) => budget.type == BudgetType.monthly).toList();
-    await showModalBottomSheet<void>(
+    await showAdaptiveFormModal<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            0,
-            16,
-            MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
-          ),
-          child: SingleChildScrollView(
-            child: _MoveFromPotSheet(
-              pot: pot,
-              budgets: monthlyBudgets,
-              onCancel: () => Navigator.of(sheetContext).pop(),
-              onWithdraw: (amount, note) async {
-                await ref
-                    .read(savingsControllerProvider)
-                    .withdraw(pot.id, amount, note: note);
-                if (sheetContext.mounted) {
-                  Navigator.of(sheetContext).pop();
-                }
-              },
-              onTransfer: (budget, amount) async {
-                await ref.read(savingsControllerProvider).transferToBudget(
-                      potId: pot.id,
-                      budgetId: budget.id,
-                      amount: amount,
-                      budgetName: budget.name,
-                    );
-                if (sheetContext.mounted) {
-                  Navigator.of(sheetContext).pop();
-                }
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Smooth, borderless bottom-sheet prompt for a single amount.
-  Future<double?> _showAmountSheet(
-    BuildContext context, {
-    required String title,
-    required String label,
-    required String submitLabel,
-  }) {
-    return showModalBottomSheet<double>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            0,
-            16,
-            MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
-          ),
-          child: _AmountSheet(
-            title: title,
-            label: label,
-            submitLabel: submitLabel,
-            onCancel: () => Navigator.of(sheetContext).pop(),
-            onSubmit: (amount) => Navigator.of(sheetContext).pop(amount),
-          ),
-        ),
+      builder: (modalContext) => MoveFromPotForm(
+        pot: pot,
+        budgets: monthlyBudgets,
+        onCancel: () => Navigator.of(modalContext).pop(),
+        onWithdraw: (amount, note) async {
+          await ref
+              .read(savingsControllerProvider)
+              .withdraw(pot.id, amount, note: note);
+          if (modalContext.mounted) {
+            Navigator.of(modalContext).pop();
+          }
+        },
+        onTransfer: (budget, amount) async {
+          await ref.read(savingsControllerProvider).transferToBudget(
+                potId: pot.id,
+                budgetId: budget.id,
+                amount: amount,
+                budgetName: budget.name,
+              );
+          if (modalContext.mounted) {
+            Navigator.of(modalContext).pop();
+          }
+        },
       ),
     );
   }
@@ -529,314 +484,6 @@ class _TransactionTile extends StatelessWidget {
           color: transaction.amount < 0 ? theme.colorScheme.error : null,
         ),
       ),
-    );
-  }
-}
-
-/// Borderless amount prompt used by "add money" on a savings pot.
-class _AmountSheet extends StatefulWidget {
-  const _AmountSheet({
-    required this.title,
-    required this.label,
-    required this.submitLabel,
-    required this.onCancel,
-    required this.onSubmit,
-  });
-
-  final String title;
-  final String label;
-  final String submitLabel;
-  final VoidCallback? onCancel;
-  final ValueChanged<double> onSubmit;
-
-  @override
-  State<_AmountSheet> createState() => _AmountSheetState();
-}
-
-class _AmountSheetState extends State<_AmountSheet> {
-  final _controller = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final parsed = double.tryParse(_controller.text.trim());
-    if (parsed == null) {
-      setState(() => _error = 'Enter a valid amount.');
-      return;
-    }
-    widget.onSubmit(parsed);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 16),
-        AppTextField(
-          label: widget.label,
-          controller: _controller,
-          hintText: '0.00',
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          errorText: _error,
-          onChanged: (_) {
-            if (_error != null) {
-              setState(() => _error = null);
-            }
-          },
-        ),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: AppButton(
-                label: 'Cancel',
-                variant: AppButtonVariant.tertiary,
-                expanded: true,
-                onPressed: widget.onCancel,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: AppButton(
-                label: widget.submitLabel,
-                expanded: true,
-                onPressed: _submit,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// Borderless sheet for deducting from a savings pot or transferring to a budget.
-class _MoveFromPotSheet extends StatefulWidget {
-  const _MoveFromPotSheet({
-    required this.pot,
-    required this.budgets,
-    required this.onCancel,
-    required this.onWithdraw,
-    required this.onTransfer,
-  });
-
-  final SavingsPot pot;
-  final List<Budget> budgets;
-  final VoidCallback onCancel;
-  final Future<void> Function(double amount, String note) onWithdraw;
-  final Future<void> Function(Budget budget, double amount) onTransfer;
-
-  @override
-  State<_MoveFromPotSheet> createState() => _MoveFromPotSheetState();
-}
-
-class _MoveFromPotSheetState extends State<_MoveFromPotSheet> {
-  final _amountController = TextEditingController();
-  final _noteController = TextEditingController();
-  bool _transferToBudget = false;
-  String? _selectedBudgetId;
-  String? _error;
-  bool _busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.budgets.isNotEmpty) {
-      _selectedBudgetId = widget.budgets.first.id;
-    }
-  }
-
-  @override
-  void dispose() {
-    _amountController.dispose();
-    _noteController.dispose();
-    super.dispose();
-  }
-
-  Budget? get _selectedBudget {
-    for (final budget in widget.budgets) {
-      if (budget.id == _selectedBudgetId) {
-        return budget;
-      }
-    }
-    return null;
-  }
-
-  Future<void> _submit() async {
-    if (_busy) {
-      return;
-    }
-    final amount = double.tryParse(_amountController.text.trim());
-    if (amount == null || amount <= 0) {
-      setState(() => _error = 'Enter an amount greater than zero.');
-      return;
-    }
-    if (amount > widget.pot.amount) {
-      setState(() => _error = 'Amount exceeds pot balance.');
-      return;
-    }
-
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-
-    try {
-      if (_transferToBudget) {
-        final target = _selectedBudget;
-        if (target == null) {
-          setState(() => _busy = false);
-          return;
-        }
-        await widget.onTransfer(target, amount);
-      } else {
-        final note = _noteController.text.trim();
-        await widget.onWithdraw(
-          amount,
-          note.isEmpty ? 'Withdrawal' : note,
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = error.toString();
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final hasBudgets = widget.budgets.isNotEmpty;
-    final canSubmit = !_busy && (!_transferToBudget || hasBudgets);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Move money from "${widget.pot.name}"',
-          style: theme.textTheme.titleMedium,
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            Text('Available: ', style: theme.textTheme.bodyMedium),
-            CurrencyText(
-              amount: widget.pot.amount,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment<bool>(
-              value: false,
-              icon: Icon(Icons.remove_circle_outline, size: 18),
-              label: Text('Deduct'),
-            ),
-            ButtonSegment<bool>(
-              value: true,
-              icon: Icon(Icons.account_balance_wallet_outlined, size: 18),
-              label: Text('To budget'),
-            ),
-          ],
-          selected: {_transferToBudget},
-          onSelectionChanged: _busy
-              ? null
-              : (selection) => setState(() {
-                    _transferToBudget = selection.first;
-                    _error = null;
-                  }),
-        ),
-        const SizedBox(height: 16),
-        AppTextField(
-          label: 'Amount',
-          controller: _amountController,
-          hintText: '0.00',
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          errorText: _error,
-          onChanged: (_) {
-            if (_error != null) {
-              setState(() => _error = null);
-            }
-          },
-        ),
-        const SizedBox(height: 12),
-        if (_transferToBudget)
-          hasBudgets
-              ? DropdownButtonFormField<String>(
-                  value: _selectedBudgetId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Target budget',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(12)),
-                    ),
-                  ),
-                  items: [
-                    for (final budget in widget.budgets)
-                      DropdownMenuItem<String>(
-                        value: budget.id,
-                        child: Text(budget.name),
-                      ),
-                  ],
-                  onChanged: _busy
-                      ? null
-                      : (value) => setState(() => _selectedBudgetId = value),
-                )
-              : Text(
-                  'Create a monthly budget first.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                )
-        else
-          AppTextField(
-            label: 'Note (optional)',
-            controller: _noteController,
-            hintText: 'Withdrawal',
-            textInputAction: TextInputAction.done,
-          ),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: AppButton(
-                label: 'Cancel',
-                variant: AppButtonVariant.tertiary,
-                expanded: true,
-                onPressed: _busy ? null : widget.onCancel,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: AppButton(
-                label: _busy
-                    ? 'Saving…'
-                    : _transferToBudget
-                        ? 'Transfer'
-                        : 'Deduct',
-                expanded: true,
-                onPressed: canSubmit ? _submit : null,
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }

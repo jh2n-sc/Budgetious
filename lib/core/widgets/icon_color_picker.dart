@@ -30,17 +30,10 @@ class IconColorPicker extends StatelessWidget {
       children: [
         Text('Icon', style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final iconKey in icons)
-              _IconOption(
-                iconKey: iconKey,
-                selected: iconKey == selectedIcon,
-                onTap: () => onIconChanged(iconKey),
-              ),
-          ],
+        _ScrollableIconGrid(
+          icons: icons,
+          selectedIcon: selectedIcon,
+          onIconChanged: onIconChanged,
         ),
         const SizedBox(height: 20),
         Text('Color', style: theme.textTheme.titleSmall),
@@ -62,6 +55,60 @@ class IconColorPicker extends StatelessWidget {
   }
 }
 
+/// The browsable icon grid. It owns its [ScrollController] so the picker never
+/// competes with a surrounding [SingleChildScrollView] for the primary
+/// controller, and so [Scrollbar] has something to listen to.
+class _ScrollableIconGrid extends StatefulWidget {
+  const _ScrollableIconGrid({
+    required this.icons,
+    required this.selectedIcon,
+    required this.onIconChanged,
+  });
+
+  final List<String> icons;
+  final String selectedIcon;
+  final ValueChanged<String> onIconChanged;
+
+  @override
+  State<_ScrollableIconGrid> createState() => _ScrollableIconGridState();
+}
+
+class _ScrollableIconGridState extends State<_ScrollableIconGrid> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 196),
+      child: Scrollbar(
+        controller: _controller,
+        child: SingleChildScrollView(
+          controller: _controller,
+          primary: false,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final iconKey in widget.icons)
+                _IconOption(
+                  iconKey: iconKey,
+                  selected: iconKey == widget.selectedIcon,
+                  onTap: () => widget.onIconChanged(iconKey),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _IconOption extends StatelessWidget {
   const _IconOption({
     required this.iconKey,
@@ -77,29 +124,33 @@ class _IconOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return Semantics(
-      selected: selected,
-      label: 'Icon $iconKey',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: selected
-                ? scheme.primaryContainer
-                : scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected ? scheme.primary : scheme.outlineVariant,
-              width: selected ? 2 : 1,
+    return Tooltip(
+      message: CategoryIcons.labelFor(iconKey),
+      child: Semantics(
+        selected: selected,
+        label: 'Icon $iconKey',
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: selected
+                  ? scheme.primaryContainer
+                  : scheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: selected ? scheme.primary : scheme.outlineVariant,
+                width: selected ? 2 : 1,
+              ),
             ),
-          ),
-          child: Icon(
-            CategoryIcons.iconFor(iconKey),
-            color:
-                selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+            child: Icon(
+              CategoryIcons.iconFor(iconKey),
+              color: selected
+                  ? scheme.onPrimaryContainer
+                  : scheme.onSurfaceVariant,
+            ),
           ),
         ),
       ),

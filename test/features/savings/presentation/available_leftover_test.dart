@@ -1,5 +1,6 @@
 import 'package:budgetious/core/domain/month_bounds.dart';
 import 'package:budgetious/features/budgets/domain/budget.dart';
+import 'package:budgetious/features/budgets/domain/budget_credit.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/expenses/domain/expense.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
@@ -83,6 +84,8 @@ void main() {
         budgetListProvider.overrideWith((ref) async => budgets),
         expenseListProvider.overrideWith((ref) async => expenses),
         leftoverRepositoryProvider.overrideWithValue(repository),
+        budgetCreditsProvider
+            .overrideWith((ref) async => const <BudgetCredit>[]),
         settingsControllerProvider.overrideWith(
           () => _FixedSettingsController(
             AppSettings(monthStartDay: monthStartDay),

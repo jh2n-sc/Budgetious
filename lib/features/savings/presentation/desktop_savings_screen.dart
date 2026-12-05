@@ -3,7 +3,7 @@ import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
-import 'package:budgetious/core/widgets/app_text_field.dart';
+import 'package:budgetious/core/widgets/amount_prompt_form.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:budgetious/core/widgets/desktop/adaptive_modal.dart';
 import 'package:budgetious/core/widgets/desktop/desktop_empty_state.dart';
@@ -20,6 +20,7 @@ import 'package:intl/intl.dart';
 import '../domain/savings_pot.dart';
 import '../domain/savings_transaction.dart';
 import 'providers.dart';
+import 'widgets/move_from_pot_form.dart';
 import 'widgets/move_leftover_sheet.dart';
 import 'widgets/savings_pot_card.dart';
 import 'widgets/savings_pot_form.dart';
@@ -224,15 +225,11 @@ class DesktopSavingsScreen extends ConsumerWidget {
     WidgetRef ref,
     SavingsPot pot,
   ) async {
-    final amount = await showAdaptiveFormModal<double>(
+    final amount = await showAmountPromptModal(
       context: context,
-      builder: (dialogContext) => _AmountPrompt(
-        title: 'Add money to "${pot.name}"',
-        label: 'Amount',
-        submitLabel: 'Add',
-        onCancel: () => Navigator.of(dialogContext).pop(),
-        onSubmit: (amount) => Navigator.of(dialogContext).pop(amount),
-      ),
+      title: 'Add money to "${pot.name}"',
+      label: 'Amount',
+      submitLabel: 'Add',
     );
     if (amount == null || amount <= 0) {
       return;
@@ -250,7 +247,7 @@ class DesktopSavingsScreen extends ConsumerWidget {
         budgets.where((budget) => budget.type == BudgetType.monthly).toList();
     await showAdaptiveFormModal<void>(
       context: context,
-      builder: (dialogContext) => _MoveFromPotPrompt(
+      builder: (dialogContext) => MoveFromPotForm(
         pot: pot,
         budgets: monthlyBudgets,
         onCancel: () => Navigator.of(dialogContext).pop(),
@@ -707,312 +704,6 @@ class _IconBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Icon(icon, size: 22, color: foreground),
-    );
-  }
-}
-
-/// Centered desktop prompt for a single amount.
-class _AmountPrompt extends StatefulWidget {
-  const _AmountPrompt({
-    required this.title,
-    required this.label,
-    required this.submitLabel,
-    required this.onCancel,
-    required this.onSubmit,
-  });
-
-  final String title;
-  final String label;
-  final String submitLabel;
-  final VoidCallback onCancel;
-  final ValueChanged<double> onSubmit;
-
-  @override
-  State<_AmountPrompt> createState() => _AmountPromptState();
-}
-
-class _AmountPromptState extends State<_AmountPrompt> {
-  final _controller = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final parsed = double.tryParse(_controller.text.trim());
-    if (parsed == null || parsed <= 0) {
-      setState(() => _error = 'Enter an amount greater than zero.');
-      return;
-    }
-    widget.onSubmit(parsed);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 16),
-        AppTextField(
-          label: widget.label,
-          controller: _controller,
-          hintText: '0.00',
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          errorText: _error,
-          onChanged: (_) {
-            if (_error != null) {
-              setState(() => _error = null);
-            }
-          },
-        ),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: AppButton(
-                label: 'Cancel',
-                variant: AppButtonVariant.tertiary,
-                expanded: true,
-                onPressed: widget.onCancel,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: AppButton(
-                label: widget.submitLabel,
-                expanded: true,
-                onPressed: _submit,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// Centered desktop prompt for deducting from a pot or transferring to a
-/// monthly budget.
-class _MoveFromPotPrompt extends StatefulWidget {
-  const _MoveFromPotPrompt({
-    required this.pot,
-    required this.budgets,
-    required this.onCancel,
-    required this.onWithdraw,
-    required this.onTransfer,
-  });
-
-  final SavingsPot pot;
-  final List<Budget> budgets;
-  final VoidCallback onCancel;
-  final Future<void> Function(double amount, String note) onWithdraw;
-  final Future<void> Function(Budget budget, double amount) onTransfer;
-
-  @override
-  State<_MoveFromPotPrompt> createState() => _MoveFromPotPromptState();
-}
-
-class _MoveFromPotPromptState extends State<_MoveFromPotPrompt> {
-  final _amountController = TextEditingController();
-  final _noteController = TextEditingController();
-  bool _transferToBudget = false;
-  String? _selectedBudgetId;
-  String? _error;
-  bool _busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.budgets.isNotEmpty) {
-      _selectedBudgetId = widget.budgets.first.id;
-    }
-  }
-
-  @override
-  void dispose() {
-    _amountController.dispose();
-    _noteController.dispose();
-    super.dispose();
-  }
-
-  Budget? get _selectedBudget {
-    for (final budget in widget.budgets) {
-      if (budget.id == _selectedBudgetId) {
-        return budget;
-      }
-    }
-    return null;
-  }
-
-  Future<void> _submit() async {
-    if (_busy) {
-      return;
-    }
-    final amount = double.tryParse(_amountController.text.trim());
-    if (amount == null || amount <= 0) {
-      setState(() => _error = 'Enter an amount greater than zero.');
-      return;
-    }
-    if (amount > widget.pot.amount) {
-      setState(() => _error = 'Amount exceeds pot balance.');
-      return;
-    }
-
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-
-    try {
-      if (_transferToBudget) {
-        final target = _selectedBudget;
-        if (target == null) {
-          setState(() => _busy = false);
-          return;
-        }
-        await widget.onTransfer(target, amount);
-      } else {
-        final note = _noteController.text.trim();
-        await widget.onWithdraw(amount, note.isEmpty ? 'Withdrawal' : note);
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = error.toString();
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final hasBudgets = widget.budgets.isNotEmpty;
-    final canSubmit = !_busy && (!_transferToBudget || hasBudgets);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Move money from "${widget.pot.name}"',
-          style: theme.textTheme.titleMedium,
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            Text('Available: ', style: theme.textTheme.bodyMedium),
-            CurrencyText(
-              amount: widget.pot.amount,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment<bool>(
-              value: false,
-              icon: Icon(Icons.remove_circle_outline, size: 18),
-              label: Text('Deduct'),
-            ),
-            ButtonSegment<bool>(
-              value: true,
-              icon: Icon(Icons.account_balance_wallet_outlined, size: 18),
-              label: Text('To budget'),
-            ),
-          ],
-          selected: {_transferToBudget},
-          onSelectionChanged: _busy
-              ? null
-              : (selection) => setState(() {
-                    _transferToBudget = selection.first;
-                    _error = null;
-                  }),
-        ),
-        const SizedBox(height: 16),
-        AppTextField(
-          label: 'Amount',
-          controller: _amountController,
-          hintText: '0.00',
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          errorText: _error,
-          onChanged: (_) {
-            if (_error != null) {
-              setState(() => _error = null);
-            }
-          },
-        ),
-        const SizedBox(height: 12),
-        if (_transferToBudget)
-          hasBudgets
-              ? DropdownButtonFormField<String>(
-                  initialValue: _selectedBudgetId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Target budget',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(12)),
-                    ),
-                  ),
-                  items: [
-                    for (final budget in widget.budgets)
-                      DropdownMenuItem<String>(
-                        value: budget.id,
-                        child: Text(budget.name),
-                      ),
-                  ],
-                  onChanged: _busy
-                      ? null
-                      : (value) => setState(() => _selectedBudgetId = value),
-                )
-              : Text(
-                  'Create a monthly budget first.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                )
-        else
-          AppTextField(
-            label: 'Note (optional)',
-            controller: _noteController,
-            hintText: 'Withdrawal',
-            textInputAction: TextInputAction.done,
-          ),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: AppButton(
-                label: 'Cancel',
-                variant: AppButtonVariant.tertiary,
-                expanded: true,
-                onPressed: _busy ? null : widget.onCancel,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: AppButton(
-                label: _busy
-                    ? 'Saving…'
-                    : _transferToBudget
-                        ? 'Transfer'
-                        : 'Deduct',
-                expanded: true,
-                onPressed: canSubmit ? _submit : null,
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }

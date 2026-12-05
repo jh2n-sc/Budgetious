@@ -3,6 +3,7 @@ import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/platform/app_layout_mode.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/core/widgets/amount_prompt_form.dart';
 import 'package:budgetious/core/widgets/desktop/desktop_empty_state.dart';
 import 'package:budgetious/core/widgets/desktop/desktop_page_header.dart';
 import 'package:budgetious/features/budgets/data/budget_repository.dart';
@@ -255,6 +256,8 @@ void main() {
     expect(find.byType(Dialog), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.text('Add money to "Monthly"'), findsOneWidget);
+    // Both shells share the same amount form behind the adaptive modal.
+    expect(find.byType(AmountPromptForm), findsOneWidget);
 
     await tester.enterText(
       find.widgetWithText(TextField, 'Amount to add'),

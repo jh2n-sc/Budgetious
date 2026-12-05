@@ -12,6 +12,11 @@ class SettingsRepository {
   static const String backupStrategyKey = 'settings.backup_strategy';
   static const String backupMaxCountKey = 'settings.backup_max_count';
   static const String monthStartDayKey = 'settings.month_start_day';
+  static const String backupDirKey = 'settings.backup_dir';
+  static const String localSyncFolderKey = 'settings.local_sync_folder';
+  static const String syncProviderKey = 'settings.sync_provider';
+  static const String uiScaleKey = 'settings.ui_scale';
+  static const String windowSizePresetKey = 'settings.window_size_preset';
 
   Future<AppSettings> load() async {
     final preferences = await SharedPreferences.getInstance();
@@ -32,6 +37,17 @@ class SettingsRepository {
       monthStartDay: clampMonthStartDay(
         preferences.getInt(monthStartDayKey) ?? defaultMonthStartDay,
       ),
+      customBackupDir: _readPath(preferences.getString(backupDirKey)),
+      localSyncFolderPath: _readPath(preferences.getString(localSyncFolderKey)),
+      preferredSyncProviderId: _readPath(
+        preferences.getString(syncProviderKey),
+      ),
+      uiScale: clampUiScale(
+        preferences.getDouble(uiScaleKey) ?? defaultUiScale,
+      ),
+      windowSizePreset: windowSizePresetFromName(
+        preferences.getString(windowSizePresetKey),
+      ),
     );
   }
 
@@ -44,5 +60,45 @@ class SettingsRepository {
         backupStrategyKey, settings.backupStrategy.name);
     await preferences.setInt(backupMaxCountKey, settings.backupMaxCount);
     await preferences.setInt(monthStartDayKey, settings.monthStartDay);
+    await _writePath(preferences, backupDirKey, settings.customBackupDir);
+    await _writePath(
+      preferences,
+      localSyncFolderKey,
+      settings.localSyncFolderPath,
+    );
+    await _writePath(
+      preferences,
+      syncProviderKey,
+      settings.preferredSyncProviderId,
+    );
+    await preferences.setDouble(uiScaleKey, settings.uiScale);
+    await preferences.setString(
+      windowSizePresetKey,
+      settings.windowSizePreset.name,
+    );
+  }
+
+  /// Treats a stored empty or whitespace-only string as "not set".
+  static String? _readPath(String? value) {
+    if (value == null) {
+      return null;
+    }
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  /// Stores [value] when it has content and removes the key otherwise, so a
+  /// cleared preference never lingers as an empty string.
+  static Future<void> _writePath(
+    SharedPreferences preferences,
+    String key,
+    String? value,
+  ) async {
+    final normalized = _readPath(value);
+    if (normalized == null) {
+      await preferences.remove(key);
+      return;
+    }
+    await preferences.setString(key, normalized);
   }
 }

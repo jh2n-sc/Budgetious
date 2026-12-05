@@ -36,11 +36,38 @@ class BackupService {
   BackupService({
     required StoragePaths storagePaths,
     DateTime Function()? clock,
+    String? customBackupsDirPath,
   })  : _storagePaths = storagePaths,
-        _clock = clock ?? DateTime.now;
+        _clock = clock ?? DateTime.now,
+        _customBackupsDirPath = _normalize(customBackupsDirPath);
 
   final StoragePaths _storagePaths;
   final DateTime Function() _clock;
+
+  /// User-chosen absolute path for snapshots; `null` keeps the app documents
+  /// directory.
+  final String? _customBackupsDirPath;
+
+  /// The folder snapshots are read from and written to.
+  ///
+  /// A custom folder is returned without creating it: a folder the user has
+  /// since deleted or unmounted must stay absent, so [listSnapshots] can report
+  /// an empty list instead of silently recreating it on a dead path.
+  Future<Directory> currentBackupsDir() async {
+    final custom = _customBackupsDirPath;
+    if (custom == null) {
+      return _storagePaths.backupsDir();
+    }
+    return Directory(custom);
+  }
+
+  static String? _normalize(String? path) {
+    if (path == null) {
+      return null;
+    }
+    final trimmed = path.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
 
   /// Writes a snapshot of every synced CSV file and prunes older snapshots.
   ///
@@ -62,7 +89,8 @@ class BackupService {
     }
 
     final createdAt = _clock().toUtc();
-    final backupsDir = await _storagePaths.backupsDir();
+    final backupsDir = await currentBackupsDir();
+    await backupsDir.create(recursive: true);
     final snapshotDir = Directory(
       '${backupsDir.path}${Platform.pathSeparator}${_folderName(createdAt)}',
     );
@@ -87,7 +115,10 @@ class BackupService {
 
   /// Lists snapshots newest first.
   Future<List<BackupSnapshot>> listSnapshots() async {
-    final backupsDir = await _storagePaths.backupsDir();
+    final backupsDir = await currentBackupsDir();
+    if (!await backupsDir.exists()) {
+      return const [];
+    }
     final snapshots = <BackupSnapshot>[];
     await for (final entity in backupsDir.list()) {
       if (entity is! Directory) {
@@ -146,7 +177,7 @@ class BackupService {
     if (_parseFolderName(snapshot.name) == null) {
       return false;
     }
-    final backupsDir = await _storagePaths.backupsDir();
+    final backupsDir = await currentBackupsDir();
     final target = Directory(
       '${backupsDir.path}${Platform.pathSeparator}${snapshot.name}',
     );

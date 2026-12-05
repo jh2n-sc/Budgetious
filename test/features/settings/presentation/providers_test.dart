@@ -57,9 +57,9 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    await container.read(settingsControllerProvider.notifier).setCurrencyCode(
-          'JPY',
-        );
+    await container
+        .read(settingsControllerProvider.notifier)
+        .setCurrencyCode('JPY');
 
     expect(container.read(settingsControllerProvider).currencyCode, 'JPY');
     expect(repository.stored.currencyCode, 'JPY');
@@ -72,12 +72,14 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    await container.read(settingsControllerProvider.notifier).setThemeMode(
-          ThemeMode.light,
-        );
+    await container
+        .read(settingsControllerProvider.notifier)
+        .setThemeMode(ThemeMode.light);
 
     expect(
-        container.read(settingsControllerProvider).themeMode, ThemeMode.light);
+      container.read(settingsControllerProvider).themeMode,
+      ThemeMode.light,
+    );
     expect(repository.stored.themeMode, ThemeMode.light);
   });
 
@@ -114,6 +116,158 @@ void main() {
     expect(
       container.read(settingsControllerProvider).backupMaxCount,
       maxBackupCount,
+    );
+  });
+
+  test('desktop path setters trim and persist', () async {
+    final repository = _FakeSettingsRepository(const AppSettings());
+    final container = ProviderContainer(
+      overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(settingsControllerProvider.notifier);
+    await controller.setCustomBackupDir('  /tmp/backups  ');
+    await controller.setLocalSyncFolderPath(' /tmp/sync ');
+    await controller.setPreferredSyncProviderId(' dropbox ');
+
+    final state = container.read(settingsControllerProvider);
+    expect(state.customBackupDir, '/tmp/backups');
+    expect(state.localSyncFolderPath, '/tmp/sync');
+    expect(state.preferredSyncProviderId, 'dropbox');
+    expect(repository.stored, state);
+  });
+
+  test('desktop path setters clear on null or blank input', () async {
+    final repository = _FakeSettingsRepository(
+      const AppSettings(
+        customBackupDir: '/tmp/backups',
+        localSyncFolderPath: '/tmp/sync',
+        preferredSyncProviderId: 'dropbox',
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(settingsControllerProvider.notifier);
+    await controller.setCustomBackupDir(null);
+    await controller.setLocalSyncFolderPath('   ');
+    await controller.setPreferredSyncProviderId('');
+
+    final state = container.read(settingsControllerProvider);
+    expect(state.customBackupDir, isNull);
+    expect(state.localSyncFolderPath, isNull);
+    expect(state.preferredSyncProviderId, isNull);
+    expect(repository.stored.customBackupDir, isNull);
+    expect(repository.stored.localSyncFolderPath, isNull);
+    expect(repository.stored.preferredSyncProviderId, isNull);
+  });
+
+  test('setUiScale clamps and persists', () async {
+    final repository = _FakeSettingsRepository(const AppSettings());
+    final container = ProviderContainer(
+      overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(settingsControllerProvider.notifier);
+    await controller.setUiScale(3.5);
+    expect(container.read(settingsControllerProvider).uiScale, maxUiScale);
+
+    await controller.setUiScale(0.2);
+    expect(container.read(settingsControllerProvider).uiScale, minUiScale);
+
+    await controller.setUiScale(1.1);
+    expect(container.read(settingsControllerProvider).uiScale, 1.1);
+    expect(repository.stored.uiScale, 1.1);
+  });
+
+  test('zoomIn and zoomOut step through the supported scales', () async {
+    final repository = _FakeSettingsRepository(const AppSettings());
+    final container = ProviderContainer(
+      overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(settingsControllerProvider.notifier);
+    expect(container.read(settingsControllerProvider).uiScale, defaultUiScale);
+
+    await controller.zoomIn();
+    expect(container.read(settingsControllerProvider).uiScale, 1.1);
+    await controller.zoomIn();
+    expect(container.read(settingsControllerProvider).uiScale, 1.25);
+
+    await controller.zoomOut();
+    expect(container.read(settingsControllerProvider).uiScale, 1.1);
+    await controller.zoomOut();
+    expect(container.read(settingsControllerProvider).uiScale, defaultUiScale);
+
+    // Stepping past the ends stays pinned at the limits.
+    await controller.zoomOut();
+    expect(container.read(settingsControllerProvider).uiScale, minUiScale);
+    await controller.zoomOut();
+    expect(container.read(settingsControllerProvider).uiScale, minUiScale);
+
+    await controller.setUiScale(maxUiScale);
+    await controller.zoomIn();
+    expect(container.read(settingsControllerProvider).uiScale, maxUiScale);
+    expect(repository.stored.uiScale, maxUiScale);
+  });
+
+  test('zoomIn picks the next scale above an off-list value', () async {
+    final repository = _FakeSettingsRepository(const AppSettings(uiScale: 1.2));
+    final container = ProviderContainer(
+      overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+
+    // Let the stored 1.2 load before stepping, otherwise defaults apply.
+    container.read(settingsControllerProvider);
+    await pumpEventQueue();
+    expect(container.read(settingsControllerProvider).uiScale, 1.2);
+
+    final controller = container.read(settingsControllerProvider.notifier);
+    await controller.zoomIn();
+    expect(container.read(settingsControllerProvider).uiScale, 1.25);
+
+    await controller.setUiScale(1.2);
+    await controller.zoomOut();
+    expect(container.read(settingsControllerProvider).uiScale, 1.1);
+  });
+
+  test('resetZoom returns to the default scale', () async {
+    final repository = _FakeSettingsRepository(const AppSettings(uiScale: 1.4));
+    final container = ProviderContainer(
+      overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(settingsControllerProvider.notifier).resetZoom();
+
+    expect(container.read(settingsControllerProvider).uiScale, defaultUiScale);
+    expect(repository.stored.uiScale, defaultUiScale);
+  });
+
+  test('setWindowSizePreset updates state and persists', () async {
+    final repository = _FakeSettingsRepository(const AppSettings());
+    final container = ProviderContainer(
+      overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(settingsControllerProvider.notifier)
+        .setWindowSizePreset(DesktopWindowSizePreset.maximized);
+
+    expect(
+      container.read(settingsControllerProvider).windowSizePreset,
+      DesktopWindowSizePreset.maximized,
+    );
+    expect(
+      repository.stored.windowSizePreset,
+      DesktopWindowSizePreset.maximized,
     );
   });
 }

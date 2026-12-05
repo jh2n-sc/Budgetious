@@ -50,6 +50,25 @@ const int defaultMonthStartDay = 1;
 const int minMonthStartDay = 1;
 const int maxMonthStartDay = 31;
 
+/// Desktop window sizes offered in the Settings UI.
+///
+/// [auto] lets the app pick a size from the display workarea, the others pin a
+/// fixed footprint so the layout stays predictable on large monitors.
+enum DesktopWindowSizePreset { auto, standard, large, maximized }
+
+/// Preset the desktop window is restored with on launch.
+const DesktopWindowSizePreset defaultWindowSizePreset =
+    DesktopWindowSizePreset.auto;
+
+/// Neutral UI scale; also the value [resetZoom] returns to.
+const double defaultUiScale = 1.0;
+
+const double minUiScale = 0.9;
+const double maxUiScale = 1.5;
+
+/// Values offered by the zoom controls, in ascending order.
+const List<double> supportedUiScales = [0.9, 1.0, 1.1, 1.25, 1.4, 1.5];
+
 /// User-controlled, non-secret preferences persisted with shared_preferences.
 class AppSettings {
   const AppSettings({
@@ -59,6 +78,11 @@ class AppSettings {
     this.backupStrategy = BackupStrategy.timestamped,
     this.backupMaxCount = defaultBackupCount,
     this.monthStartDay = defaultMonthStartDay,
+    this.customBackupDir,
+    this.localSyncFolderPath,
+    this.preferredSyncProviderId,
+    this.uiScale = defaultUiScale,
+    this.windowSizePreset = defaultWindowSizePreset,
   });
 
   final String currencyCode;
@@ -68,6 +92,22 @@ class AppSettings {
   final int backupMaxCount;
   final int monthStartDay;
 
+  /// User-chosen folder for local snapshots; `null` uses the app documents
+  /// directory.
+  final String? customBackupDir;
+
+  /// User-chosen folder for a plain-file local sync target.
+  final String? localSyncFolderPath;
+
+  /// Cloud provider the sync screen preselects.
+  final String? preferredSyncProviderId;
+
+  /// Global UI scale factor, always within [minUiScale]–[maxUiScale].
+  final double uiScale;
+
+  /// Desktop window size restored on launch.
+  final DesktopWindowSizePreset windowSizePreset;
+
   AppSettings copyWith({
     String? currencyCode,
     ThemeMode? themeMode,
@@ -75,6 +115,14 @@ class AppSettings {
     BackupStrategy? backupStrategy,
     int? backupMaxCount,
     int? monthStartDay,
+    String? customBackupDir,
+    String? localSyncFolderPath,
+    String? preferredSyncProviderId,
+    double? uiScale,
+    DesktopWindowSizePreset? windowSizePreset,
+    bool clearCustomBackupDir = false,
+    bool clearLocalSyncFolderPath = false,
+    bool clearPreferredSyncProviderId = false,
   }) {
     return AppSettings(
       currencyCode: currencyCode ?? this.currencyCode,
@@ -83,6 +131,17 @@ class AppSettings {
       backupStrategy: backupStrategy ?? this.backupStrategy,
       backupMaxCount: backupMaxCount ?? this.backupMaxCount,
       monthStartDay: monthStartDay ?? this.monthStartDay,
+      customBackupDir: clearCustomBackupDir
+          ? null
+          : (customBackupDir ?? this.customBackupDir),
+      localSyncFolderPath: clearLocalSyncFolderPath
+          ? null
+          : (localSyncFolderPath ?? this.localSyncFolderPath),
+      preferredSyncProviderId: clearPreferredSyncProviderId
+          ? null
+          : (preferredSyncProviderId ?? this.preferredSyncProviderId),
+      uiScale: uiScale ?? this.uiScale,
+      windowSizePreset: windowSizePreset ?? this.windowSizePreset,
     );
   }
 
@@ -94,7 +153,12 @@ class AppSettings {
         other.backupBeforeSync == backupBeforeSync &&
         other.backupStrategy == backupStrategy &&
         other.backupMaxCount == backupMaxCount &&
-        other.monthStartDay == monthStartDay;
+        other.monthStartDay == monthStartDay &&
+        other.customBackupDir == customBackupDir &&
+        other.localSyncFolderPath == localSyncFolderPath &&
+        other.preferredSyncProviderId == preferredSyncProviderId &&
+        other.uiScale == uiScale &&
+        other.windowSizePreset == windowSizePreset;
   }
 
   @override
@@ -105,6 +169,11 @@ class AppSettings {
         backupStrategy,
         backupMaxCount,
         monthStartDay,
+        customBackupDir,
+        localSyncFolderPath,
+        preferredSyncProviderId,
+        uiScale,
+        windowSizePreset,
       );
 }
 
@@ -139,4 +208,32 @@ ThemeMode themeModeFromName(String? name) {
     'dark' => ThemeMode.dark,
     _ => ThemeMode.system,
   };
+}
+
+/// Maps a persisted [DesktopWindowSizePreset.name] back to a preset,
+/// defaulting to [DesktopWindowSizePreset.auto] for unknown or missing values.
+DesktopWindowSizePreset windowSizePresetFromName(String? name) {
+  return switch (name) {
+    'standard' => DesktopWindowSizePreset.standard,
+    'large' => DesktopWindowSizePreset.large,
+    'maximized' => DesktopWindowSizePreset.maximized,
+    _ => DesktopWindowSizePreset.auto,
+  };
+}
+
+/// Clamps [scale] into [minUiScale]–[maxUiScale].
+///
+/// Non-finite values (a corrupt preference can decode to NaN or infinity) fall
+/// back to [defaultUiScale] so the UI never renders at an unusable size.
+double clampUiScale(double scale) {
+  if (!scale.isFinite) {
+    return defaultUiScale;
+  }
+  if (scale < minUiScale) {
+    return minUiScale;
+  }
+  if (scale > maxUiScale) {
+    return maxUiScale;
+  }
+  return scale;
 }

@@ -2,6 +2,7 @@ import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/core/widgets/amount_prompt_form.dart';
 import 'package:budgetious/features/budgets/domain/budget_math.dart';
 import 'package:budgetious/features/budgets/presentation/budgets_screen.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
@@ -118,6 +119,11 @@ void main() {
 
     await tester.tap(find.byTooltip('Set goal'));
     await tester.pumpAndSettle();
+
+    // The shared amount form opens in the mobile bottom-sheet seam.
+    expect(find.byType(AmountPromptForm), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byType(Dialog), findsNothing);
 
     await tester.enterText(
       find.widgetWithText(TextField, 'Goal amount'),

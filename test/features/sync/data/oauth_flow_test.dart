@@ -1,23 +1,22 @@
 import 'dart:convert';
 
-import 'package:budgetious/features/sync/data/oauth_callback.dart';
-import 'package:budgetious/features/sync/data/oauth_config.dart';
-import 'package:budgetious/features/sync/data/oauth_flow.dart';
-import 'package:budgetious/features/sync/data/oauth_loopback_server.dart';
+import 'package:budgetious/features/sync/data/oauth_client.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-class _StubLoopback extends OAuthLoopbackServer {
-  _StubLoopback(this.onCapture);
+class _StubCallbackServer implements OAuthCallbackServer {
+  _StubCallbackServer(this.onCapture);
 
   final OAuthCallback? Function(Uri authorizationUri) onCapture;
 
   @override
-  Future<OAuthCallback?> captureCallback(Uri authorizationUri) async {
-    return onCapture(authorizationUri);
-  }
+  Future<OAuthCallback?> captureCallback(
+    Uri authorizationUri,
+    OAuthClientConfig config,
+  ) async =>
+      onCapture(authorizationUri);
 }
 
 void main() {
@@ -33,7 +32,7 @@ void main() {
     late http.Request tokenRequest;
     String? challenge;
     final flow = OAuthFlow(
-      loopback: _StubLoopback((authorizationUri) {
+      callbackServer: _StubCallbackServer((authorizationUri) {
         final params = authorizationUri.queryParameters;
         expect(params['code_challenge_method'], 'S256');
         expect(params['client_id'], 'client-id');
@@ -74,7 +73,7 @@ void main() {
 
   test('rejects a callback whose state does not match', () async {
     final flow = OAuthFlow(
-      loopback: _StubLoopback(
+      callbackServer: _StubCallbackServer(
         (authorizationUri) =>
             const OAuthCallback(code: 'auth-code', state: 'wrong-state'),
       ),
@@ -83,10 +82,38 @@ void main() {
 
     expect(
       () => flow.authorize(config),
+      throwsA(predicate((error) => error.toString().contains('did not match'))),
+    );
+  });
+
+  test('reports a provider error', () async {
+    final flow = OAuthFlow(
+      callbackServer: _StubCallbackServer(
+        (authorizationUri) => const OAuthCallback(
+          error: 'access_denied',
+          errorDescription: 'The user denied the request.',
+        ),
+      ),
+      httpClient: MockClient((request) async => http.Response('{}', 200)),
+    );
+
+    expect(
+      () => flow.authorize(config),
       throwsA(
-        predicate((error) => error.toString().contains('did not match')),
+        predicate(
+          (error) => error.toString().contains('The user denied the request.'),
+        ),
       ),
     );
+  });
+
+  test('returns null when the user cancels', () async {
+    final flow = OAuthFlow(
+      callbackServer: _StubCallbackServer((authorizationUri) => null),
+      httpClient: MockClient((request) async => http.Response('{}', 200)),
+    );
+
+    expect(await flow.authorize(config), isNull);
   });
 
   test('refuses providers without a configured client id', () async {

@@ -7,6 +7,7 @@ import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/platform/directory_picker.dart';
 import 'package:budgetious/core/secure_storage/secure_token_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/core/storage/storage_providers.dart';
 import 'package:budgetious/features/budgets/data/budget_repository.dart';
 import 'package:budgetious/features/budgets/domain/budget.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart'
@@ -117,24 +118,11 @@ void main() {
     when(() => tokenStore.readToken(any())).thenAnswer((_) async => 'token');
     when(() => csvStore.readAll(any())).thenAnswer((_) async => const []);
     when(() => csvStore.writeAll(any(), any(), any())).thenAnswer((_) async {});
-    when(() => storagePaths.budgetsFile())
-        .thenAnswer((_) async => File('/tmp/budgets.csv'));
-    when(() => storagePaths.expensesFile())
-        .thenAnswer((_) async => File('/tmp/expenses.csv'));
-    when(() => storagePaths.categoriesFile())
-        .thenAnswer((_) async => File('/tmp/categories.csv'));
-    when(() => storagePaths.savingsFile())
-        .thenAnswer((_) async => File('/tmp/savings.csv'));
-    when(() => storagePaths.savingsTransactionsFile())
-        .thenAnswer((_) async => File('/tmp/savings_transactions.csv'));
-    when(() => storagePaths.goalsFile())
-        .thenAnswer((_) async => File('/tmp/goals.csv'));
-    when(() => storagePaths.leftoversFile())
-        .thenAnswer((_) async => File('/tmp/leftovers.csv'));
-    when(() => storagePaths.budgetCreditsFile())
-        .thenAnswer((_) async => File('/tmp/budget_credits.csv'));
-    when(() => storagePaths.deletedRecordsFile())
-        .thenAnswer((_) async => File('/tmp/deleted_records.csv'));
+    // Every table is resolved by file name, so one stub covers the registry.
+    when(() => storagePaths.fileFor(any())).thenAnswer(
+      (invocation) async =>
+          File('/tmp/${invocation.positionalArguments.first as String}'),
+    );
     when(() => remoteStore.download(any())).thenAnswer((_) async => const []);
     when(() => remoteStore.upload(any(), any(), any()))
         .thenAnswer((_) async {});
@@ -228,7 +216,7 @@ void main() {
   });
 
   test(
-    'syncNow invalidates every provider backed by the synced CSVs',
+    'syncNow refreshes every provider backed by the synced CSVs',
     () async {
       final reads = <String, int>{};
       int bump(String key) {
@@ -236,54 +224,68 @@ void main() {
         return reads[key]!;
       }
 
+      // Each reader below watches `dataRevisionProvider` exactly as the real
+      // providers do, so a single sync bump must re-run all twelve.
       final container = buildContainer(
         const AppSettings(backupBeforeSync: false),
         extraOverrides: [
           expenseListProvider.overrideWith((ref) async {
+            ref.watch(dataRevisionProvider);
             bump('expenseList');
             return const [];
           }),
           budgetListProvider.overrideWith((ref) async {
+            ref.watch(dataRevisionProvider);
             bump('budgetList');
             return const [];
           }),
           spentByBudgetProvider.overrideWith((ref) async {
+            ref.watch(dataRevisionProvider);
             bump('spentByBudget');
             return const {};
           }),
           budgetSummariesProvider.overrideWith((ref) async {
+            ref.watch(dataRevisionProvider);
             bump('budgetSummaries');
             return const [];
           }),
           savingsPotsProvider.overrideWith((ref) async {
+            ref.watch(dataRevisionProvider);
             bump('savingsPots');
             return const [];
           }),
           availableLeftoverProvider.overrideWith((ref) async {
+            ref.watch(dataRevisionProvider);
             bump('availableLeftover');
             return 0.0;
           }),
           goalForMonthProvider.overrideWith((ref, month) async {
+            ref.watch(dataRevisionProvider);
             bump('goalForMonth');
             return null;
           }),
           categoryListProvider.overrideWith((ref) async {
+            ref.watch(dataRevisionProvider);
             bump('categoryList');
             return const [];
           }),
           expenseCategoriesProvider.overrideWith((ref) async {
+            ref.watch(dataRevisionProvider);
             bump('expenseCategories');
             return const [];
           }),
           expenseBudgetLabelsProvider.overrideWith((ref) async {
+            ref.watch(dataRevisionProvider);
             bump('expenseBudgetLabels');
             return const {};
           }),
           budgetCreditsProvider.overrideWith((ref) async {
+            ref.watch(dataRevisionProvider);
             bump('budgetCredits');
             return const [];
           }),
           savingsTransactionsProvider.overrideWith((ref) async {
+            ref.watch(dataRevisionProvider);
             bump('savingsTransactions');
             return const [];
           }),

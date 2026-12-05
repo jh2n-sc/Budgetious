@@ -63,23 +63,10 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('app_data_archive_test_');
     store = CsvStore();
 
-    when(() => paths.budgetsFile())
-        .thenAnswer((_) async => fileFor('budgets.csv'));
-    when(() => paths.expensesFile())
-        .thenAnswer((_) async => fileFor('expenses.csv'));
-    when(() => paths.categoriesFile())
-        .thenAnswer((_) async => fileFor('categories.csv'));
-    when(() => paths.savingsFile())
-        .thenAnswer((_) async => fileFor('savings.csv'));
-    when(() => paths.savingsTransactionsFile())
-        .thenAnswer((_) async => fileFor('savings_transactions.csv'));
-    when(() => paths.goalsFile()).thenAnswer((_) async => fileFor('goals.csv'));
-    when(() => paths.leftoversFile())
-        .thenAnswer((_) async => fileFor('leftovers.csv'));
-    when(() => paths.budgetCreditsFile())
-        .thenAnswer((_) async => fileFor('budget_credits.csv'));
-    when(() => paths.deletedRecordsFile())
-        .thenAnswer((_) async => fileFor(deletedRecordsFileName));
+    when(() => paths.fileFor(any())).thenAnswer(
+      (invocation) async =>
+          fileFor(invocation.positionalArguments.first as String),
+    );
   });
 
   tearDown(() async {

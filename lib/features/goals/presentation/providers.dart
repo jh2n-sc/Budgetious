@@ -1,6 +1,5 @@
-import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/domain/month_bounds.dart';
-import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/core/storage/storage_providers.dart';
 import 'package:budgetious/features/home/presentation/providers.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,13 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/goal_repository.dart';
 import '../domain/monthly_goal.dart';
 
-final _csvStoreProvider = Provider<CsvStore>((ref) => CsvStore());
-final _storagePathsProvider = Provider<StoragePaths>((ref) => StoragePaths());
-
 final goalRepositoryProvider = Provider<GoalRepository>((ref) {
   return GoalRepository(
-    store: ref.watch(_csvStoreProvider),
-    paths: ref.watch(_storagePathsProvider),
+    store: ref.watch(csvStoreProvider),
+    paths: ref.watch(storagePathsProvider),
   );
 });
 
@@ -31,6 +27,7 @@ final currentBudgetMonthProvider = Provider<DateTime>((ref) {
 /// The goal for a given month, or `null` when none is set.
 final goalForMonthProvider =
     FutureProvider.family<MonthlyGoal?, DateTime>((ref, month) {
+  ref.watch(dataRevisionProvider);
   return ref.watch(goalRepositoryProvider).fetchForMonth(month);
 });
 

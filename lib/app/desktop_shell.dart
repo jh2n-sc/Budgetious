@@ -3,11 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../features/budgets/presentation/providers.dart';
-import '../features/expenses/presentation/providers.dart';
+import '../core/storage/storage_providers.dart';
 import '../features/expenses/presentation/widgets/add_expense_fab.dart';
-import '../features/home/presentation/providers.dart';
-import '../features/savings/presentation/providers.dart';
 import '../features/settings/presentation/desktop_settings_screen.dart';
 import '../features/settings/presentation/providers.dart';
 import '../features/sync/domain/cloud_provider.dart';
@@ -67,19 +64,14 @@ class DesktopShell extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
 
   void _goBranch(int index) => navigationShell.goBranch(
-    index,
-    initialLocation: index == navigationShell.currentIndex,
-  );
+        index,
+        initialLocation: index == navigationShell.currentIndex,
+      );
 
-  /// Invalidates the local list providers and kicks a non-blocking sync check,
-  /// matching `F5` / `Ctrl+R` in DESKTOP.md section 5.3.
+  /// Bumps the data revision so every CSV-backed provider re-reads, then kicks
+  /// a non-blocking sync check, matching `F5` / `Ctrl+R` in DESKTOP.md 5.3.
   void _refresh(WidgetRef ref) {
-    ref
-      ..invalidate(budgetListProvider)
-      ..invalidate(expenseListProvider)
-      ..invalidate(categoryListProvider)
-      ..invalidate(savingsPotsProvider)
-      ..invalidate(homeDashboardProvider);
+    notifyLocalDataChangedFromWidget(ref);
     ref.read(syncControllerProvider.notifier).syncOnStartup();
   }
 
@@ -117,15 +109,13 @@ class DesktopShell extends ConsumerWidget {
         const SingleActivator(
           LogicalKeyboardKey.numpadAdd,
           control: true,
-        ): () =>
-            ref.read(settingsControllerProvider.notifier).zoomIn(),
+        ): () => ref.read(settingsControllerProvider.notifier).zoomIn(),
         const SingleActivator(LogicalKeyboardKey.minus, control: true): () =>
             ref.read(settingsControllerProvider.notifier).zoomOut(),
         const SingleActivator(
           LogicalKeyboardKey.numpadSubtract,
           control: true,
-        ): () =>
-            ref.read(settingsControllerProvider.notifier).zoomOut(),
+        ): () => ref.read(settingsControllerProvider.notifier).zoomOut(),
         const SingleActivator(LogicalKeyboardKey.digit0, control: true): () =>
             ref.read(settingsControllerProvider.notifier).resetZoom(),
         const SingleActivator(LogicalKeyboardKey.numpad0, control: true): () =>
@@ -161,9 +151,9 @@ class DesktopSidebar extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
 
   void _goBranch(int index) => navigationShell.goBranch(
-    index,
-    initialLocation: index == navigationShell.currentIndex,
-  );
+        index,
+        initialLocation: index == navigationShell.currentIndex,
+      );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -327,23 +317,23 @@ class _SyncStatusPill extends ConsumerWidget {
       syncStatus,
     )) {
       (null, _) => (
-        'Local CSV',
-        'Offline · Local storage',
-        Icons.folder_outlined,
-      ),
+          'Local CSV',
+          'Offline · Local storage',
+          Icons.folder_outlined,
+        ),
       (final CloudProvider provider, SyncStatus.syncing) => (
-        provider.label,
-        'Syncing…',
-        Icons.sync,
-      ),
+          provider.label,
+          'Syncing…',
+          Icons.sync,
+        ),
       (final CloudProvider provider, SyncStatus.synced)
           when provider == CloudProvider.localFolder =>
         (provider.label, 'Synced', Icons.check_circle_outline),
       (final CloudProvider provider, SyncStatus.error) => (
-        provider.label,
-        'Sync error',
-        Icons.error_outline,
-      ),
+          provider.label,
+          'Sync error',
+          Icons.error_outline,
+        ),
       (final CloudProvider provider, SyncStatus.offline)
           when provider == CloudProvider.localFolder =>
         (provider.label, 'Offline', Icons.folder_off_outlined),
@@ -351,20 +341,20 @@ class _SyncStatusPill extends ConsumerWidget {
           when provider == CloudProvider.localFolder =>
         (provider.label, 'Ready to sync', Icons.folder_copy_outlined),
       (final CloudProvider provider, SyncStatus.synced) => (
-        provider.label,
-        'Synced',
-        Icons.cloud_done_outlined,
-      ),
+          provider.label,
+          'Synced',
+          Icons.cloud_done_outlined,
+        ),
       (final CloudProvider provider, SyncStatus.offline) => (
-        provider.label,
-        'Offline',
-        Icons.cloud_off_outlined,
-      ),
+          provider.label,
+          'Offline',
+          Icons.cloud_off_outlined,
+        ),
       (final CloudProvider provider, SyncStatus.idle) => (
-        provider.label,
-        'Ready to sync',
-        Icons.cloud_queue,
-      ),
+          provider.label,
+          'Ready to sync',
+          Icons.cloud_queue,
+        ),
     };
 
     void onTap() {
@@ -490,9 +480,8 @@ class _DesktopNavItem extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = DesktopSurfaceTokens.of(context);
-    final foreground = selected
-        ? tokens.navActiveForeground
-        : scheme.onSurfaceVariant;
+    final foreground =
+        selected ? tokens.navActiveForeground : scheme.onSurfaceVariant;
 
     if (iconOnly) {
       return Padding(
@@ -506,9 +495,8 @@ class _DesktopNavItem extends StatelessWidget {
             child: Center(
               child: Material(
                 key: ValueKey('desktop-nav-$index'),
-                color: selected
-                    ? tokens.navActiveBackground
-                    : Colors.transparent,
+                color:
+                    selected ? tokens.navActiveBackground : Colors.transparent,
                 borderRadius: BorderRadius.circular(24),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
@@ -568,9 +556,8 @@ class _DesktopNavItem extends StatelessWidget {
                         item.label,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: foreground,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w500,
+                          fontWeight:
+                              selected ? FontWeight.w600 : FontWeight.w500,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

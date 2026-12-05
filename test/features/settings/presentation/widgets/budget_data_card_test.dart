@@ -1,6 +1,7 @@
 import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/features/settings/data/backup_service.dart';
+import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/settings/presentation/widgets/budget_data_card.dart';
 import 'package:budgetious/features/sync/data/csv_archive_service.dart';
 import 'package:budgetious/features/sync/data/sync_bundle_codec.dart';
@@ -58,7 +59,7 @@ class _FakeArchiveService implements AppDataArchiveService {
 }
 
 void main() {
-  SyncBundle sampleBundle() {
+  SyncBundle sampleBundle({SyncedSettings? settings}) {
     return const SyncBundleCodec().decode(
       const SyncBundleCodec().encode(
         tables: {
@@ -76,12 +77,14 @@ void main() {
             ],
           ),
         },
+        exportedAt: DateTime.utc(2026, 5, 1),
+        settings: settings,
       ),
     );
   }
 
-  BundleImportPreview samplePreview() {
-    final bundle = sampleBundle();
+  BundleImportPreview samplePreview({SyncedSettings? settings}) {
+    final bundle = sampleBundle(settings: settings);
     return BundleImportPreview(
       bundle: bundle,
       rowCounts: {
@@ -231,5 +234,39 @@ void main() {
 
     expect(service.applyCalls, 0);
     expect(find.text('Import app data'), findsNothing);
+  });
+
+  testWidgets('the preview lists the bundle settings when present',
+      (tester) async {
+    final service = _FakeArchiveService(
+      preview: samplePreview(
+        settings: const SyncedSettings(currencyCode: 'EUR', monthStartDay: 25),
+      ),
+    );
+    await pumpCard(tester, service);
+
+    await tester.tap(find.text('Import ZIP'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Currency'), findsOneWidget);
+    expect(find.text('EUR'), findsOneWidget);
+    expect(find.text('Month start day'), findsOneWidget);
+    expect(find.text('Day 25'), findsOneWidget);
+    // The table row counts stay visible next to the settings preview.
+    expect(find.text('Budgets'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+  });
+
+  testWidgets('a legacy ZIP without settings shows no settings preview',
+      (tester) async {
+    final service = _FakeArchiveService(preview: samplePreview());
+    await pumpCard(tester, service);
+
+    await tester.tap(find.text('Import ZIP'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Currency'), findsNothing);
+    expect(find.text('Month start day'), findsNothing);
+    expect(find.text('Budgets'), findsOneWidget);
   });
 }

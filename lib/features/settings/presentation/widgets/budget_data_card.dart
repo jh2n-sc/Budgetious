@@ -191,6 +191,7 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final counts = widget.preview.rowCounts;
+    final settings = widget.preview.bundle.settings;
 
     return AlertDialog(
       title: const Text('Import app data'),
@@ -215,6 +216,21 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
                       ],
                     ),
                   ),
+              if (settings != null && !settings.isEmpty) ...[
+                const SizedBox(height: 12),
+                Divider(height: 1, color: theme.dividerColor),
+                const SizedBox(height: 8),
+                if (settings.currencyCode != null)
+                  _PreviewRow(
+                    label: 'Currency',
+                    value: settings.currencyCode!,
+                  ),
+                if (settings.monthStartDay != null)
+                  _PreviewRow(
+                    label: 'Month start day',
+                    value: 'Day ${settings.monthStartDay}',
+                  ),
+              ],
               const SizedBox(height: 16),
               SegmentedButton<bool>(
                 segments: const [
@@ -251,6 +267,27 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
           child: const Text('Import'),
         ),
       ],
+    );
+  }
+}
+
+/// A label/value line in the compact settings preview.
+class _PreviewRow extends StatelessWidget {
+  const _PreviewRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(child: Text(label)),
+          Text(value),
+        ],
+      ),
     );
   }
 }

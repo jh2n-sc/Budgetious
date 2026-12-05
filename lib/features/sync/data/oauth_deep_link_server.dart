@@ -5,7 +5,7 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'oauth_callback.dart';
+import 'oauth_client.dart';
 
 /// Catches the OAuth redirect on mobile.
 ///
@@ -14,7 +14,7 @@ import 'oauth_callback.dart';
 /// schemes (`budgetious://` and `com.googleusercontent.apps.*:/oauth2redirect`)
 /// without bouncing through external Safari.
 /// On Android, opens Chrome Custom Tabs and listens via `app_links`.
-class OAuthDeepLinkServer {
+class OAuthDeepLinkServer implements OAuthCallbackServer {
   const OAuthDeepLinkServer({this.scheme = 'budgetious', this.host = 'oauth'});
 
   static const MethodChannel _iosWebAuthChannel = MethodChannel(
@@ -24,13 +24,20 @@ class OAuthDeepLinkServer {
   final String scheme;
   final String host;
 
+  @override
   Future<OAuthCallback?> captureCallback(
-    Uri authorizationUri, {
-    Uri? redirectUri,
-  }) async {
+    Uri authorizationUri,
+    OAuthClientConfig config,
+  ) async {
+    final redirectUri = Uri.tryParse(config.redirectUri);
     final expectedScheme = redirectUri?.scheme ?? scheme;
     final expectedHost = redirectUri?.host ?? host;
     final expectedPath = redirectUri?.path ?? '';
+
+    OAuthCallback parse(String raw) => OAuthCallback.fromUri(
+          Uri.parse(raw),
+          codeParameterNames: config.callbackCodeParameters,
+        );
 
     if (Platform.isIOS) {
       try {
@@ -44,7 +51,7 @@ class OAuthDeepLinkServer {
         if (callbackUrl == null || callbackUrl.isEmpty) {
           return null;
         }
-        return OAuthCallback.fromDropboxUri(Uri.parse(callbackUrl));
+        return parse(callbackUrl);
       } on PlatformException {
         return null;
       }
@@ -59,7 +66,7 @@ class OAuthDeepLinkServer {
           uri.host == expectedHost &&
           pathMatches &&
           !completer.isCompleted) {
-        completer.complete(OAuthCallback.fromDropboxUri(uri));
+        completer.complete(parse(uri.toString()));
       }
     }
 

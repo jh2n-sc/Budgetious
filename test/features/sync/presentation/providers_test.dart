@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -73,6 +74,24 @@ class _FixedSettingsController extends SettingsController {
   AppSettings build() => settings;
 }
 
+/// [SettingsRepository] whose [load] is controlled by the test, so a sync can
+/// run while the real [SettingsController] is still restoring preferences.
+class _DelayedSettingsRepository extends SettingsRepository {
+  _DelayedSettingsRepository(this.onLoad);
+
+  final Future<AppSettings> Function() onLoad;
+
+  final List<AppSettings> saved = <AppSettings>[];
+
+  @override
+  Future<AppSettings> load() => onLoad();
+
+  @override
+  Future<void> save(AppSettings settings) async {
+    saved.add(settings);
+  }
+}
+
 void main() {
   late MockCsvStore csvStore;
   late MockStoragePaths storagePaths;
@@ -97,9 +116,7 @@ void main() {
 
     when(() => tokenStore.readToken(any())).thenAnswer((_) async => 'token');
     when(() => csvStore.readAll(any())).thenAnswer((_) async => const []);
-    when(
-      () => csvStore.writeAll(any(), any(), any()),
-    ).thenAnswer((_) async {});
+    when(() => csvStore.writeAll(any(), any(), any())).thenAnswer((_) async {});
     when(() => storagePaths.budgetsFile())
         .thenAnswer((_) async => File('/tmp/budgets.csv'));
     when(() => storagePaths.expensesFile())
@@ -119,14 +136,12 @@ void main() {
     when(() => storagePaths.deletedRecordsFile())
         .thenAnswer((_) async => File('/tmp/deleted_records.csv'));
     when(() => remoteStore.download(any())).thenAnswer((_) async => const []);
-    when(
-      () => remoteStore.upload(any(), any(), any()),
-    ).thenAnswer((_) async {});
+    when(() => remoteStore.upload(any(), any(), any()))
+        .thenAnswer((_) async {});
     // Default: no remote bundle yet, so the legacy per-file fallback runs.
     when(() => remoteStore.downloadBundle(any())).thenAnswer((_) async => null);
-    when(() => remoteStore.uploadBundle(any(), any())).thenAnswer(
-      (_) async => const RemoteBundleMetadata(revision: 'rev'),
-    );
+    when(() => remoteStore.uploadBundle(any(), any()))
+        .thenAnswer((_) async => const RemoteBundleMetadata(revision: 'rev'));
     when(
       () => backupService.createSnapshot(
         strategy: any(named: 'strategy'),
@@ -212,110 +227,111 @@ void main() {
     );
   });
 
-  test('syncNow invalidates every provider backed by the synced CSVs',
-      () async {
-    final reads = <String, int>{};
-    int bump(String key) {
-      reads[key] = (reads[key] ?? 0) + 1;
-      return reads[key]!;
-    }
+  test(
+    'syncNow invalidates every provider backed by the synced CSVs',
+    () async {
+      final reads = <String, int>{};
+      int bump(String key) {
+        reads[key] = (reads[key] ?? 0) + 1;
+        return reads[key]!;
+      }
 
-    final container = buildContainer(
-      const AppSettings(backupBeforeSync: false),
-      extraOverrides: [
-        expenseListProvider.overrideWith((ref) async {
-          bump('expenseList');
-          return const [];
-        }),
-        budgetListProvider.overrideWith((ref) async {
-          bump('budgetList');
-          return const [];
-        }),
-        spentByBudgetProvider.overrideWith((ref) async {
-          bump('spentByBudget');
-          return const {};
-        }),
-        budgetSummariesProvider.overrideWith((ref) async {
-          bump('budgetSummaries');
-          return const [];
-        }),
-        savingsPotsProvider.overrideWith((ref) async {
-          bump('savingsPots');
-          return const [];
-        }),
-        availableLeftoverProvider.overrideWith((ref) async {
-          bump('availableLeftover');
-          return 0.0;
-        }),
-        goalForMonthProvider.overrideWith((ref, month) async {
-          bump('goalForMonth');
-          return null;
-        }),
-        categoryListProvider.overrideWith((ref) async {
-          bump('categoryList');
-          return const [];
-        }),
-        expenseCategoriesProvider.overrideWith((ref) async {
-          bump('expenseCategories');
-          return const [];
-        }),
-        expenseBudgetLabelsProvider.overrideWith((ref) async {
-          bump('expenseBudgetLabels');
-          return const {};
-        }),
-        budgetCreditsProvider.overrideWith((ref) async {
-          bump('budgetCredits');
-          return const [];
-        }),
-        savingsTransactionsProvider.overrideWith((ref) async {
-          bump('savingsTransactions');
-          return const [];
-        }),
-      ],
-    );
-    addTearDown(container.dispose);
+      final container = buildContainer(
+        const AppSettings(backupBeforeSync: false),
+        extraOverrides: [
+          expenseListProvider.overrideWith((ref) async {
+            bump('expenseList');
+            return const [];
+          }),
+          budgetListProvider.overrideWith((ref) async {
+            bump('budgetList');
+            return const [];
+          }),
+          spentByBudgetProvider.overrideWith((ref) async {
+            bump('spentByBudget');
+            return const {};
+          }),
+          budgetSummariesProvider.overrideWith((ref) async {
+            bump('budgetSummaries');
+            return const [];
+          }),
+          savingsPotsProvider.overrideWith((ref) async {
+            bump('savingsPots');
+            return const [];
+          }),
+          availableLeftoverProvider.overrideWith((ref) async {
+            bump('availableLeftover');
+            return 0.0;
+          }),
+          goalForMonthProvider.overrideWith((ref, month) async {
+            bump('goalForMonth');
+            return null;
+          }),
+          categoryListProvider.overrideWith((ref) async {
+            bump('categoryList');
+            return const [];
+          }),
+          expenseCategoriesProvider.overrideWith((ref) async {
+            bump('expenseCategories');
+            return const [];
+          }),
+          expenseBudgetLabelsProvider.overrideWith((ref) async {
+            bump('expenseBudgetLabels');
+            return const {};
+          }),
+          budgetCreditsProvider.overrideWith((ref) async {
+            bump('budgetCredits');
+            return const [];
+          }),
+          savingsTransactionsProvider.overrideWith((ref) async {
+            bump('savingsTransactions');
+            return const [];
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
 
-    Future<void> readAll() async {
-      await container.read(expenseListProvider.future);
-      await container.read(budgetListProvider.future);
-      await container.read(spentByBudgetProvider.future);
-      await container.read(budgetSummariesProvider.future);
-      await container.read(savingsPotsProvider.future);
-      await container.read(availableLeftoverProvider.future);
-      await container.read(goalForMonthProvider(DateTime(2024, 1)).future);
-      await container.read(categoryListProvider.future);
-      await container.read(expenseCategoriesProvider.future);
-      await container.read(expenseBudgetLabelsProvider.future);
-      await container.read(budgetCreditsProvider.future);
-      await container.read(savingsTransactionsProvider.future);
-    }
+      Future<void> readAll() async {
+        await container.read(expenseListProvider.future);
+        await container.read(budgetListProvider.future);
+        await container.read(spentByBudgetProvider.future);
+        await container.read(budgetSummariesProvider.future);
+        await container.read(savingsPotsProvider.future);
+        await container.read(availableLeftoverProvider.future);
+        await container.read(goalForMonthProvider(DateTime(2024, 1)).future);
+        await container.read(categoryListProvider.future);
+        await container.read(expenseCategoriesProvider.future);
+        await container.read(expenseBudgetLabelsProvider.future);
+        await container.read(budgetCreditsProvider.future);
+        await container.read(savingsTransactionsProvider.future);
+      }
 
-    await readAll();
-    expect(reads.values, everyElement(1), reason: 'each provider read once');
+      await readAll();
+      expect(reads.values, everyElement(1), reason: 'each provider read once');
 
-    await container.read(syncControllerProvider.notifier).syncNow();
-    await readAll();
+      await container.read(syncControllerProvider.notifier).syncNow();
+      await readAll();
 
-    expect(
-      reads,
-      {
-        'expenseList': 2,
-        'budgetList': 2,
-        'spentByBudget': 2,
-        'budgetSummaries': 2,
-        'savingsPots': 2,
-        'availableLeftover': 2,
-        'goalForMonth': 2,
-        'categoryList': 2,
-        'expenseCategories': 2,
-        'expenseBudgetLabels': 2,
-        'budgetCredits': 2,
-        'savingsTransactions': 2,
-      },
-      reason: 'syncNow must invalidate every CSV-backed provider',
-    );
-    expect(container.read(syncControllerProvider).status, SyncStatus.synced);
-  });
+      expect(
+          reads,
+          {
+            'expenseList': 2,
+            'budgetList': 2,
+            'spentByBudget': 2,
+            'budgetSummaries': 2,
+            'savingsPots': 2,
+            'availableLeftover': 2,
+            'goalForMonth': 2,
+            'categoryList': 2,
+            'expenseCategories': 2,
+            'expenseBudgetLabels': 2,
+            'budgetCredits': 2,
+            'savingsTransactions': 2,
+          },
+          reason: 'syncNow must invalidate every CSV-backed provider');
+      expect(container.read(syncControllerProvider).status, SyncStatus.synced);
+    },
+  );
 
   test('syncOnStartup syncs when only Dropbox has a stored token', () async {
     when(() => tokenStore.readToken(any())).thenAnswer((invocation) async {
@@ -342,26 +358,28 @@ void main() {
     expect(container.read(syncControllerProvider).status, SyncStatus.synced);
   });
 
-  test('syncOnStartup keeps the selected provider when it has a token',
-      () async {
-    when(() => tokenStore.readToken(any())).thenAnswer((invocation) async {
-      final provider = invocation.positionalArguments.first as String;
-      return provider == CloudProvider.dropbox.id ? 'dropbox-token' : null;
-    });
-    when(() => tokenStore.readToken(CloudProvider.googleDrive.id))
-        .thenAnswer((_) async => 'drive-token');
+  test(
+    'syncOnStartup keeps the selected provider when it has a token',
+    () async {
+      when(() => tokenStore.readToken(any())).thenAnswer((invocation) async {
+        final provider = invocation.positionalArguments.first as String;
+        return provider == CloudProvider.dropbox.id ? 'dropbox-token' : null;
+      });
+      when(() => tokenStore.readToken(CloudProvider.googleDrive.id))
+          .thenAnswer((_) async => 'drive-token');
 
-    final container = buildContainer(const AppSettings());
-    addTearDown(container.dispose);
+      final container = buildContainer(const AppSettings());
+      addTearDown(container.dispose);
 
-    await container.read(syncControllerProvider.notifier).syncOnStartup();
+      await container.read(syncControllerProvider.notifier).syncOnStartup();
 
-    expect(
-      container.read(selectedCloudProviderProvider),
-      CloudProvider.googleDrive,
-    );
-    verify(() => remoteStore.uploadBundle(any(), any())).called(1);
-  });
+      expect(
+        container.read(selectedCloudProviderProvider),
+        CloudProvider.googleDrive,
+      );
+      verify(() => remoteStore.uploadBundle(any(), any())).called(1);
+    },
+  );
 
   test('syncOnStartup stays offline when no provider is connected', () async {
     when(() => tokenStore.readToken(any())).thenAnswer((_) async => null);
@@ -406,9 +424,7 @@ void main() {
       },
     );
     when(() => remoteStore.downloadBundle(SyncBundleCodec.bundleFileName))
-        .thenAnswer(
-      (_) async => RemoteBundleDownload(bytes: bundleBytes),
-    );
+        .thenAnswer((_) async => RemoteBundleDownload(bytes: bundleBytes));
 
     final container = buildContainer(
       const AppSettings(backupBeforeSync: false),
@@ -426,60 +442,65 @@ void main() {
     expect(container.read(syncControllerProvider).status, SyncStatus.synced);
   });
 
-  test('syncNow falls back to legacy per-file CSVs when no bundle exists',
-      () async {
-    final container = buildContainer(
-      const AppSettings(backupBeforeSync: false),
-    );
-    addTearDown(container.dispose);
+  test(
+    'syncNow falls back to legacy per-file CSVs when no bundle exists',
+    () async {
+      final container = buildContainer(
+        const AppSettings(backupBeforeSync: false),
+      );
+      addTearDown(container.dispose);
 
-    await container.read(syncControllerProvider.notifier).syncNow();
+      await container.read(syncControllerProvider.notifier).syncNow();
 
-    // downloadBundle default stub returns null, so every table is fetched.
-    verify(() => remoteStore.downloadBundle(SyncBundleCodec.bundleFileName))
-        .called(1);
-    verify(() => remoteStore.download('budgets.csv')).called(1);
-    verify(() => remoteStore.download('savings_transactions.csv')).called(1);
-    // The merged result is still written back as a single bundle.
-    verify(
-      () => remoteStore.uploadBundle(SyncBundleCodec.bundleFileName, any()),
-    ).called(1);
-  });
+      // downloadBundle default stub returns null, so every table is fetched.
+      verify(() => remoteStore.downloadBundle(SyncBundleCodec.bundleFileName))
+          .called(1);
+      verify(() => remoteStore.download('budgets.csv')).called(1);
+      verify(() => remoteStore.download('savings_transactions.csv')).called(1);
+      // The merged result is still written back as a single bundle.
+      verify(
+        () => remoteStore.uploadBundle(SyncBundleCodec.bundleFileName, any()),
+      ).called(1);
+    },
+  );
 
-  test('syncNow includes savings_transactions.csv in the merged bundle',
-      () async {
-    final written = <String, List<Map<String, String>>>{};
-    when(() => csvStore.readAll(any())).thenAnswer((invocation) async {
-      final file = invocation.positionalArguments.first as File;
-      return [
-        {
-          'id': 'row-${file.uri.pathSegments.last}',
-          'updatedAt': '2026-05-01T00:00:00Z',
-        },
-      ];
-    });
+  test(
+    'syncNow includes savings_transactions.csv in the merged bundle',
+    () async {
+      final written = <String, List<Map<String, String>>>{};
+      when(() => csvStore.readAll(any())).thenAnswer((invocation) async {
+        final file = invocation.positionalArguments.first as File;
+        return [
+          {
+            'id': 'row-${file.uri.pathSegments.last}',
+            'updatedAt': '2026-05-01T00:00:00Z',
+          },
+        ];
+      });
 
-    final container = buildContainer(
-      const AppSettings(backupBeforeSync: false),
-    );
-    addTearDown(container.dispose);
+      final container = buildContainer(
+        const AppSettings(backupBeforeSync: false),
+      );
+      addTearDown(container.dispose);
 
-    when(() => remoteStore.uploadBundle(any(), any())).thenAnswer((invocation) {
-      final bytes = invocation.positionalArguments[1] as Uint8List;
-      final bundle = const SyncBundleCodec().decode(bytes);
-      for (final entry in bundle.tables.entries) {
-        written[entry.key] = entry.value;
-      }
-      return Future.value(const RemoteBundleMetadata());
-    });
+      when(() => remoteStore.uploadBundle(any(), any()))
+          .thenAnswer((invocation) {
+        final bytes = invocation.positionalArguments[1] as Uint8List;
+        final bundle = const SyncBundleCodec().decode(bytes);
+        for (final entry in bundle.tables.entries) {
+          written[entry.key] = entry.value;
+        }
+        return Future.value(const RemoteBundleMetadata());
+      });
 
-    await container.read(syncControllerProvider.notifier).syncNow();
+      await container.read(syncControllerProvider.notifier).syncNow();
 
-    expect(written.keys, contains('savings_transactions.csv'));
-    expect(written.keys, contains('budget_credits.csv'));
-    expect(written.keys.length, 9);
-    expect(written.keys, contains(deletedRecordsFileName));
-  });
+      expect(written.keys, contains('savings_transactions.csv'));
+      expect(written.keys, contains('budget_credits.csv'));
+      expect(written.keys.length, 9);
+      expect(written.keys, contains(deletedRecordsFileName));
+    },
+  );
 
   group('local folder sync', () {
     late Directory root;
@@ -532,65 +553,67 @@ void main() {
     File bundleFile() =>
         File('${syncDir.path}/${SyncBundleCodec.bundleFileName}');
 
-    test('syncNow merges into the picked folder without any OAuth token',
-        () async {
-      // No stored token at all: a local folder must not need one.
-      when(() => tokenStore.readToken(any())).thenAnswer((_) async => null);
+    test(
+      'syncNow merges into the picked folder without any OAuth token',
+      () async {
+        // No stored token at all: a local folder must not need one.
+        when(() => tokenStore.readToken(any())).thenAnswer((_) async => null);
 
-      await realStore.writeAll(
-        File('${dataDir.path}/budgets.csv'),
-        CsvSchema.budgetColumns,
-        [
-          {
-            'id': 'b1',
-            'name': 'Local',
-            'updatedAt': '2020-01-02T00:00:00.000Z',
+        await realStore.writeAll(
+          File('${dataDir.path}/budgets.csv'),
+          CsvSchema.budgetColumns,
+          [
+            {
+              'id': 'b1',
+              'name': 'Local',
+              'updatedAt': '2020-01-02T00:00:00.000Z',
+            },
+          ],
+        );
+        final remoteBytes = const SyncBundleCodec().encode(
+          tables: {
+            'budgets.csv': (
+              headers: CsvSchema.budgetColumns,
+              rows: [
+                {
+                  'id': 'b2',
+                  'name': 'Remote',
+                  'updatedAt': '2020-01-03T00:00:00.000Z',
+                },
+              ],
+            ),
           },
-        ],
-      );
-      final remoteBytes = const SyncBundleCodec().encode(
-        tables: {
-          'budgets.csv': (
-            headers: CsvSchema.budgetColumns,
-            rows: [
-              {
-                'id': 'b2',
-                'name': 'Remote',
-                'updatedAt': '2020-01-03T00:00:00.000Z',
-              },
-            ],
-          ),
-        },
-      );
-      await bundleFile().writeAsBytes(remoteBytes);
+        );
+        await bundleFile().writeAsBytes(remoteBytes);
 
-      final container = buildLocalContainer();
-      addTearDown(container.dispose);
-      await container
-          .read(settingsControllerProvider.notifier)
-          .setLocalSyncFolderPath(syncDir.path);
-      container.read(selectedCloudProviderProvider.notifier).state =
-          CloudProvider.localFolder;
+        final container = buildLocalContainer();
+        addTearDown(container.dispose);
+        await container
+            .read(settingsControllerProvider.notifier)
+            .setLocalSyncFolderPath(syncDir.path);
+        container.read(selectedCloudProviderProvider.notifier).state =
+            CloudProvider.localFolder;
 
-      await container.read(syncControllerProvider.notifier).syncNow();
+        await container.read(syncControllerProvider.notifier).syncNow();
 
-      final state = container.read(syncControllerProvider);
-      expect(state.status, SyncStatus.synced);
-      expect(
-        await realStore.readAll(File('${dataDir.path}/budgets.csv')),
-        hasLength(2),
-        reason: 'the remote row is merged into the local CSV',
-      );
-      verifyNever(() => tokenStore.readToken(any()));
+        final state = container.read(syncControllerProvider);
+        expect(state.status, SyncStatus.synced);
+        expect(
+          await realStore.readAll(File('${dataDir.path}/budgets.csv')),
+          hasLength(2),
+          reason: 'the remote row is merged into the local CSV',
+        );
+        verifyNever(() => tokenStore.readToken(any()));
 
-      final uploaded = const SyncBundleCodec().decode(
-        await bundleFile().readAsBytes(),
-      );
-      expect(
-        uploaded.tables['budgets.csv']!.map((row) => row['id']),
-        containsAll(<String>['b1', 'b2']),
-      );
-    });
+        final uploaded = const SyncBundleCodec().decode(
+          await bundleFile().readAsBytes(),
+        );
+        expect(
+          uploaded.tables['budgets.csv']!.map((row) => row['id']),
+          containsAll(<String>['b1', 'b2']),
+        );
+      },
+    );
 
     test('syncNow without a folder stays offline with a hint', () async {
       final container = buildLocalContainer();
@@ -606,65 +629,70 @@ void main() {
       expect(await bundleFile().exists(), isFalse);
     });
 
-    test('connectLocalFolder persists the picked folder and selects it',
-        () async {
-      stubPicker(syncDir.path);
-      final container = buildLocalContainer();
-      addTearDown(container.dispose);
+    test(
+      'connectLocalFolder persists the picked folder and selects it',
+      () async {
+        stubPicker(syncDir.path);
+        final container = buildLocalContainer();
+        addTearDown(container.dispose);
 
-      await container
-          .read(syncControllerProvider.notifier)
-          .connectLocalFolder();
-
-      final settings = container.read(settingsControllerProvider);
-      expect(settings.localSyncFolderPath, syncDir.path);
-      expect(settings.preferredSyncProviderId, CloudProvider.localFolder.id);
-      expect(
-        container.read(selectedCloudProviderProvider),
-        CloudProvider.localFolder,
-      );
-      expect(
-        container.read(syncControllerProvider).message,
-        'Connected to local folder.',
-      );
-      expect(
         await container
-            .read(cloudConnectionProvider(CloudProvider.localFolder).future),
-        isTrue,
-      );
-      verify(
-        () => picker.pickDirectory(
-          dialogTitle: 'Choose sync folder',
-          initialDirectory: null,
-        ),
-      ).called(1);
-    });
+            .read(syncControllerProvider.notifier)
+            .connectLocalFolder();
 
-    test('connectLocalFolder does nothing when the picker is cancelled',
-        () async {
-      stubPicker(null);
-      final container = buildLocalContainer();
-      addTearDown(container.dispose);
+        final settings = container.read(settingsControllerProvider);
+        expect(settings.localSyncFolderPath, syncDir.path);
+        expect(settings.preferredSyncProviderId, CloudProvider.localFolder.id);
+        expect(
+          container.read(selectedCloudProviderProvider),
+          CloudProvider.localFolder,
+        );
+        expect(
+          container.read(syncControllerProvider).message,
+          'Connected to local folder.',
+        );
+        expect(
+          await container.read(
+            cloudConnectionProvider(CloudProvider.localFolder).future,
+          ),
+          isTrue,
+        );
+        verify(
+          () => picker.pickDirectory(
+            dialogTitle: 'Choose sync folder',
+            initialDirectory: null,
+          ),
+        ).called(1);
+      },
+    );
 
-      await container
-          .read(syncControllerProvider.notifier)
-          .connectLocalFolder();
+    test(
+      'connectLocalFolder does nothing when the picker is cancelled',
+      () async {
+        stubPicker(null);
+        final container = buildLocalContainer();
+        addTearDown(container.dispose);
 
-      expect(
-        container.read(settingsControllerProvider).localSyncFolderPath,
-        isNull,
-      );
-      expect(
-        container.read(settingsControllerProvider).preferredSyncProviderId,
-        isNull,
-      );
-      expect(
-        container.read(selectedCloudProviderProvider),
-        CloudProvider.googleDrive,
-      );
-      expect(container.read(syncControllerProvider).message, isNull);
-      expect(container.read(syncControllerProvider).status, SyncStatus.idle);
-    });
+        await container
+            .read(syncControllerProvider.notifier)
+            .connectLocalFolder();
+
+        expect(
+          container.read(settingsControllerProvider).localSyncFolderPath,
+          isNull,
+        );
+        expect(
+          container.read(settingsControllerProvider).preferredSyncProviderId,
+          isNull,
+        );
+        expect(
+          container.read(selectedCloudProviderProvider),
+          CloudProvider.googleDrive,
+        );
+        expect(container.read(syncControllerProvider).message, isNull);
+        expect(container.read(syncControllerProvider).status, SyncStatus.idle);
+      },
+    );
 
     test('connect() delegates to the local folder flow', () async {
       stubPicker(syncDir.path);
@@ -706,33 +734,39 @@ void main() {
       expect(state.status, SyncStatus.idle);
       expect(state.message, isNull);
       expect(
-        await container
-            .read(cloudConnectionProvider(CloudProvider.localFolder).future),
+        await container.read(
+          cloudConnectionProvider(CloudProvider.localFolder).future,
+        ),
         isFalse,
       );
     });
 
-    test('syncOnStartup prefers the persisted local folder over a token',
-        () async {
-      // Google Drive would also be connected, yet the stored preference wins.
-      when(() => tokenStore.readToken(any()))
-          .thenAnswer((_) async => 'drive-token');
+    test(
+      'syncOnStartup prefers the persisted local folder over a token',
+      () async {
+        // Google Drive would also be connected, yet the stored preference wins.
+        when(() => tokenStore.readToken(any()))
+            .thenAnswer((_) async => 'drive-token');
 
-      final container = buildLocalContainer();
-      addTearDown(container.dispose);
-      final settings = container.read(settingsControllerProvider.notifier);
-      await settings.setLocalSyncFolderPath(syncDir.path);
-      await settings.setPreferredSyncProviderId(CloudProvider.localFolder.id);
+        final container = buildLocalContainer();
+        addTearDown(container.dispose);
+        final settings = container.read(settingsControllerProvider.notifier);
+        await settings.setLocalSyncFolderPath(syncDir.path);
+        await settings.setPreferredSyncProviderId(CloudProvider.localFolder.id);
 
-      await container.read(syncControllerProvider.notifier).syncOnStartup();
+        await container.read(syncControllerProvider.notifier).syncOnStartup();
 
-      expect(
-        container.read(selectedCloudProviderProvider),
-        CloudProvider.localFolder,
-      );
-      expect(container.read(syncControllerProvider).status, SyncStatus.synced);
-      expect(await bundleFile().exists(), isTrue);
-    });
+        expect(
+          container.read(selectedCloudProviderProvider),
+          CloudProvider.localFolder,
+        );
+        expect(
+          container.read(syncControllerProvider).status,
+          SyncStatus.synced,
+        );
+        expect(await bundleFile().exists(), isTrue);
+      },
+    );
   });
 
   group('sync tombstones', () {
@@ -790,9 +824,8 @@ void main() {
 
     Map<String, List<Map<String, String>>> captureUpload() {
       final uploaded = <String, List<Map<String, String>>>{};
-      when(() => remoteStore.uploadBundle(any(), any())).thenAnswer((
-        invocation,
-      ) async {
+      when(() => remoteStore.uploadBundle(any(), any()))
+          .thenAnswer((invocation) async {
         final bytes = invocation.positionalArguments[1] as Uint8List;
         final bundle = const SyncBundleCodec().decode(bytes);
         uploaded
@@ -803,54 +836,52 @@ void main() {
       return uploaded;
     }
 
-    test('a deleted budget stays deleted and is stripped from the upload',
-        () async {
-      final repository = BudgetRepository(store: realStore, paths: tempPaths);
-      await repository.saveBudget(budget());
-      await repository.deleteBudget('b1');
-      expect(await readTable('budgets.csv'), isEmpty);
+    test(
+      'a deleted budget stays deleted and is stripped from the upload',
+      () async {
+        final repository = BudgetRepository(store: realStore, paths: tempPaths);
+        await repository.saveBudget(budget());
+        await repository.deleteBudget('b1');
+        expect(await readTable('budgets.csv'), isEmpty);
 
-      // The remote bundle still holds the budget that was just deleted.
-      stubRemoteBundle({
-        'budgets.csv': (
-          headers: CsvSchema.budgetColumns,
-          rows: [
-            {
-              'id': 'b1',
-              'name': 'Food',
-              'updatedAt': '2020-01-02T00:00:00.000Z',
-            },
-          ],
-        ),
-      });
-      final uploaded = captureUpload();
+        // The remote bundle still holds the budget that was just deleted.
+        stubRemoteBundle({
+          'budgets.csv': (
+            headers: CsvSchema.budgetColumns,
+            rows: [
+              {
+                'id': 'b1',
+                'name': 'Food',
+                'updatedAt': '2020-01-02T00:00:00.000Z',
+              },
+            ],
+          ),
+        });
+        final uploaded = captureUpload();
 
-      final container = buildRealContainer();
-      addTearDown(container.dispose);
-      await container.read(syncControllerProvider.notifier).syncNow();
+        final container = buildRealContainer();
+        addTearDown(container.dispose);
+        await container.read(syncControllerProvider.notifier).syncNow();
 
-      expect(
-        await readTable('budgets.csv'),
-        isEmpty,
-        reason: 'the sync must not resurrect a deleted budget',
-      );
-      expect(uploaded['budgets.csv'], isEmpty);
-      final tombstones = await readTable(deletedRecordsFileName);
-      expect(
-        tombstones.map((row) => row['id']),
-        contains('budgets.csv:b1'),
-      );
-      expect(uploaded[deletedRecordsFileName], isNotEmpty);
-      expect(container.read(syncControllerProvider).status, SyncStatus.synced);
-    });
+        expect(
+          await readTable('budgets.csv'),
+          isEmpty,
+          reason: 'the sync must not resurrect a deleted budget',
+        );
+        expect(uploaded['budgets.csv'], isEmpty);
+        final tombstones = await readTable(deletedRecordsFileName);
+        expect(tombstones.map((row) => row['id']), contains('budgets.csv:b1'));
+        expect(uploaded[deletedRecordsFileName], isNotEmpty);
+        expect(
+          container.read(syncControllerProvider).status,
+          SyncStatus.synced,
+        );
+      },
+    );
 
     test('a remote tombstone deletes an older local budget', () async {
       await writeTable('budgets.csv', CsvSchema.budgetColumns, [
-        {
-          'id': 'b1',
-          'name': 'Stale',
-          'updatedAt': '2020-01-02T00:00:00.000Z',
-        },
+        {'id': 'b1', 'name': 'Stale', 'updatedAt': '2020-01-02T00:00:00.000Z'},
       ]);
       stubRemoteBundle({
         'budgets.csv': (
@@ -923,11 +954,7 @@ void main() {
 
     test('a delete is not reported as a conflict', () async {
       await writeTable('budgets.csv', CsvSchema.budgetColumns, [
-        {
-          'id': 'b1',
-          'name': 'Local',
-          'updatedAt': '2020-01-02T00:00:00.000Z',
-        },
+        {'id': 'b1', 'name': 'Local', 'updatedAt': '2020-01-02T00:00:00.000Z'},
       ]);
       stubRemoteBundle({
         'budgets.csv': (
@@ -959,6 +986,173 @@ void main() {
       expect(state.conflicts, isEmpty);
       expect(state.message, isNull);
       expect(await readTable('budgets.csv'), isEmpty);
+    });
+  });
+
+  // The real [SettingsController] returns its defaults from `build()` and
+  // restores the persisted values asynchronously. A sync that starts before
+  // that restore finishes therefore sees `backupBeforeSync == true` even when
+  // the user turned pre-sync backups off, and snapshots anyway.
+  group('backupBeforeSync async settings restore', () {
+    /// A container wired with the **real** `SettingsController`, so the
+    /// pending restore is exercised. Only the repository is faked.
+    ProviderContainer buildAsyncSettingsContainer(
+      _DelayedSettingsRepository repository,
+    ) {
+      return ProviderContainer(
+        overrides: [
+          csvStoreProvider.overrideWithValue(csvStore),
+          storagePathsProvider.overrideWithValue(storagePaths),
+          secureTokenStoreProvider.overrideWithValue(tokenStore),
+          remoteCsvStoreProvider.overrideWithValue(remoteStore),
+          backupServiceProvider.overrideWithValue(backupService),
+          settingsRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+    }
+
+    test(
+        'syncOnStartup skips snapshot when persisted backupBeforeSync is false '
+        'while load is pending', () async {
+      final completer = Completer<AppSettings>();
+      final container = buildAsyncSettingsContainer(
+        _DelayedSettingsRepository(() => completer.future),
+      );
+      addTearDown(container.dispose);
+
+      final syncFuture =
+          container.read(syncControllerProvider.notifier).syncOnStartup();
+
+      // Let the startup sync reach its pre-sync backup step while the settings
+      // restore is still pending, then finish the restore with backups off.
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      completer.complete(const AppSettings(backupBeforeSync: false));
+      await syncFuture;
+
+      verifyNever(
+        () => backupService.createSnapshot(
+          strategy: any(named: 'strategy'),
+          maxCount: any(named: 'maxCount'),
+        ),
+      );
+      expect(container.read(syncControllerProvider).status, SyncStatus.synced);
+    });
+
+    test(
+      'syncNow skips snapshot when persisted backupBeforeSync is false while '
+      'load is pending',
+      () async {
+        final completer = Completer<AppSettings>();
+        final container = buildAsyncSettingsContainer(
+          _DelayedSettingsRepository(() => completer.future),
+        );
+        addTearDown(container.dispose);
+
+        final syncFuture =
+            container.read(syncControllerProvider.notifier).syncNow();
+
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        completer.complete(const AppSettings(backupBeforeSync: false));
+        await syncFuture;
+
+        verifyNever(
+          () => backupService.createSnapshot(
+            strategy: any(named: 'strategy'),
+            maxCount: any(named: 'maxCount'),
+          ),
+        );
+        expect(
+          container.read(syncControllerProvider).status,
+          SyncStatus.synced,
+        );
+      },
+    );
+
+    test(
+        'syncOnStartup uses persisted backup strategy and maxCount once load '
+        'completes', () async {
+      final completer = Completer<AppSettings>();
+      final container = buildAsyncSettingsContainer(
+        _DelayedSettingsRepository(() => completer.future),
+      );
+      addTearDown(container.dispose);
+
+      final syncFuture =
+          container.read(syncControllerProvider.notifier).syncOnStartup();
+
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      completer.complete(
+        const AppSettings(
+          backupBeforeSync: true,
+          backupStrategy: BackupStrategy.single,
+          backupMaxCount: 1,
+        ),
+      );
+      await syncFuture;
+
+      verify(
+        () => backupService.createSnapshot(
+          strategy: BackupStrategy.single,
+          maxCount: 1,
+        ),
+      ).called(1);
+    });
+
+    test(
+        'disabling backupBeforeSync mid-session skips snapshot on subsequent '
+        'syncNow', () async {
+      final repository = _DelayedSettingsRepository(
+        () async => const AppSettings(backupBeforeSync: true),
+      );
+      final container = buildAsyncSettingsContainer(repository);
+      addTearDown(container.dispose);
+
+      // Recorded snapshot attempts let the test count them across two syncs.
+      final snapshots = <({BackupStrategy strategy, int maxCount})>[];
+      when(
+        () => backupService.createSnapshot(
+          strategy: any(named: 'strategy'),
+          maxCount: any(named: 'maxCount'),
+        ),
+      ).thenAnswer((invocation) async {
+        snapshots.add((
+          strategy: invocation.namedArguments[#strategy] as BackupStrategy,
+          maxCount: invocation.namedArguments[#maxCount] as int,
+        ));
+        return null;
+      });
+
+      // Reading the controller starts the restore; give it a turn to land so
+      // the first sync runs with the persisted (backup-enabled) settings.
+      expect(
+        container.read(settingsControllerProvider).backupBeforeSync,
+        isTrue,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        container.read(settingsControllerProvider).backupBeforeSync,
+        isTrue,
+      );
+
+      await container.read(syncControllerProvider.notifier).syncNow();
+      expect(snapshots, hasLength(1), reason: 'the first sync snapshots');
+
+      await container
+          .read(settingsControllerProvider.notifier)
+          .setBackupBeforeSync(enabled: false);
+      expect(repository.saved.last.backupBeforeSync, isFalse);
+
+      await container.read(syncControllerProvider.notifier).syncNow();
+
+      // A second snapshot would make mocktail report two calls here.
+      verify(
+        () => backupService.createSnapshot(
+          strategy: any(named: 'strategy'),
+          maxCount: any(named: 'maxCount'),
+        ),
+      ).called(1);
+      expect(snapshots, hasLength(1),
+          reason: 'the second sync must not snapshot');
     });
   });
 }

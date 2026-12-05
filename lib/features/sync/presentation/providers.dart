@@ -72,6 +72,13 @@ final appDataArchiveServiceProvider = Provider<AppDataArchiveService>((ref) {
     codec: ref.watch(syncBundleCodecProvider),
     engine: ref.watch(syncEngineProvider),
     backupService: ref.watch(backupServiceProvider),
+    readSettings: () async {
+      await ref.read(settingsControllerProvider.notifier).ensureLoaded();
+      return ref.read(settingsControllerProvider).syncedSettings;
+    },
+    writeSettings: (settings) => ref
+        .read(settingsControllerProvider.notifier)
+        .applySyncedSettings(settings),
   );
 });
 

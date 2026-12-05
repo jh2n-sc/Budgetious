@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:budgetious/core/csv/csv_schema.dart';
+import 'package:budgetious/features/settings/domain/app_settings.dart';
 
 import 'remote_csv_codec.dart';
 
@@ -16,12 +17,17 @@ class SyncBundle {
     required this.schemaVersion,
     required this.exportedAt,
     required this.tables,
+    this.settings,
   });
 
   final int bundleVersion;
   final int schemaVersion;
   final DateTime exportedAt;
   final Map<String, List<Map<String, String>>> tables;
+
+  /// Synced preferences carried by the manifest, or `null` for a bundle from a
+  /// build that did not sync settings yet.
+  final SyncedSettings? settings;
 
   /// Rows found in [fileName], or an empty list when absent.
   List<Map<String, String>> rowsFor(String fileName) =>
@@ -46,12 +52,14 @@ class SyncBundleCodec {
   ///
   /// Each key is a CSV file name (with or without a `.csv` suffix) and each
   /// value carries the table's headers plus rows. A manifest describing the
-  /// bundle version, CSV schema version and contained files is added first.
+  /// bundle version, CSV schema version and contained files is added first,
+  /// plus [settings] when they carry a value.
   Uint8List encode({
     required Map<String,
             ({List<String> headers, List<Map<String, String>> rows})>
         tables,
     DateTime? exportedAt,
+    SyncedSettings? settings,
   }) {
     final timestamp = (exportedAt ?? DateTime.now()).toUtc();
     final archive = Archive();
@@ -71,6 +79,7 @@ class SyncBundleCodec {
       'schemaVersion': CsvSchema.schemaVersion,
       'exportedAt': timestamp.toIso8601String(),
       'files': files,
+      if (settings != null && !settings.isEmpty) 'settings': settings.toJson(),
     };
     archive.addFile(ArchiveFile.string(manifestFileName, jsonEncode(manifest)));
 
@@ -112,6 +121,7 @@ class SyncBundleCodec {
     var bundleVersion = currentBundleVersion;
     var schemaVersion = CsvSchema.schemaVersion;
     var exportedAt = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    SyncedSettings? settings;
 
     if (manifestFile != null) {
       final manifest = _parseManifest(manifestFile);
@@ -124,6 +134,7 @@ class SyncBundleCodec {
       }
       schemaVersion = _readInt(manifest['schemaVersion']) ?? schemaVersion;
       exportedAt = _readDate(manifest['exportedAt']) ?? exportedAt;
+      settings = SyncedSettings.fromJson(manifest['settings']);
     } else if (tables.isEmpty) {
       throw const FormatException(
         'The sync bundle has no manifest and no CSV files.',
@@ -135,6 +146,7 @@ class SyncBundleCodec {
       schemaVersion: schemaVersion,
       exportedAt: exportedAt,
       tables: tables,
+      settings: settings,
     );
   }
 

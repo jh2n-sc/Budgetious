@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:budgetious/core/storage/storage_paths.dart';
@@ -48,6 +49,9 @@ class BackupService {
   /// directory.
   final String? _customBackupsDirPath;
 
+  /// Name of the synced-settings file stored inside a snapshot folder.
+  static const String settingsFileName = 'settings.json';
+
   /// The folder snapshots are read from and written to.
   ///
   /// A custom folder is returned without creating it: a folder the user has
@@ -71,11 +75,16 @@ class BackupService {
 
   /// Writes a snapshot of every synced CSV file and prunes older snapshots.
   ///
+  /// When [settings] carries a synced value it is written as `settings.json`
+  /// beside the CSVs, so a restore brings the currency and month start day
+  /// back with the data. It is not counted as a CSV by [countCsvFiles].
+  ///
   /// Returns the new snapshot, or `null` when none of the source files exist
   /// yet (a brand-new install has nothing worth backing up).
   Future<BackupSnapshot?> createSnapshot({
     required BackupStrategy strategy,
     required int maxCount,
+    SyncedSettings? settings,
   }) async {
     final files = await _storagePaths.syncedFiles();
     final existing = <File>[];
@@ -99,6 +108,12 @@ class BackupService {
     for (final file in existing) {
       final name = file.uri.pathSegments.last;
       await file.copy('${snapshotDir.path}${Platform.pathSeparator}$name');
+    }
+
+    if (settings != null && !settings.isEmpty) {
+      final target =
+          '${snapshotDir.path}${Platform.pathSeparator}$settingsFileName';
+      await File(target).writeAsString(jsonEncode(settings.toJson()));
     }
 
     await prune(

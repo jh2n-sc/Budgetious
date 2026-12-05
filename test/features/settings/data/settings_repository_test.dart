@@ -182,4 +182,83 @@ void main() {
       DesktopWindowSizePreset.auto,
     );
   });
+
+  group('synced settings timestamp', () {
+    test('defaults to null when nothing is stored', () async {
+      expect(
+          (await SettingsRepository().load()).syncedSettingsUpdatedAt, isNull);
+    });
+
+    test('saves and reloads the timestamp as UTC', () async {
+      final repository = SettingsRepository();
+      final stamp = DateTime.utc(2026, 5, 1, 12, 30);
+
+      await repository.save(
+        AppSettings(currencyCode: 'PHP', syncedSettingsUpdatedAt: stamp),
+      );
+
+      final loaded = await SettingsRepository().load();
+      expect(loaded.syncedSettingsUpdatedAt, stamp);
+      expect(loaded.syncedSettingsUpdatedAt!.isUtc, isTrue);
+      // The currency still round-trips alongside the stamp.
+      expect(loaded.currencyCode, 'PHP');
+    });
+
+    test('stores the timestamp as an ISO-8601 UTC string', () async {
+      final stamp = DateTime.utc(2026, 5, 1, 12, 30);
+
+      await SettingsRepository().save(
+        AppSettings(syncedSettingsUpdatedAt: stamp),
+      );
+
+      final preferences = await SharedPreferences.getInstance();
+      final stored =
+          preferences.getString(SettingsRepository.syncedSettingsUpdatedAtKey);
+      expect(stored, stamp.toIso8601String());
+      expect(stored, endsWith('Z'));
+    });
+
+    test('removes the key when the timestamp is cleared', () async {
+      final repository = SettingsRepository();
+      await repository.save(
+        AppSettings(syncedSettingsUpdatedAt: DateTime.utc(2026, 5, 1)),
+      );
+
+      await repository.save(const AppSettings());
+
+      final preferences = await SharedPreferences.getInstance();
+      expect(
+        preferences.containsKey(SettingsRepository.syncedSettingsUpdatedAtKey),
+        isFalse,
+      );
+      expect((await repository.load()).syncedSettingsUpdatedAt, isNull);
+    });
+
+    test('loads a null timestamp for an unparseable stored value', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        SettingsRepository.syncedSettingsUpdatedAtKey: 'yesterday-ish',
+      });
+
+      final loaded = await SettingsRepository().load();
+
+      expect(loaded.syncedSettingsUpdatedAt, isNull);
+      // The rest of the settings still load normally.
+      expect(loaded.currencyCode, defaultCurrencyCode);
+    });
+
+    test('loads the full synced settings view from preferences', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        SettingsRepository.currencyKey: 'GBP',
+        SettingsRepository.monthStartDayKey: 15,
+        SettingsRepository.syncedSettingsUpdatedAtKey:
+            DateTime.utc(2026, 5, 1, 9).toIso8601String(),
+      });
+
+      final synced = (await SettingsRepository().load()).syncedSettings;
+
+      expect(synced.currencyCode, 'GBP');
+      expect(synced.monthStartDay, 15);
+      expect(synced.updatedAt, DateTime.utc(2026, 5, 1, 9));
+    });
+  });
 }

@@ -1,3 +1,5 @@
+import 'package:budgetious/features/settings/domain/app_settings.dart';
+
 /// Which side of a merge wins for a conflicting row.
 enum ConflictResolution { keepLocal, keepRemote }
 
@@ -171,6 +173,42 @@ class SyncEngine {
     }
 
     return conflicts;
+  }
+
+  /// Picks the synced settings to keep after a sync.
+  ///
+  /// Last write wins on [SyncedSettings.updatedAt]; a side with a timestamp
+  /// always beats one without. When neither side has ever recorded an edit
+  /// (a fresh install merging with a pre-upgrade device) the remote values are
+  /// adopted only if local is still at untouched defaults, so an existing local
+  /// customization is never silently replaced.
+  SyncedSettings mergeSyncedSettings({
+    required SyncedSettings local,
+    required SyncedSettings? remote,
+  }) {
+    if (remote == null || remote.isEmpty) {
+      return local;
+    }
+
+    final epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    final localTime = local.updatedAt?.toUtc() ?? epoch;
+    final remoteTime = remote.updatedAt?.toUtc() ?? epoch;
+
+    final bool remoteWins;
+    if (remote.updatedAt != null || local.updatedAt != null) {
+      remoteWins = remoteTime.isAfter(localTime);
+    } else {
+      remoteWins = !local.hasNonDefaultValues && remote.hasNonDefaultValues;
+    }
+
+    if (remoteWins) {
+      return SyncedSettings(
+        currencyCode: remote.currencyCode ?? local.currencyCode,
+        monthStartDay: remote.monthStartDay ?? local.monthStartDay,
+        updatedAt: remote.updatedAt?.toUtc() ?? local.updatedAt?.toUtc(),
+      );
+    }
+    return local;
   }
 
   /// Whether [row] is not suppressed by the tombstone matching its id.

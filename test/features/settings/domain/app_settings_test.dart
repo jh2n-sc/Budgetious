@@ -209,6 +209,325 @@ void main() {
     });
   });
 
+  group('SyncedSettings', () {
+    test('reports emptiness by currency and month start day only', () {
+      expect(const SyncedSettings().isEmpty, isTrue);
+      expect(const SyncedSettings(currencyCode: 'EUR').isEmpty, isFalse);
+      expect(const SyncedSettings(monthStartDay: 15).isEmpty, isFalse);
+      // A bare timestamp carries no setting, so it counts as empty.
+      expect(
+        SyncedSettings(updatedAt: DateTime.utc(2026, 5, 1)).isEmpty,
+        isTrue,
+      );
+    });
+
+    test('knows when it still holds untouched defaults', () {
+      expect(const SyncedSettings().hasNonDefaultValues, isFalse);
+      expect(
+        const SyncedSettings(currencyCode: defaultCurrencyCode)
+            .hasNonDefaultValues,
+        isFalse,
+      );
+      expect(
+        const SyncedSettings(monthStartDay: defaultMonthStartDay)
+            .hasNonDefaultValues,
+        isFalse,
+      );
+      expect(
+        const SyncedSettings(currencyCode: 'EUR').hasNonDefaultValues,
+        isTrue,
+      );
+      expect(
+        const SyncedSettings(monthStartDay: 15).hasNonDefaultValues,
+        isTrue,
+      );
+    });
+
+    test('copyWith updates only the provided fields', () {
+      const settings = SyncedSettings(currencyCode: 'EUR', monthStartDay: 15);
+
+      final currency = settings.copyWith(currencyCode: 'GBP');
+      expect(currency.currencyCode, 'GBP');
+      expect(currency.monthStartDay, 15);
+
+      final stamped = settings.copyWith(updatedAt: DateTime.utc(2026, 5, 1));
+      expect(stamped.updatedAt, DateTime.utc(2026, 5, 1));
+      expect(stamped.currencyCode, 'EUR');
+    });
+
+    test('copyWith clears the timestamp only when asked to', () {
+      final settings = SyncedSettings(
+        currencyCode: 'EUR',
+        updatedAt: DateTime.utc(2026, 5, 1),
+      );
+
+      expect(settings.copyWith(monthStartDay: 2).updatedAt, isNotNull);
+      expect(settings.copyWith(clearUpdatedAt: true).updatedAt, isNull);
+      // An explicit timestamp beats nothing, and clearing beats a value.
+      expect(
+        settings
+            .copyWith(
+              updatedAt: DateTime.utc(2027, 1, 1),
+              clearUpdatedAt: true,
+            )
+            .updatedAt,
+        isNull,
+      );
+    });
+
+    test('toJson keeps only the fields that are set', () {
+      expect(const SyncedSettings().toJson(), isEmpty);
+
+      final json = SyncedSettings(
+        currencyCode: 'PHP',
+        monthStartDay: 20,
+        updatedAt: DateTime.utc(2026, 5, 1, 12, 30),
+      ).toJson();
+
+      expect(json, {
+        'currencyCode': 'PHP',
+        'monthStartDay': 20,
+        'updatedAt': '2026-05-01T12:30:00.000Z',
+      });
+      expect(
+        const SyncedSettings(currencyCode: 'EUR').toJson(),
+        {'currencyCode': 'EUR'},
+      );
+    });
+
+    test('toJson stores a local timestamp as UTC', () {
+      final json = SyncedSettings(
+        currencyCode: 'EUR',
+        updatedAt: DateTime.utc(2026, 5, 1, 12),
+      ).toJson();
+
+      expect(json['updatedAt'], DateTime.utc(2026, 5, 1, 12).toIso8601String());
+      expect(
+        SyncedSettings.fromJson(json)!.updatedAt,
+        DateTime.utc(2026, 5, 1, 12),
+      );
+    });
+
+    test('fromJson round-trips a populated map', () {
+      final original = SyncedSettings(
+        currencyCode: 'JPY',
+        monthStartDay: 25,
+        updatedAt: DateTime.utc(2026, 5, 1, 8),
+      );
+
+      expect(SyncedSettings.fromJson(original.toJson()), original);
+    });
+
+    test('fromJson rejects values that are not a map', () {
+      expect(SyncedSettings.fromJson(null), isNull);
+      expect(SyncedSettings.fromJson('string'), isNull);
+      expect(SyncedSettings.fromJson(<Object>[1, 2]), isNull);
+      expect(SyncedSettings.fromJson(42), isNull);
+    });
+
+    test('fromJson returns null when nothing usable is present', () {
+      expect(SyncedSettings.fromJson(<String, Object?>{}), isNull);
+      expect(
+        SyncedSettings.fromJson(<String, Object?>{
+          'updatedAt': '2026-05-01T12:00:00Z',
+        }),
+        isNull,
+      );
+      // Unsupported and mistyped values never survive on their own.
+      expect(
+        SyncedSettings.fromJson(<String, Object?>{'currencyCode': 'XYZ'}),
+        isNull,
+      );
+      expect(
+        SyncedSettings.fromJson(<String, Object?>{'currencyCode': 7}),
+        isNull,
+      );
+    });
+
+    test('fromJson drops an unsupported currency but keeps the rest', () {
+      final parsed = SyncedSettings.fromJson(<String, Object?>{
+        'currencyCode': 'XYZ',
+        'monthStartDay': 10,
+      });
+
+      expect(parsed!.currencyCode, isNull);
+      expect(parsed.monthStartDay, 10);
+    });
+
+    test('fromJson clamps an out-of-range month start day', () {
+      expect(
+        SyncedSettings.fromJson(<String, Object?>{'monthStartDay': 0})
+            ?.monthStartDay,
+        minMonthStartDay,
+      );
+      expect(
+        SyncedSettings.fromJson(<String, Object?>{'monthStartDay': -5})
+            ?.monthStartDay,
+        minMonthStartDay,
+      );
+      expect(
+        SyncedSettings.fromJson(<String, Object?>{'monthStartDay': 99})
+            ?.monthStartDay,
+        maxMonthStartDay,
+      );
+      expect(
+        SyncedSettings.fromJson(<String, Object?>{'monthStartDay': 15})
+            ?.monthStartDay,
+        15,
+      );
+    });
+
+    test('fromJson accepts numeric and string month start days', () {
+      expect(
+        SyncedSettings.fromJson(<String, Object?>{'monthStartDay': 12.0})
+            ?.monthStartDay,
+        12,
+      );
+      expect(
+        SyncedSettings.fromJson(<String, Object?>{'monthStartDay': '7'})
+            ?.monthStartDay,
+        7,
+      );
+      expect(
+        SyncedSettings.fromJson(<String, Object?>{'monthStartDay': 'soon'}),
+        isNull,
+      );
+      expect(
+        SyncedSettings.fromJson(<String, Object?>{'monthStartDay': true}),
+        isNull,
+      );
+    });
+
+    test('fromJson tolerates a malformed updatedAt', () {
+      final parsed = SyncedSettings.fromJson(<String, Object?>{
+        'currencyCode': 'EUR',
+        'updatedAt': 'not a date',
+      });
+
+      expect(parsed!.currencyCode, 'EUR');
+      expect(parsed.updatedAt, isNull);
+
+      expect(
+        SyncedSettings.fromJson(<String, Object?>{
+          'currencyCode': 'EUR',
+          'updatedAt': 1234567890,
+        })?.updatedAt,
+        isNull,
+      );
+    });
+
+    test('fromJson normalizes a parsed timestamp to UTC', () {
+      final parsed = SyncedSettings.fromJson(<String, Object?>{
+        'currencyCode': 'EUR',
+        'updatedAt': '2026-05-01T12:00:00+02:00',
+      });
+
+      expect(parsed!.updatedAt!.isUtc, isTrue);
+      expect(parsed.updatedAt, DateTime.utc(2026, 5, 1, 10));
+    });
+
+    test('values compare by content', () {
+      final updatedAt = DateTime.utc(2026, 5, 1);
+
+      expect(
+        SyncedSettings(
+            currencyCode: 'EUR', monthStartDay: 2, updatedAt: updatedAt),
+        SyncedSettings(
+            currencyCode: 'EUR', monthStartDay: 2, updatedAt: updatedAt),
+      );
+      expect(
+        SyncedSettings(
+                currencyCode: 'EUR', monthStartDay: 2, updatedAt: updatedAt)
+            .hashCode,
+        SyncedSettings(
+                currencyCode: 'EUR', monthStartDay: 2, updatedAt: updatedAt)
+            .hashCode,
+      );
+      expect(
+        const SyncedSettings(currencyCode: 'EUR'),
+        isNot(const SyncedSettings(currencyCode: 'GBP')),
+      );
+      expect(
+        const SyncedSettings(monthStartDay: 2),
+        isNot(const SyncedSettings(monthStartDay: 3)),
+      );
+      expect(
+        SyncedSettings(updatedAt: DateTime.utc(2026)),
+        isNot(SyncedSettings(updatedAt: DateTime.utc(2027))),
+      );
+      expect(const SyncedSettings(),
+          isNot(const SyncedSettings(currencyCode: 'EUR')));
+    });
+  });
+
+  group('AppSettings synced settings', () {
+    test('defaults to no recorded sync timestamp', () {
+      expect(const AppSettings().syncedSettingsUpdatedAt, isNull);
+    });
+
+    test('syncedSettings exposes currency, month start day and timestamp', () {
+      final settings = AppSettings(
+        currencyCode: 'PHP',
+        monthStartDay: 20,
+        syncedSettingsUpdatedAt: DateTime.utc(2026, 5, 1),
+      );
+
+      final synced = settings.syncedSettings;
+      expect(synced.currencyCode, 'PHP');
+      expect(synced.monthStartDay, 20);
+      expect(synced.updatedAt, DateTime.utc(2026, 5, 1));
+      expect(synced.isEmpty, isFalse);
+    });
+
+    test('syncedSettings of defaults holds defaults and no timestamp', () {
+      final synced = const AppSettings().syncedSettings;
+
+      expect(synced.currencyCode, defaultCurrencyCode);
+      expect(synced.monthStartDay, defaultMonthStartDay);
+      expect(synced.updatedAt, isNull);
+      // Defaults are values, not the empty state, but they are non-syncing.
+      expect(synced.isEmpty, isFalse);
+      expect(synced.hasNonDefaultValues, isFalse);
+    });
+
+    test('copyWith sets and clears the sync timestamp', () {
+      const settings = AppSettings();
+      final timestamp = DateTime.utc(2026, 5, 1);
+
+      final stamped = settings.copyWith(syncedSettingsUpdatedAt: timestamp);
+      expect(stamped.syncedSettingsUpdatedAt, timestamp);
+
+      // Omitting the field keeps the stored value.
+      expect(stamped.copyWith(currencyCode: 'EUR').syncedSettingsUpdatedAt,
+          timestamp);
+
+      expect(
+          stamped
+              .copyWith(clearSyncedSettingsUpdatedAt: true)
+              .syncedSettingsUpdatedAt,
+          isNull);
+    });
+
+    test('values compare by content including the sync timestamp', () {
+      expect(
+        AppSettings(syncedSettingsUpdatedAt: DateTime.utc(2026, 5, 1)),
+        AppSettings(syncedSettingsUpdatedAt: DateTime.utc(2026, 5, 1)),
+      );
+      expect(
+        AppSettings(syncedSettingsUpdatedAt: DateTime.utc(2026, 5, 1)),
+        isNot(AppSettings(syncedSettingsUpdatedAt: DateTime.utc(2026, 5, 2))),
+      );
+      expect(
+        AppSettings(syncedSettingsUpdatedAt: DateTime.utc(2026, 5, 1)),
+        isNot(const AppSettings()),
+      );
+      expect(
+        AppSettings(syncedSettingsUpdatedAt: DateTime.utc(2026, 5, 1)).hashCode,
+        AppSettings(syncedSettingsUpdatedAt: DateTime.utc(2026, 5, 1)).hashCode,
+      );
+    });
+  });
+
   group('windowSizePresetFromName', () {
     test('maps persisted names', () {
       expect(

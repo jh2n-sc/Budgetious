@@ -1,3 +1,4 @@
+import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/sync/domain/sync_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -290,6 +291,165 @@ void main() {
       );
 
       expect(filtered, isEmpty);
+    });
+  });
+
+  group('mergeSyncedSettings', () {
+    test('keeps local when there is no remote settings at all', () {
+      final local = SyncedSettings(
+        currencyCode: 'EUR',
+        monthStartDay: 10,
+        updatedAt: DateTime.utc(2026, 5, 1),
+      );
+
+      expect(engine.mergeSyncedSettings(local: local, remote: null), local);
+    });
+
+    test('keeps local when the remote settings are empty', () {
+      final local = SyncedSettings(
+        currencyCode: 'EUR',
+        updatedAt: DateTime.utc(2026, 5, 1),
+      );
+
+      expect(
+        engine.mergeSyncedSettings(
+          local: local,
+          remote: SyncedSettings(updatedAt: DateTime.utc(2026, 6, 1)),
+        ),
+        local,
+      );
+    });
+
+    test('adopts a newer remote setting wholesale', () {
+      final merged = engine.mergeSyncedSettings(
+        local: SyncedSettings(
+          currencyCode: 'EUR',
+          monthStartDay: 5,
+          updatedAt: DateTime.utc(2026, 5, 1),
+        ),
+        remote: SyncedSettings(
+          currencyCode: 'PHP',
+          monthStartDay: 25,
+          updatedAt: DateTime.utc(2026, 6, 1),
+        ),
+      );
+
+      expect(merged.currencyCode, 'PHP');
+      expect(merged.monthStartDay, 25);
+      expect(merged.updatedAt, DateTime.utc(2026, 6, 1));
+    });
+
+    test('keeps the newer local setting', () {
+      final local = SyncedSettings(
+        currencyCode: 'EUR',
+        monthStartDay: 5,
+        updatedAt: DateTime.utc(2026, 7, 1),
+      );
+
+      final merged = engine.mergeSyncedSettings(
+        local: local,
+        remote: SyncedSettings(
+          currencyCode: 'PHP',
+          monthStartDay: 25,
+          updatedAt: DateTime.utc(2026, 6, 1),
+        ),
+      );
+
+      expect(merged, local);
+    });
+
+    test('keeps local on an identical timestamp', () {
+      final stamp = DateTime.utc(2026, 5, 1);
+      final local = SyncedSettings(currencyCode: 'EUR', updatedAt: stamp);
+
+      final merged = engine.mergeSyncedSettings(
+        local: local,
+        remote: SyncedSettings(currencyCode: 'GBP', updatedAt: stamp),
+      );
+
+      expect(merged.currencyCode, 'EUR');
+    });
+
+    test('fills remote gaps from local when remote wins', () {
+      final merged = engine.mergeSyncedSettings(
+        local: SyncedSettings(
+          currencyCode: 'EUR',
+          monthStartDay: 5,
+          updatedAt: DateTime.utc(2026, 5, 1),
+        ),
+        remote: SyncedSettings(
+          monthStartDay: 25,
+          updatedAt: DateTime.utc(2026, 6, 1),
+        ),
+      );
+
+      expect(merged.currencyCode, 'EUR');
+      expect(merged.monthStartDay, 25);
+      expect(merged.updatedAt, DateTime.utc(2026, 6, 1));
+    });
+
+    test('adopts non-default remote values when neither side is stamped', () {
+      final merged = engine.mergeSyncedSettings(
+        // A fresh install: still at the built-in defaults, nothing recorded.
+        local: const SyncedSettings(
+          currencyCode: defaultCurrencyCode,
+          monthStartDay: defaultMonthStartDay,
+        ),
+        remote: const SyncedSettings(currencyCode: 'JPY', monthStartDay: 20),
+      );
+
+      expect(merged.currencyCode, 'JPY');
+      expect(merged.monthStartDay, 20);
+      expect(merged.updatedAt, isNull);
+    });
+
+    test('keeps locally customized values when neither side is stamped', () {
+      const local = SyncedSettings(currencyCode: 'GBP', monthStartDay: 3);
+
+      final merged = engine.mergeSyncedSettings(
+        local: local,
+        remote: const SyncedSettings(currencyCode: 'JPY', monthStartDay: 20),
+      );
+
+      expect(merged, local);
+    });
+
+    test('keeps local when unstamped remote only holds defaults', () {
+      const local = SyncedSettings();
+
+      final merged = engine.mergeSyncedSettings(
+        local: local,
+        remote: const SyncedSettings(currencyCode: defaultCurrencyCode),
+      );
+
+      expect(merged, local);
+    });
+
+    test('an unstamped local loses to a stamped remote', () {
+      final merged = engine.mergeSyncedSettings(
+        local: const SyncedSettings(currencyCode: 'EUR'),
+        remote: SyncedSettings(
+          currencyCode: 'PHP',
+          updatedAt: DateTime.utc(2026, 6, 1),
+        ),
+      );
+
+      expect(merged.currencyCode, 'PHP');
+      expect(merged.updatedAt, DateTime.utc(2026, 6, 1));
+    });
+
+    test('a stamped local beats an unstamped remote', () {
+      final local = SyncedSettings(
+        currencyCode: 'EUR',
+        updatedAt: DateTime.utc(2020, 1, 1),
+      );
+
+      final merged = engine.mergeSyncedSettings(
+        local: local,
+        remote: const SyncedSettings(currencyCode: 'PHP'),
+      );
+
+      expect(merged, local);
     });
   });
 }

@@ -17,6 +17,8 @@ class SettingsRepository {
   static const String syncProviderKey = 'settings.sync_provider';
   static const String uiScaleKey = 'settings.ui_scale';
   static const String windowSizePresetKey = 'settings.window_size_preset';
+  static const String syncedSettingsUpdatedAtKey =
+      'settings.synced_settings_updated_at';
 
   Future<AppSettings> load() async {
     final preferences = await SharedPreferences.getInstance();
@@ -48,6 +50,9 @@ class SettingsRepository {
       windowSizePreset: windowSizePresetFromName(
         preferences.getString(windowSizePresetKey),
       ),
+      syncedSettingsUpdatedAt: _readTimestamp(
+        preferences.getString(syncedSettingsUpdatedAtKey),
+      ),
     );
   }
 
@@ -76,6 +81,23 @@ class SettingsRepository {
       windowSizePresetKey,
       settings.windowSizePreset.name,
     );
+    final syncedUpdatedAt = settings.syncedSettingsUpdatedAt;
+    if (syncedUpdatedAt == null) {
+      await preferences.remove(syncedSettingsUpdatedAtKey);
+    } else {
+      await preferences.setString(
+        syncedSettingsUpdatedAtKey,
+        syncedUpdatedAt.toUtc().toIso8601String(),
+      );
+    }
+  }
+
+  /// Parses a stored ISO-8601 timestamp as UTC, or `null` when unreadable.
+  static DateTime? _readTimestamp(String? value) {
+    if (value == null) {
+      return null;
+    }
+    return DateTime.tryParse(value)?.toUtc();
   }
 
   /// Treats a stored empty or whitespace-only string as "not set".

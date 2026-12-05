@@ -1,4 +1,5 @@
 import 'package:budgetious/app/theme.dart';
+import 'package:budgetious/core/platform/desktop_window_service.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:budgetious/core/widgets/desktop/desktop_page_header.dart';
@@ -236,9 +237,9 @@ class _DesktopSettingsTabButton extends StatelessWidget {
   }
 }
 
-/// General preferences: currency, appearance and the budget month start day,
-/// laid out as a two-column card grid on wide windows and a single column on
-/// narrow ones.
+/// General preferences: currency, appearance, the budget month start day and
+/// the display/accessibility controls, laid out as a two-column card grid on
+/// wide windows and a single column on narrow ones.
 class _GeneralTab extends ConsumerWidget {
   const _GeneralTab();
 
@@ -251,6 +252,7 @@ class _GeneralTab extends ConsumerWidget {
       _CurrencyCard(settings: settings, controller: controller),
       _AppearanceCard(settings: settings, controller: controller),
       _MonthStartDayCard(settings: settings, controller: controller),
+      _DisplayAndAccessibilityCard(settings: settings, controller: controller),
     ];
 
     return LayoutBuilder(
@@ -462,6 +464,135 @@ class _MonthStartDayCard extends StatelessWidget {
       2 => '${day}nd',
       3 => '${day}rd',
       _ => '${day}th',
+    };
+  }
+}
+
+/// Display & accessibility card: global UI zoom plus the desktop window size
+/// preset restored on launch.
+///
+/// Zoom writes `settings.uiScale`, which [BudgetiousApp] consumes to scale the
+/// whole viewport; the window preset is persisted here and re-applied natively
+/// as soon as it changes.
+class _DisplayAndAccessibilityCard extends ConsumerWidget {
+  const _DisplayAndAccessibilityCard({
+    required this.settings,
+    required this.controller,
+  });
+
+  final AppSettings settings;
+  final SettingsController controller;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final uiScale = clampUiScale(settings.uiScale);
+    // A stored scale outside the labelled list would break the dropdown's
+    // value/item contract, so it is offered as an extra option.
+    final zoomOptions = <double>{...supportedUiScales, uiScale}.toList()
+      ..sort();
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SettingsCardTitle(
+            icon: Icons.accessibility_new_outlined,
+            title: 'Display & accessibility',
+            background: theme.colorScheme.secondaryContainer,
+            foreground: theme.colorScheme.onSecondaryContainer,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Scale text, icons and layout for comfort. Shortcuts: Ctrl + / '
+            'Ctrl − / Ctrl 0.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('UI Zoom', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              IconButton(
+                key: const ValueKey('settings-zoom-out'),
+                tooltip: 'Zoom out',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.remove),
+                onPressed: uiScale <= minUiScale ? null : controller.zoomOut,
+              ),
+              Expanded(
+                child: DropdownButton<double>(
+                  key: const ValueKey('settings-ui-scale-dropdown'),
+                  value: uiScale,
+                  isExpanded: true,
+                  items: [
+                    for (final scale in zoomOptions)
+                      DropdownMenuItem<double>(
+                        value: scale,
+                        child: Text(
+                          scale == defaultUiScale
+                              ? '${(scale * 100).round()}% (Default)'
+                              : '${(scale * 100).round()}%',
+                        ),
+                      ),
+                  ],
+                  onChanged: (scale) {
+                    if (scale != null) {
+                      controller.setUiScale(scale);
+                    }
+                  },
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('settings-zoom-in'),
+                tooltip: 'Zoom in',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.add),
+                onPressed: uiScale >= maxUiScale ? null : controller.zoomIn,
+              ),
+              if (uiScale != defaultUiScale)
+                TextButton(
+                  key: const ValueKey('settings-zoom-reset'),
+                  onPressed: controller.resetZoom,
+                  child: const Text('Reset'),
+                ),
+            ],
+          ),
+          const Divider(),
+          Text('Window Size', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          DropdownButton<DesktopWindowSizePreset>(
+            key: const ValueKey('settings-window-size-preset'),
+            value: settings.windowSizePreset,
+            isExpanded: true,
+            items: [
+              for (final preset in DesktopWindowSizePreset.values)
+                DropdownMenuItem<DesktopWindowSizePreset>(
+                  value: preset,
+                  child: Text(_windowPresetLabel(preset)),
+                ),
+            ],
+            onChanged: (preset) {
+              if (preset == null) {
+                return;
+              }
+              controller.setWindowSizePreset(preset);
+              ref.read(desktopWindowServiceProvider).applyPreset(preset);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _windowPresetLabel(DesktopWindowSizePreset preset) {
+    return switch (preset) {
+      DesktopWindowSizePreset.auto => 'Auto (Fit screen)',
+      DesktopWindowSizePreset.standard => 'Standard (1280 × 800)',
+      DesktopWindowSizePreset.large => 'Large (1520 × 940)',
+      DesktopWindowSizePreset.maximized => 'Maximized',
     };
   }
 }

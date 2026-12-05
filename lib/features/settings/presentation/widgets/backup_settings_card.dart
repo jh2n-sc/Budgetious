@@ -1,3 +1,5 @@
+import 'package:budgetious/core/platform/app_layout_mode.dart';
+import 'package:budgetious/core/platform/directory_picker.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
@@ -45,6 +47,7 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
     final settings = ref.watch(settingsControllerProvider);
     final controller = ref.read(settingsControllerProvider.notifier);
     final enabled = settings.backupBeforeSync;
+    final isDesktop = ref.watch(appLayoutModeProvider).isDesktop;
 
     return AppCard(
       child: Column(
@@ -128,6 +131,10 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
                 ),
               ),
             ),
+          if (isDesktop) ...[
+            const Divider(),
+            _buildBackupFolderSection(theme, settings),
+          ],
           const Divider(),
           Row(
             children: [
@@ -150,6 +157,57 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
           _buildSnapshotList(theme),
         ],
       ),
+    );
+  }
+
+  /// Desktop-only chooser for the snapshots folder.
+  ///
+  /// Mobile keeps the default documents directory, so this section is only
+  /// built when the desktop layout is active.
+  Widget _buildBackupFolderSection(ThemeData theme, AppSettings settings) {
+    final customDir = settings.customBackupDir;
+    final caption = customDir ?? 'Not chosen yet (will ask when backing up)';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text('Backup folder', style: theme.textTheme.titleSmall),
+            ),
+            if (customDir != null)
+              IconButton(
+                key: const ValueKey('settings-backup-reset-folder'),
+                tooltip: 'Use default folder',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.restart_alt),
+                onPressed: _busy ? null : _resetBackupFolder,
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Tooltip(
+          message: caption,
+          child: Text(
+            caption,
+            key: const ValueKey('settings-backup-folder-path'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        AppButton(
+          key: const ValueKey('settings-backup-choose-folder'),
+          label: 'Choose folder',
+          icon: Icons.folder_open_outlined,
+          variant: AppButtonVariant.tertiary,
+          onPressed: _busy ? null : _chooseBackupFolder,
+        ),
+      ],
     );
   }
 
@@ -232,12 +290,58 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
     );
   }
 
+  /// Lets the user pick (and remember) the snapshots folder.
+  Future<void> _chooseBackupFolder() async {
+    final settings = ref.read(settingsControllerProvider);
+    final picked = await ref.read(directoryPickerProvider).pickDirectory(
+          dialogTitle: 'Choose backup folder',
+          initialDirectory: settings.customBackupDir,
+        );
+    if (!mounted || picked == null || picked.trim().isEmpty) {
+      return;
+    }
+    await ref
+        .read(settingsControllerProvider.notifier)
+        .setCustomBackupDir(picked);
+    ref.invalidate(backupSnapshotsProvider);
+  }
+
+  /// Clears the custom folder so snapshots return to the app directory.
+  Future<void> _resetBackupFolder() async {
+    await ref
+        .read(settingsControllerProvider.notifier)
+        .setCustomBackupDir(null);
+    ref.invalidate(backupSnapshotsProvider);
+  }
+
   Future<void> _createSnapshot(AppSettings settings) async {
     if (_busy) {
       return;
     }
-    setState(() => _creatingSnapshot = true);
     final messenger = ScaffoldMessenger.of(context);
+
+    // On desktop the folder is chosen once, on the first snapshot, instead of
+    // silently writing into the app documents directory.
+    if (ref.read(appLayoutModeProvider).isDesktop &&
+        settings.customBackupDir == null) {
+      final picked = await ref
+          .read(directoryPickerProvider)
+          .pickDirectory(dialogTitle: 'Choose backup folder');
+      if (picked == null || picked.trim().isEmpty) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Backup cancelled.')),
+        );
+        return;
+      }
+      await ref
+          .read(settingsControllerProvider.notifier)
+          .setCustomBackupDir(picked);
+      if (!mounted) {
+        return;
+      }
+    }
+
+    setState(() => _creatingSnapshot = true);
     try {
       final snapshot = await ref.read(backupServiceProvider).createSnapshot(
             strategy: settings.backupStrategy,
@@ -274,8 +378,9 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
     if (_busy) {
       return;
     }
-    final formattedTime =
-        DateFormat.yMMMd().add_jm().format(snapshot.createdAt.toLocal());
+    final formattedTime = DateFormat.yMMMd().add_jm().format(
+          snapshot.createdAt.toLocal(),
+        );
     final confirmed = await AppDialog.confirm(
       context: context,
       title: 'Delete snapshot?',
@@ -301,9 +406,7 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
       if (!mounted) {
         return;
       }
-      messenger.showSnackBar(
-        SnackBar(content: Text('Delete failed: $error')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text('Delete failed: $error')));
     } finally {
       if (mounted) {
         setState(() => _deletingSnapshot = null);

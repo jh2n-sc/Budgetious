@@ -1,12 +1,30 @@
 import 'package:budgetious/app/app.dart';
 import 'package:budgetious/app/home_screen.dart';
 import 'package:budgetious/app/theme.dart';
+import 'package:budgetious/features/settings/data/settings_repository.dart';
+import 'package:budgetious/features/settings/domain/app_settings.dart';
+import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 const _paths = <String>['/', '/budgets', '/expenses', '/savings', '/settings'];
+
+/// Preferences store that returns fixed settings without touching the device.
+class _FixedSettingsRepository extends SettingsRepository {
+  _FixedSettingsRepository(this.stored);
+
+  AppSettings stored;
+
+  @override
+  Future<AppSettings> load() async => stored;
+
+  @override
+  Future<void> save(AppSettings settings) async {
+    stored = settings;
+  }
+}
 
 GoRouter _testRouter() {
   return GoRouter(
@@ -141,5 +159,42 @@ void main() {
     final scaler = MediaQuery.textScalerOf(context);
     expect(scaler.scale(10), moreOrLessEquals(12));
     expect(scaler.scale(100), moreOrLessEquals(120));
+  });
+
+  testWidgets('a ui scale of 1.25 shrinks the logical viewport by 1.25', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(
+            _FixedSettingsRepository(const AppSettings(uiScale: 1.25)),
+          ),
+        ],
+        child: const BudgetiousApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final context = tester.element(find.byType(Scaffold).first);
+    final size = MediaQuery.sizeOf(context);
+    expect(size.width, moreOrLessEquals(1000 / 1.25));
+    expect(size.height, moreOrLessEquals(800 / 1.25));
+
+    // The zoom is painted back up, so content fills the real window again.
+    final scale = tester.widget<Transform>(
+      find
+          .ancestor(
+            of: find.byType(Scaffold).first,
+            matching: find.byType(Transform),
+          )
+          .last,
+    );
+    expect(scale.transform.getMaxScaleOnAxis(), moreOrLessEquals(1.25));
   });
 }

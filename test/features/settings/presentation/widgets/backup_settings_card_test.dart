@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:budgetious/core/platform/app_layout_mode.dart';
+import 'package:budgetious/core/platform/directory_picker.dart';
 import 'package:budgetious/features/settings/data/backup_service.dart';
 import 'package:budgetious/features/settings/data/settings_repository.dart';
 import 'package:budgetious/features/settings/domain/app_settings.dart';
@@ -16,8 +18,12 @@ class MockBackupService extends Mock implements BackupService {}
 
 class MockAppDataArchiveService extends Mock implements AppDataArchiveService {}
 
+class MockDirectoryPicker extends Mock implements DirectoryPicker {}
+
 class _InMemorySettingsRepository extends SettingsRepository {
-  AppSettings stored = const AppSettings();
+  _InMemorySettingsRepository([this.stored = const AppSettings()]);
+
+  AppSettings stored;
 
   @override
   Future<AppSettings> load() async => stored;
@@ -58,17 +64,21 @@ void main() {
     required MockBackupService backupService,
     required MockAppDataArchiveService archiveService,
     required Future<List<BackupSnapshot>> Function() snapshots,
+    AppLayoutMode layoutMode = AppLayoutMode.mobile,
+    AppSettings initial = const AppSettings(),
+    DirectoryPicker? picker,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          settingsRepositoryProvider
-              .overrideWithValue(_InMemorySettingsRepository()),
-          backupServiceProvider.overrideWithValue(backupService),
-          backupSnapshotsProvider.overrideWith(
-            (ref) => snapshots(),
+          settingsRepositoryProvider.overrideWithValue(
+            _InMemorySettingsRepository(initial),
           ),
+          backupServiceProvider.overrideWithValue(backupService),
+          backupSnapshotsProvider.overrideWith((ref) => snapshots()),
           appDataArchiveServiceProvider.overrideWithValue(archiveService),
+          appLayoutModeProvider.overrideWithValue(layoutMode),
+          if (picker != null) directoryPickerProvider.overrideWithValue(picker),
         ],
         child: const MaterialApp(
           home: Scaffold(
@@ -92,8 +102,9 @@ void main() {
     expect(find.textContaining('No snapshots yet.'), findsOneWidget);
   });
 
-  testWidgets('a load failure shows a quiet caption instead of an error',
-      (tester) async {
+  testWidgets('a load failure shows a quiet caption instead of an error', (
+    tester,
+  ) async {
     await pumpCard(
       tester,
       backupService: MockBackupService(),
@@ -104,8 +115,9 @@ void main() {
     expect(find.text('Could not load snapshots.'), findsOneWidget);
   });
 
-  testWidgets('snapshots render newest first with an export action each',
-      (tester) async {
+  testWidgets('snapshots render newest first with an export action each', (
+    tester,
+  ) async {
     final newest = snapshot('20260501-120000-000000000');
     final oldest = snapshot('20260401-090000-000000000', fileCount: 0);
     await pumpCard(
@@ -115,10 +127,14 @@ void main() {
       snapshots: snapshotsOf([newest, oldest]),
     );
 
-    expect(find.byKey(const ValueKey('snapshot-20260501-120000-000000000')),
-        findsOneWidget);
-    expect(find.byKey(const ValueKey('snapshot-20260401-090000-000000000')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('snapshot-20260501-120000-000000000')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('snapshot-20260401-090000-000000000')),
+      findsOneWidget,
+    );
 
     // Newest first: the 2026-05-01 snapshot is rendered above the older one.
     final newestY = tester
@@ -152,8 +168,9 @@ void main() {
     expect(find.text('20260401-090000-000000000'), findsOneWidget);
   });
 
-  testWidgets('tapping Export exports that snapshot and confirms the path',
-      (tester) async {
+  testWidgets('tapping Export exports that snapshot and confirms the path', (
+    tester,
+  ) async {
     final newest = snapshot('20260501-120000-000000000');
     final archiveService = MockAppDataArchiveService();
     when(() => archiveService.exportSnapshot(any())).thenAnswer(
@@ -171,10 +188,7 @@ void main() {
     await tester.pumpAndSettle();
 
     verify(() => archiveService.exportSnapshot(newest)).called(1);
-    expect(
-      find.textContaining('Exported snapshot to '),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Exported snapshot to '), findsOneWidget);
   });
 
   testWidgets('a cancelled export reports the cancellation', (tester) async {
@@ -213,12 +227,10 @@ void main() {
     expect(find.textContaining('Export failed:'), findsOneWidget);
   });
 
-  testWidgets('Snapshot now creates a snapshot and refreshes the list',
-      (tester) async {
-    final created = snapshot(
-      '20260502-080000-000000000',
-      fileCount: 2,
-    );
+  testWidgets('Snapshot now creates a snapshot and refreshes the list', (
+    tester,
+  ) async {
+    final created = snapshot('20260502-080000-000000000', fileCount: 2);
     var calls = 0;
     final backupService = MockBackupService();
     when(
@@ -255,8 +267,9 @@ void main() {
     expect(find.textContaining('No snapshots yet.'), findsNothing);
   });
 
-  testWidgets('Snapshot now reports when there is nothing to snapshot',
-      (tester) async {
+  testWidgets('Snapshot now reports when there is nothing to snapshot', (
+    tester,
+  ) async {
     final backupService = MockBackupService();
     when(
       () => backupService.createSnapshot(
@@ -278,8 +291,9 @@ void main() {
     expect(find.text('No local data to snapshot yet.'), findsOneWidget);
   });
 
-  testWidgets('confirming Delete removes the snapshot and refreshes the list',
-      (tester) async {
+  testWidgets('confirming Delete removes the snapshot and refreshes the list', (
+    tester,
+  ) async {
     final newest = snapshot('20260501-120000-000000000');
     final backupService = MockBackupService();
     when(() => backupService.deleteSnapshot(any()))
@@ -296,8 +310,10 @@ void main() {
       },
     );
 
-    expect(find.byKey(const ValueKey('snapshot-20260501-120000-000000000')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('snapshot-20260501-120000-000000000')),
+      findsOneWidget,
+    );
 
     await tester.tap(
       find.byKey(const ValueKey('snapshot-delete-20260501-120000-000000000')),
@@ -306,10 +322,7 @@ void main() {
 
     // The confirmation dialog explains what is about to happen.
     expect(find.text('Delete snapshot?'), findsOneWidget);
-    expect(
-      find.textContaining('This cannot be undone.'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('This cannot be undone.'), findsOneWidget);
 
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
@@ -324,8 +337,9 @@ void main() {
     expect(find.text('Snapshot deleted.'), findsOneWidget);
   });
 
-  testWidgets('cancelling Delete keeps the snapshot and touches nothing',
-      (tester) async {
+  testWidgets('cancelling Delete keeps the snapshot and touches nothing', (
+    tester,
+  ) async {
     final newest = snapshot('20260501-120000-000000000');
     final backupService = MockBackupService();
     when(() => backupService.deleteSnapshot(any()))
@@ -382,5 +396,243 @@ void main() {
       find.byKey(const ValueKey('snapshot-20260501-120000-000000000')),
       findsOneWidget,
     );
+  });
+
+  /// Reads the live settings state the card writes through.
+  AppSettings currentSettings(WidgetTester tester) {
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(BackupSettingsCard)),
+    );
+    return container.read(settingsControllerProvider);
+  }
+
+  MockDirectoryPicker folderPicker({String? result}) {
+    final picker = MockDirectoryPicker();
+    when(
+      () => picker.pickDirectory(
+        dialogTitle: any(named: 'dialogTitle'),
+        initialDirectory: any(named: 'initialDirectory'),
+      ),
+    ).thenAnswer((_) async => result);
+    return picker;
+  }
+
+  testWidgets('desktop renders the backup folder controls', (tester) async {
+    await pumpCard(
+      tester,
+      backupService: MockBackupService(),
+      archiveService: MockAppDataArchiveService(),
+      snapshots: snapshotsOf(const []),
+      layoutMode: AppLayoutMode.desktop,
+      picker: folderPicker(),
+      initial: const AppSettings(customBackupDir: '/home/me/backups'),
+    );
+
+    expect(find.text('Backup folder'), findsOneWidget);
+    expect(find.text('/home/me/backups'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings-backup-choose-folder')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-backup-reset-folder')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('mobile keeps the backup folder controls hidden', (tester) async {
+    await pumpCard(
+      tester,
+      backupService: MockBackupService(),
+      archiveService: MockAppDataArchiveService(),
+      snapshots: snapshotsOf(const []),
+    );
+
+    expect(find.text('Backup folder'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('settings-backup-choose-folder')),
+      findsNothing,
+    );
+  });
+
+  testWidgets(
+    'Choose folder stores the picked directory and drops the banner',
+    (tester) async {
+      final picker = folderPicker(result: '/home/me/budget-snapshots');
+
+      await pumpCard(
+        tester,
+        backupService: MockBackupService(),
+        archiveService: MockAppDataArchiveService(),
+        snapshots: snapshotsOf(const []),
+        layoutMode: AppLayoutMode.desktop,
+        picker: picker,
+      );
+
+      expect(
+        find.text('Not chosen yet (will ask when backing up)'),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('settings-backup-choose-folder')),
+      );
+      await tester.pumpAndSettle();
+
+      verify(
+        () => picker.pickDirectory(
+          dialogTitle: 'Choose backup folder',
+          initialDirectory: null,
+        ),
+      ).called(1);
+      expect(
+        currentSettings(tester).customBackupDir,
+        '/home/me/budget-snapshots',
+      );
+      expect(find.text('/home/me/budget-snapshots'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('settings-backup-reset-folder')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('Reset clears the custom folder back to the default', (
+    tester,
+  ) async {
+    await pumpCard(
+      tester,
+      backupService: MockBackupService(),
+      archiveService: MockAppDataArchiveService(),
+      snapshots: snapshotsOf(const []),
+      layoutMode: AppLayoutMode.desktop,
+      picker: folderPicker(),
+      initial: const AppSettings(customBackupDir: '/home/me/backups'),
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('settings-backup-reset-folder')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(currentSettings(tester).customBackupDir, isNull);
+    expect(
+      find.text('Not chosen yet (will ask when backing up)'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-backup-reset-folder')),
+      findsNothing,
+    );
+  });
+
+  testWidgets(
+    'desktop Snapshot now cancels when the folder prompt is dismissed',
+    (tester) async {
+      final backupService = MockBackupService();
+      await pumpCard(
+        tester,
+        backupService: backupService,
+        archiveService: MockAppDataArchiveService(),
+        snapshots: snapshotsOf(const []),
+        layoutMode: AppLayoutMode.desktop,
+        picker: folderPicker(),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('settings-snapshot-now')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Backup cancelled.'), findsOneWidget);
+      verifyNever(
+        () => backupService.createSnapshot(
+          strategy: any(named: 'strategy'),
+          maxCount: any(named: 'maxCount'),
+        ),
+      );
+      expect(currentSettings(tester).customBackupDir, isNull);
+    },
+  );
+
+  testWidgets(
+    'desktop Snapshot now remembers the picked folder and snapshots',
+    (tester) async {
+      final picker = folderPicker(result: '/home/me/first-run-backups');
+      final backupService = MockBackupService();
+      when(
+        () => backupService.createSnapshot(
+          strategy: any(named: 'strategy'),
+          maxCount: any(named: 'maxCount'),
+        ),
+      ).thenAnswer((_) async => snapshot('20260502-080000-000000000'));
+
+      await pumpCard(
+        tester,
+        backupService: backupService,
+        archiveService: MockAppDataArchiveService(),
+        snapshots: snapshotsOf(const []),
+        layoutMode: AppLayoutMode.desktop,
+        picker: picker,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('settings-snapshot-now')));
+      await tester.pumpAndSettle();
+
+      verify(
+        () => picker.pickDirectory(
+          dialogTitle: 'Choose backup folder',
+          initialDirectory: null,
+        ),
+      ).called(1);
+      expect(
+        currentSettings(tester).customBackupDir,
+        '/home/me/first-run-backups',
+      );
+      verify(
+        () => backupService.createSnapshot(
+          strategy: BackupStrategy.timestamped,
+          maxCount: defaultBackupCount,
+        ),
+      ).called(1);
+      expect(find.text('Snapshot created.'), findsOneWidget);
+    },
+  );
+
+  testWidgets('desktop Snapshot now skips the prompt when a folder is set', (
+    tester,
+  ) async {
+    final picker = folderPicker(result: '/should/not/be/used');
+    final backupService = MockBackupService();
+    when(
+      () => backupService.createSnapshot(
+        strategy: any(named: 'strategy'),
+        maxCount: any(named: 'maxCount'),
+      ),
+    ).thenAnswer((_) async => snapshot('20260502-080000-000000000'));
+
+    await pumpCard(
+      tester,
+      backupService: backupService,
+      archiveService: MockAppDataArchiveService(),
+      snapshots: snapshotsOf(const []),
+      layoutMode: AppLayoutMode.desktop,
+      picker: picker,
+      initial: const AppSettings(customBackupDir: '/home/me/backups'),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('settings-snapshot-now')));
+    await tester.pumpAndSettle();
+
+    verifyNever(
+      () => picker.pickDirectory(
+        dialogTitle: any(named: 'dialogTitle'),
+        initialDirectory: any(named: 'initialDirectory'),
+      ),
+    );
+    verify(
+      () => backupService.createSnapshot(
+        strategy: any(named: 'strategy'),
+        maxCount: any(named: 'maxCount'),
+      ),
+    ).called(1);
   });
 }

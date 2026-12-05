@@ -378,11 +378,7 @@ void main() {
 
     test('a merge import also applies tombstones from the bundle', () async {
       await writeCsv('budgets.csv', CsvSchema.budgetColumns, [
-        {
-          'id': 'b1',
-          'name': 'Stale',
-          'updatedAt': '2026-05-01T00:00:00Z',
-        },
+        {'id': 'b1', 'name': 'Stale', 'updatedAt': '2026-05-01T00:00:00Z'},
       ]);
       final bundle = codec.decode(
         codec.encode(

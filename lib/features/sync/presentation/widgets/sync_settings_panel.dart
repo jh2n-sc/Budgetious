@@ -54,8 +54,8 @@ class SyncSettingsPanel extends ConsumerWidget {
             'Sync is optional and only runs when you start it. '
             'Your data stays on this device otherwise.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
           ),
           const SizedBox(height: 12),
           for (final provider in oauthProviders)
@@ -92,8 +92,7 @@ class _LocalFolderSection extends ConsumerWidget {
         (settings) => settings.localSyncFolderPath,
       ),
     );
-    final connected =
-        ref
+    final connected = ref
             .watch(cloudConnectionProvider(CloudProvider.localFolder))
             .valueOrNull ??
         false;
@@ -102,8 +101,8 @@ class _LocalFolderSection extends ConsumerWidget {
     final statusLabel = !hasPath
         ? 'No folder selected'
         : isActive
-        ? 'Active'
-        : 'Configured (not selected)';
+            ? 'Active'
+            : 'Configured (not selected)';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

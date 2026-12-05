@@ -8,6 +8,7 @@ import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:file_picker/file_picker.dart';
 
 import '../domain/sync_engine.dart';
+import '../domain/sync_orchestrator.dart';
 import 'sync_bundle_codec.dart';
 import 'sync_tables.dart';
 
@@ -105,8 +106,9 @@ class BundleImportSummary {
 /// Exports and imports the whole app as a single `budgetious_sync.zip`
 /// containing all nine synced CSV tables plus a manifest.
 ///
-/// Encoding/decoding is delegated to [SyncBundleCodec]; merges reuse
-/// [SyncEngine] so import behaves exactly like a cloud sync.
+/// Encoding/decoding is delegated to [SyncBundleCodec]; importing delegates
+/// the merge to [SyncOrchestrator], so an import runs exactly the same
+/// tombstone-first protocol as a cloud sync.
 class AppDataArchiveService {
   AppDataArchiveService({
     required StoragePaths paths,
@@ -120,15 +122,21 @@ class AppDataArchiveService {
         _store = store,
         _picker = picker ?? const FilePickerBundleArchivePicker(),
         _codec = codec ?? const SyncBundleCodec(),
-        _engine = engine ?? const SyncEngine(),
         _backupService = backupService,
-        _clock = clock ?? DateTime.now;
+        _clock = clock ?? DateTime.now {
+    _orchestrator = SyncOrchestrator(
+      paths: paths,
+      store: store,
+      engine: engine ?? const SyncEngine(),
+      codec: _codec,
+    );
+  }
 
   final StoragePaths _paths;
   final CsvStore _store;
   final BundleArchivePicker _picker;
   final SyncBundleCodec _codec;
-  final SyncEngine _engine;
+  late final SyncOrchestrator _orchestrator;
   final BackupService? _backupService;
   final DateTime Function() _clock;
 
@@ -201,76 +209,24 @@ class AppDataArchiveService {
 
   /// Applies [bundle] to the local CSVs.
   ///
-  /// When [replaceExisting] is `false` (the default) each table is merged with
-  /// [SyncEngine] so nothing is lost; when `true` the bundle's rows replace the
-  /// local rows for every table present in the bundle. A pre-import snapshot is
-  /// taken first when a [BackupService] was supplied, and a snapshot failure
-  /// never blocks the import.
+  /// When [replaceExisting] is `false` (the default) each table is merged by
+  /// [SyncOrchestrator] so nothing is lost; when `true` the bundle's rows
+  /// replace the local rows for every table present in the bundle. A
+  /// pre-import snapshot is taken first when a [BackupService] was supplied,
+  /// and a snapshot failure never blocks the import.
   Future<BundleImportSummary> applyImportedBundle(
     SyncBundle bundle, {
     bool replaceExisting = false,
   }) async {
-    await _snapshotBeforeImport();
-
-    // Tombstones are resolved first so a merge can suppress rows deleted on
-    // this device, even when the bundle was exported before the delete.
-    final tombstoneTable = syncedTables.firstWhere(
-      (table) => table.fileName == deletedRecordsFileName,
+    final summary = await _orchestrator.mergeBundle(
+      bundle,
+      replaceExisting: replaceExisting,
+      backup: () async {
+        await _snapshotBeforeImport();
+        return null;
+      },
     );
-    final tombstoneFile = await tombstoneTable.resolve(_paths);
-    final incomingTombstones = bundle.tables[deletedRecordsFileName];
-    final tombstones = replaceExisting
-        ? (incomingTombstones ?? const <Map<String, String>>[])
-        : _engine
-            .mergeRows(
-              await _store.readAll(tombstoneFile),
-              incomingTombstones ?? const [],
-              'id',
-            )
-            .values
-            .toList(growable: false);
-
-    final counts = <String, int>{};
-    for (final table in syncedTables) {
-      final incoming = bundle.tables[table.fileName];
-      if (incoming == null) {
-        continue;
-      }
-
-      final file = await table.resolve(_paths);
-      final List<Map<String, String>> rows;
-      if (replaceExisting) {
-        rows = incoming;
-      } else if (table.fileName == deletedRecordsFileName) {
-        rows = tombstones;
-      } else {
-        final existing = await _store.readAll(file);
-        rows = _engine
-            .filterTombstoned(
-              _engine.mergeRows(existing, incoming, 'id'),
-              tableName: table.fileName,
-              tombstones: tombstones,
-            )
-            .values
-            .toList(growable: false);
-      }
-
-      await _store.writeAll(file, table.headers, rows);
-      counts[table.fileName] = rows.length;
-    }
-
-    // Replacing every table with a bundle that carries no tombstones must not
-    // leave local tombstones behind: they would suppress the imported rows on
-    // the next sync.
-    if (replaceExisting && incomingTombstones == null) {
-      await _store.writeAll(
-        tombstoneFile,
-        tombstoneTable.headers,
-        const <Map<String, String>>[],
-      );
-    }
-
-    return BundleImportSummary(counts: counts);
+    return BundleImportSummary(counts: summary.counts);
   }
 
   Future<void> _snapshotBeforeImport() async {

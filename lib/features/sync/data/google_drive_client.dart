@@ -3,8 +3,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
-import 'oauth_flow.dart';
-import 'oauth_session.dart';
+import 'oauth_client.dart';
 import 'remote_csv_codec.dart';
 import 'remote_csv_store.dart';
 
@@ -103,10 +102,7 @@ class GoogleDriveClient implements RemoteCsvStore {
     }
 
     final bytes = await _downloadBytes(token, fileId, fileName);
-    return RemoteBundleDownload(
-      bytes: bytes,
-      metadata: _metadataFrom(file),
-    );
+    return RemoteBundleDownload(bytes: bytes, metadata: _metadataFrom(file));
   }
 
   @override
@@ -135,9 +131,8 @@ class GoogleDriveClient implements RemoteCsvStore {
     String fileId,
     String fileName,
   ) async {
-    final uri = Uri.parse('$driveApiBase/$fileId').replace(
-      queryParameters: {'alt': 'media'},
-    );
+    final uri = Uri.parse('$driveApiBase/$fileId')
+        .replace(queryParameters: {'alt': 'media'});
     final response = await _httpClient.get(uri, headers: _authHeaders(token));
     _check(response, 'download "$fileName"');
     return response.bodyBytes;
@@ -152,10 +147,7 @@ class GoogleDriveClient implements RemoteCsvStore {
     return id == null || id.isEmpty ? null : id;
   }
 
-  Future<Map<String, dynamic>?> _findFile(
-    String token,
-    String fileName,
-  ) async {
+  Future<Map<String, dynamic>?> _findFile(String token, String fileName) async {
     final escaped = fileName.replaceAll(r'\', r'\\').replaceAll("'", r"\'");
     final uri = Uri.parse(driveApiBase).replace(
       queryParameters: {
@@ -203,7 +195,8 @@ class GoogleDriveClient implements RemoteCsvStore {
     final id = payload['id']?.toString();
     if (id == null || id.isEmpty) {
       throw OAuthException(
-          'Google Drive did not return an id for "$fileName".');
+        'Google Drive did not return an id for "$fileName".',
+      );
     }
     return id;
   }
@@ -215,22 +208,19 @@ class GoogleDriveClient implements RemoteCsvStore {
     String fileName, {
     required String contentType,
   }) async {
-    final uri = Uri.parse('$uploadApiBase/$fileId').replace(
-      queryParameters: {'uploadType': 'media'},
-    );
+    final uri = Uri.parse('$uploadApiBase/$fileId')
+        .replace(queryParameters: {'uploadType': 'media'});
     final response = await _httpClient.patch(
       uri,
-      headers: {
-        ..._authHeaders(token),
-        'Content-Type': contentType,
-      },
+      headers: {..._authHeaders(token), 'Content-Type': contentType},
       body: content,
     );
     _check(response, 'upload "$fileName"');
   }
 
-  Map<String, String> _authHeaders(String token) =>
-      {'Authorization': 'Bearer $token'};
+  Map<String, String> _authHeaders(String token) => {
+        'Authorization': 'Bearer $token',
+      };
 
   void _check(http.Response response, String action) {
     if (response.statusCode == 401 || response.statusCode == 403) {

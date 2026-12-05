@@ -24,9 +24,8 @@ void main() {
   });
 
   test('download propagates failures', () async {
-    when(
-      () => store.download('expenses.csv'),
-    ).thenAnswer((_) async => throw const OfflineException());
+    when(() => store.download('expenses.csv'))
+        .thenAnswer((_) async => throw const OfflineException());
 
     await expectLater(
       store.download('expenses.csv'),
@@ -39,9 +38,8 @@ void main() {
     final rows = [
       {'id': 'a', 'updatedAt': '2024-01-01T00:00:00Z'},
     ];
-    when(
-      () => store.upload('expenses.csv', headers, rows),
-    ).thenAnswer((_) async {});
+    when(() => store.upload('expenses.csv', headers, rows))
+        .thenAnswer((_) async {});
 
     await store.upload('expenses.csv', headers, rows);
 
@@ -55,21 +53,23 @@ void main() {
     expect(await store.fetchBundleMetadata('budgetious_sync.zip'), isNull);
   });
 
-  test('fetchBundleMetadata exposes revision, hash and modified time',
-      () async {
-    final metadata = RemoteBundleMetadata(
-      revision: 'rev-1',
-      contentHash: 'hash-1',
-      modifiedAt: DateTime.utc(2026, 5, 1),
-    );
-    when(() => store.fetchBundleMetadata('budgetious_sync.zip'))
-        .thenAnswer((_) async => metadata);
+  test(
+    'fetchBundleMetadata exposes revision, hash and modified time',
+    () async {
+      final metadata = RemoteBundleMetadata(
+        revision: 'rev-1',
+        contentHash: 'hash-1',
+        modifiedAt: DateTime.utc(2026, 5, 1),
+      );
+      when(() => store.fetchBundleMetadata('budgetious_sync.zip'))
+          .thenAnswer((_) async => metadata);
 
-    final result = await store.fetchBundleMetadata('budgetious_sync.zip');
-    expect(result?.revision, 'rev-1');
-    expect(result?.contentHash, 'hash-1');
-    expect(result?.modifiedAt, DateTime.utc(2026, 5, 1));
-  });
+      final result = await store.fetchBundleMetadata('budgetious_sync.zip');
+      expect(result?.revision, 'rev-1');
+      expect(result?.contentHash, 'hash-1');
+      expect(result?.modifiedAt, DateTime.utc(2026, 5, 1));
+    },
+  );
 
   test('downloadBundle returns bytes and metadata', () async {
     final download = RemoteBundleDownload(
@@ -86,9 +86,8 @@ void main() {
 
   test('uploadBundle forwards bytes and returns metadata', () async {
     final bytes = Uint8List.fromList([9, 8, 7]);
-    when(() => store.uploadBundle('budgetious_sync.zip', bytes)).thenAnswer(
-      (_) async => const RemoteBundleMetadata(revision: 'rev-3'),
-    );
+    when(() => store.uploadBundle('budgetious_sync.zip', bytes))
+        .thenAnswer((_) async => const RemoteBundleMetadata(revision: 'rev-3'));
 
     final metadata = await store.uploadBundle('budgetious_sync.zip', bytes);
 

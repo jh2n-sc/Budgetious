@@ -15,9 +15,7 @@ void main() {
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('budgetious_local_sync_');
-    syncFolder = Directory(
-      '${tempDir.path}${Platform.pathSeparator}sync',
-    );
+    syncFolder = Directory('${tempDir.path}${Platform.pathSeparator}sync');
     await syncFolder.create();
   });
 
@@ -30,13 +28,11 @@ void main() {
   LocalFolderSyncStore storeFor(String? folderPath) =>
       LocalFolderSyncStore(folderPath: folderPath);
 
-  File bundleFile() => File(
-        '${syncFolder.path}${Platform.pathSeparator}$bundleName',
-      );
+  File bundleFile() =>
+      File('${syncFolder.path}${Platform.pathSeparator}$bundleName');
 
-  File tmpBundleFile() => File(
-        '${syncFolder.path}${Platform.pathSeparator}.$bundleName.tmp',
-      );
+  File tmpBundleFile() =>
+      File('${syncFolder.path}${Platform.pathSeparator}.$bundleName.tmp');
 
   List<String> fileNames() => syncFolder
       .listSync()
@@ -52,31 +48,33 @@ void main() {
       'no longer exists': (dir) =>
           '${dir.path}${Platform.pathSeparator}gone-folder',
     }.entries) {
-      test('throws OfflineException when the folder path is ${entry.key}',
-          () async {
-        final store = storeFor(entry.value(tempDir));
+      test(
+        'throws OfflineException when the folder path is ${entry.key}',
+        () async {
+          final store = storeFor(entry.value(tempDir));
 
-        await expectLater(
-          store.fetchBundleMetadata(bundleName),
-          throwsA(isA<OfflineException>()),
-        );
-        await expectLater(
-          store.downloadBundle(bundleName),
-          throwsA(isA<OfflineException>()),
-        );
-        await expectLater(
-          store.uploadBundle(bundleName, Uint8List.fromList(const [1, 2, 3])),
-          throwsA(isA<OfflineException>()),
-        );
-        await expectLater(
-          store.download('budgets.csv'),
-          throwsA(isA<OfflineException>()),
-        );
-        await expectLater(
-          store.upload('budgets.csv', const ['id'], const []),
-          throwsA(isA<OfflineException>()),
-        );
-      });
+          await expectLater(
+            store.fetchBundleMetadata(bundleName),
+            throwsA(isA<OfflineException>()),
+          );
+          await expectLater(
+            store.downloadBundle(bundleName),
+            throwsA(isA<OfflineException>()),
+          );
+          await expectLater(
+            store.uploadBundle(bundleName, Uint8List.fromList(const [1, 2, 3])),
+            throwsA(isA<OfflineException>()),
+          );
+          await expectLater(
+            store.download('budgets.csv'),
+            throwsA(isA<OfflineException>()),
+          );
+          await expectLater(
+            store.upload('budgets.csv', const ['id'], const []),
+            throwsA(isA<OfflineException>()),
+          );
+        },
+      );
     }
 
     test('the configured folder path is trimmed', () async {
@@ -89,13 +87,15 @@ void main() {
   });
 
   group('bundle reads', () {
-    test('fetchBundleMetadata returns null when the bundle is absent',
-        () async {
-      final store = storeFor(syncFolder.path);
+    test(
+      'fetchBundleMetadata returns null when the bundle is absent',
+      () async {
+        final store = storeFor(syncFolder.path);
 
-      expect(await store.fetchBundleMetadata(bundleName), isNull);
-      expect(await bundleFile().exists(), isFalse);
-    });
+        expect(await store.fetchBundleMetadata(bundleName), isNull);
+        expect(await bundleFile().exists(), isFalse);
+      },
+    );
 
     test('downloadBundle returns null when the bundle is absent', () async {
       final store = storeFor(syncFolder.path);
@@ -103,20 +103,25 @@ void main() {
       expect(await store.downloadBundle(bundleName), isNull);
     });
 
-    test('fetchBundleMetadata reports revision, hash and modified time',
-        () async {
-      final store = storeFor(syncFolder.path);
-      final bytes = Uint8List.fromList(utf8.encode('bundle payload'));
-      await bundleFile().writeAsBytes(bytes, flush: true);
+    test(
+      'fetchBundleMetadata reports revision, hash and modified time',
+      () async {
+        final store = storeFor(syncFolder.path);
+        final bytes = Uint8List.fromList(utf8.encode('bundle payload'));
+        await bundleFile().writeAsBytes(bytes, flush: true);
 
-      final metadata = await store.fetchBundleMetadata(bundleName);
+        final metadata = await store.fetchBundleMetadata(bundleName);
 
-      expect(metadata, isNotNull);
-      expect(metadata!.contentHash, sha256.convert(bytes).toString());
-      expect(metadata.modifiedAt, isNotNull);
-      expect(metadata.revision, metadata.modifiedAt!.toUtc().toIso8601String());
-      expect(metadata.modifiedAt!.isUtc, isTrue);
-    });
+        expect(metadata, isNotNull);
+        expect(metadata!.contentHash, sha256.convert(bytes).toString());
+        expect(metadata.modifiedAt, isNotNull);
+        expect(
+          metadata.revision,
+          metadata.modifiedAt!.toUtc().toIso8601String(),
+        );
+        expect(metadata.modifiedAt!.isUtc, isTrue);
+      },
+    );
   });
 
   group('uploadBundle', () {
@@ -213,8 +218,8 @@ void main() {
       expect(await store.download('budgets.csv'), rows);
       expect(
         await File(
-                '${syncFolder.path}${Platform.pathSeparator}.budgets.csv.tmp')
-            .exists(),
+          '${syncFolder.path}${Platform.pathSeparator}.budgets.csv.tmp',
+        ).exists(),
         isFalse,
       );
     });
@@ -243,7 +248,9 @@ void main() {
       final store = storeFor(syncFolder.path);
 
       await store.uploadBundle(
-          'nested/$bundleName', Uint8List.fromList(const [7]));
+        'nested/$bundleName',
+        Uint8List.fromList(const [7]),
+      );
 
       expect(await bundleFile().exists(), isTrue);
       expect(fileNames(), [bundleName]);

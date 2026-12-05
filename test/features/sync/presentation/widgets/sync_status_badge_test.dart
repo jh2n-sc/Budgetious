@@ -7,7 +7,9 @@ void main() {
   Future<void> pumpBadge(WidgetTester tester, SyncStatus status) {
     return tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: Center(child: SyncStatusBadge(status: status))),
+        home: Scaffold(
+          body: Center(child: SyncStatusBadge(status: status)),
+        ),
       ),
     );
   }

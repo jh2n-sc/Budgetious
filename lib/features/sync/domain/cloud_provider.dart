@@ -15,16 +15,16 @@ enum CloudProvider {
   /// Stable key used for OAuth tokens in [SecureTokenStore] and for the
   /// persisted preferred-provider preference.
   String get id => switch (this) {
-    CloudProvider.localFolder => 'local_folder',
-    CloudProvider.googleDrive => 'google_drive',
-    CloudProvider.dropbox => 'dropbox',
-  };
+        CloudProvider.localFolder => 'local_folder',
+        CloudProvider.googleDrive => 'google_drive',
+        CloudProvider.dropbox => 'dropbox',
+      };
 
   String get label => switch (this) {
-    CloudProvider.localFolder => 'Local Folder',
-    CloudProvider.googleDrive => 'Google Drive',
-    CloudProvider.dropbox => 'Dropbox',
-  };
+        CloudProvider.localFolder => 'Local Folder',
+        CloudProvider.googleDrive => 'Google Drive',
+        CloudProvider.dropbox => 'Dropbox',
+      };
 }
 
 /// Maps a persisted provider [id] back to a [CloudProvider], or `null` when the

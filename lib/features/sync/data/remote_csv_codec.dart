@@ -10,10 +10,7 @@ abstract final class RemoteCsvCodec {
     shouldParseNumbers: false,
   );
 
-  static String encode(
-    List<String> headers,
-    List<Map<String, String>> rows,
-  ) {
+  static String encode(List<String> headers, List<Map<String, String>> rows) {
     final data = <List<dynamic>>[headers];
     for (final row in rows) {
       data.add(headers.map((header) => row[header] ?? '').toList());

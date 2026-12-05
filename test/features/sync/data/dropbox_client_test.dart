@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:budgetious/features/sync/data/dropbox_client.dart';
-import 'package:budgetious/features/sync/data/oauth_session.dart';
+import 'package:budgetious/features/sync/data/oauth_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -90,10 +90,7 @@ void main() {
         }),
       );
 
-      expect(
-        await client.fetchBundleMetadata('budgetious_sync.zip'),
-        isNull,
-      );
+      expect(await client.fetchBundleMetadata('budgetious_sync.zip'), isNull);
     });
 
     test('fetchBundleMetadata maps Dropbox metadata fields', () async {

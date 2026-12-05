@@ -3,8 +3,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
-import 'oauth_flow.dart';
-import 'oauth_session.dart';
+import 'oauth_client.dart';
 import 'remote_csv_codec.dart';
 import 'remote_csv_store.dart';
 
@@ -181,8 +180,9 @@ class DropboxClient implements RemoteCsvStore {
     return RemoteBundleMetadata(
       revision: payload['rev']?.toString(),
       contentHash: payload['content_hash']?.toString(),
-      modifiedAt:
-          DateTime.tryParse(payload['server_modified']?.toString() ?? ''),
+      modifiedAt: DateTime.tryParse(
+        payload['server_modified']?.toString() ?? '',
+      ),
     );
   }
 

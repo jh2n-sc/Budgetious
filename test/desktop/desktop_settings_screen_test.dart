@@ -1,6 +1,7 @@
 import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/platform/app_layout_mode.dart';
+import 'package:budgetious/core/platform/desktop_window_service.dart';
 import 'package:budgetious/core/widgets/desktop/desktop_page_header.dart';
 import 'package:budgetious/features/expenses/data/category_repository.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
@@ -20,6 +21,7 @@ import 'package:budgetious/features/sync/presentation/widgets/sync_section.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 
 /// In-memory settings store so the screen never touches the device.
 class _FakeSettingsRepository extends SettingsRepository {
@@ -35,6 +37,9 @@ class _FakeSettingsRepository extends SettingsRepository {
     stored = settings;
   }
 }
+
+/// Records the native window-preset calls instead of using the channel.
+class _MockDesktopWindowService extends Mock implements DesktopWindowService {}
 
 /// In-memory category store for the Categories tab.
 class _FakeCategoryRepository implements CategoryRepository {
@@ -75,6 +80,11 @@ class _FakeSyncController extends SyncController {
 void main() {
   late _FakeSettingsRepository settingsRepository;
   late _FakeCategoryRepository categoryRepository;
+  late _MockDesktopWindowService windowService;
+
+  setUpAll(() {
+    registerFallbackValue(DesktopWindowSizePreset.auto);
+  });
 
   Future<void> pumpDesktopSettings(
     WidgetTester tester, {
@@ -87,6 +97,8 @@ void main() {
 
     settingsRepository = _FakeSettingsRepository(initial);
     categoryRepository = _FakeCategoryRepository();
+    windowService = _MockDesktopWindowService();
+    when(() => windowService.applyPreset(any())).thenAnswer((_) async {});
 
     await tester.pumpWidget(
       ProviderScope(
@@ -103,11 +115,9 @@ void main() {
           cloudConnectionProvider(CloudProvider.dropbox)
               .overrideWith((ref) async => false),
           syncControllerProvider.overrideWith(_FakeSyncController.new),
+          desktopWindowServiceProvider.overrideWithValue(windowService),
         ],
-        child: MaterialApp(
-          theme: AppTheme.light,
-          home: const SettingsScreen(),
-        ),
+        child: MaterialApp(theme: AppTheme.light, home: const SettingsScreen()),
       ),
     );
     await tester.pumpAndSettle();
@@ -132,7 +142,9 @@ void main() {
     // Settings never offers an Add expense CTA or a floating action button.
     expect(find.text('Add expense'), findsNothing);
     expect(
-        find.byKey(const ValueKey('desktop-header-add-expense')), findsNothing);
+      find.byKey(const ValueKey('desktop-header-add-expense')),
+      findsNothing,
+    );
     expect(find.byType(FloatingActionButton), findsNothing);
 
     expect(tab('general'), findsOneWidget);
@@ -328,5 +340,89 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: name);
     }
+  });
+
+  testWidgets('general tab renders the display and accessibility card', (
+    tester,
+  ) async {
+    await pumpDesktopSettings(tester);
+
+    expect(find.text('Display & accessibility'), findsOneWidget);
+    expect(
+      find.textContaining('Scale text, icons and layout for comfort.'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-ui-scale-dropdown')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('settings-zoom-in')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-zoom-out')), findsOneWidget);
+    // At the neutral scale there is nothing to reset.
+    expect(find.byKey(const ValueKey('settings-zoom-reset')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('settings-window-size-preset')),
+      findsOneWidget,
+    );
+    expect(find.text('100% (Default)'), findsOneWidget);
+    expect(find.text('Auto (Fit screen)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('zoom controls write the ui scale and can be reset', (
+    tester,
+  ) async {
+    await pumpDesktopSettings(tester);
+
+    final zoomIn = find.byKey(const ValueKey('settings-zoom-in'));
+    await tester.ensureVisible(zoomIn);
+    await tester.tap(zoomIn);
+    await tester.pumpAndSettle();
+
+    expect(settingsRepository.stored.uiScale, 1.1);
+    expect(find.byKey(const ValueKey('settings-zoom-reset')), findsOneWidget);
+
+    final zoomOut = find.byKey(const ValueKey('settings-zoom-out'));
+    await tester.ensureVisible(zoomOut);
+    await tester.tap(zoomOut);
+    await tester.pumpAndSettle();
+    expect(settingsRepository.stored.uiScale, defaultUiScale);
+
+    // The dropdown jumps straight to a listed scale.
+    final scaleDropdown = tester.widget<DropdownButton<double>>(
+      find.byKey(const ValueKey('settings-ui-scale-dropdown')),
+    );
+    scaleDropdown.onChanged!(1.25);
+    await tester.pumpAndSettle();
+    expect(settingsRepository.stored.uiScale, 1.25);
+
+    final reset = find.byKey(const ValueKey('settings-zoom-reset'));
+    await tester.ensureVisible(reset);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    expect(settingsRepository.stored.uiScale, defaultUiScale);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('window size preset persists and applies natively', (
+    tester,
+  ) async {
+    await pumpDesktopSettings(tester);
+
+    final presetDropdown =
+        tester.widget<DropdownButton<DesktopWindowSizePreset>>(
+      find.byKey(const ValueKey('settings-window-size-preset')),
+    );
+    presetDropdown.onChanged!(DesktopWindowSizePreset.large);
+    await tester.pumpAndSettle();
+
+    expect(
+      settingsRepository.stored.windowSizePreset,
+      DesktopWindowSizePreset.large,
+    );
+    verify(() => windowService.applyPreset(DesktopWindowSizePreset.large))
+        .called(1);
+    expect(find.text('Large (1520 × 940)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

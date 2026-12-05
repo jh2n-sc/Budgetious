@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -90,15 +91,22 @@ class BundleImportPreview {
 
   int get totalRows => rowCounts.values.fold(0, (sum, count) => sum + count);
 
-  bool get isEmpty => totalRows == 0;
+  /// Synced preferences carried by the bundle, or `null` for a legacy ZIP.
+  SyncedSettings? get settings => bundle.settings;
+
+  bool get isEmpty => totalRows == 0 && bundle.settings == null;
 }
 
 /// Rows written per CSV file after applying an imported bundle.
 class BundleImportSummary {
-  const BundleImportSummary({required this.counts});
+  const BundleImportSummary(
+      {required this.counts, this.settingsApplied = false});
 
   /// Resulting local row count per CSV file name.
   final Map<String, int> counts;
+
+  /// Whether the bundle's synced preferences were written locally.
+  final bool settingsApplied;
 
   int get total => counts.values.fold(0, (sum, count) => sum + count);
 }
@@ -118,16 +126,21 @@ class AppDataArchiveService {
     SyncEngine? engine,
     BackupService? backupService,
     DateTime Function()? clock,
+    Future<SyncedSettings?> Function()? readSettings,
+    Future<void> Function(SyncedSettings settings)? writeSettings,
   })  : _paths = paths,
         _store = store,
         _picker = picker ?? const FilePickerBundleArchivePicker(),
         _codec = codec ?? const SyncBundleCodec(),
+        _engine = engine ?? const SyncEngine(),
         _backupService = backupService,
-        _clock = clock ?? DateTime.now {
+        _clock = clock ?? DateTime.now,
+        _readSettings = readSettings,
+        _writeSettings = writeSettings {
     _orchestrator = SyncOrchestrator(
       paths: paths,
       store: store,
-      engine: engine ?? const SyncEngine(),
+      engine: _engine,
       codec: _codec,
     );
   }
@@ -136,9 +149,17 @@ class AppDataArchiveService {
   final CsvStore _store;
   final BundleArchivePicker _picker;
   final SyncBundleCodec _codec;
+  final SyncEngine _engine;
   late final SyncOrchestrator _orchestrator;
   final BackupService? _backupService;
   final DateTime Function() _clock;
+
+  /// Reads the device's current synced preferences, or `null` when settings
+  /// are not wired (the ZIP then carries no preferences).
+  final Future<SyncedSettings?> Function()? _readSettings;
+
+  /// Persists merged or replaced synced preferences after an import.
+  final Future<void> Function(SyncedSettings settings)? _writeSettings;
 
   /// Packs every existing local synced CSV into one `.zip` and saves it via a
   /// single native dialog as `budgetious-backup-YYYY-MM-DD.zip`.
@@ -153,7 +174,12 @@ class AppDataArchiveService {
       tables[table.fileName] = (headers: table.headers, rows: rows);
     }
 
-    final bytes = _codec.encode(tables: tables, exportedAt: _clock());
+    final settings = await _readSettings?.call();
+    final bytes = _codec.encode(
+      tables: tables,
+      exportedAt: _clock(),
+      settings: settings,
+    );
     return _picker.saveBundle(
       fileName: _backupFileName(_clock()),
       bytes: bytes,
@@ -182,12 +208,36 @@ class AppDataArchiveService {
       tables[table.fileName] = (headers: table.headers, rows: rows);
     }
 
-    final bytes = _codec.encode(tables: tables, exportedAt: snapshot.createdAt);
+    final snapshotSettings = await _readSnapshotSettings(snapshot);
+    final bytes = _codec.encode(
+      tables: tables,
+      exportedAt: snapshot.createdAt,
+      settings: snapshotSettings,
+    );
     return _picker.saveBundle(
       fileName: 'budgetious-snapshot-${snapshot.name}.zip',
       bytes: bytes,
       dialogTitle: 'Export snapshot',
     );
+  }
+
+  /// The `settings.json` saved beside the snapshot's CSVs, or `null` when the
+  /// snapshot predates settings syncing or the file is unreadable.
+  Future<SyncedSettings?> _readSnapshotSettings(BackupSnapshot snapshot) async {
+    final settingsFile = File(
+      '${snapshot.directory.path}${Platform.pathSeparator}'
+      '${BackupService.settingsFileName}',
+    );
+    try {
+      if (!await settingsFile.exists()) {
+        return null;
+      }
+      final decoded = jsonDecode(await settingsFile.readAsString());
+      return SyncedSettings.fromJson(decoded);
+    } catch (_) {
+      // A broken settings file must never block exporting the snapshot's data.
+      return null;
+    }
   }
 
   /// Picks one `.zip` via a native dialog and decodes it for preview.
@@ -226,7 +276,47 @@ class AppDataArchiveService {
         return null;
       },
     );
-    return BundleImportSummary(counts: summary.counts);
+    final settingsApplied = await _applySettings(
+      bundle,
+      replaceExisting: replaceExisting,
+    );
+    return BundleImportSummary(
+      counts: summary.counts,
+      settingsApplied: settingsApplied,
+    );
+  }
+
+  /// Writes the bundle's synced preferences locally, returning whether
+  /// anything changed.
+  ///
+  /// [replaceExisting] adopts the bundle verbatim (stamped with the bundle's
+  /// export time when it carries none); a merge runs the same last-write-wins
+  /// rule as a cloud sync, so a fresher local customization survives.
+  Future<bool> _applySettings(
+    SyncBundle bundle, {
+    required bool replaceExisting,
+  }) async {
+    final writeSettings = _writeSettings;
+    final incoming = bundle.settings;
+    if (incoming == null || writeSettings == null) {
+      return false;
+    }
+
+    if (replaceExisting) {
+      final toApply = incoming.updatedAt != null
+          ? incoming
+          : incoming.copyWith(updatedAt: bundle.exportedAt);
+      await writeSettings(toApply);
+      return true;
+    }
+
+    final local = await _readSettings?.call() ?? const SyncedSettings();
+    final merged = _engine.mergeSyncedSettings(local: local, remote: incoming);
+    if (merged == local) {
+      return false;
+    }
+    await writeSettings(merged);
+    return true;
   }
 
   Future<void> _snapshotBeforeImport() async {
@@ -238,6 +328,7 @@ class AppDataArchiveService {
       await service.createSnapshot(
         strategy: BackupStrategy.timestamped,
         maxCount: defaultBackupCount,
+        settings: await _readSettings?.call(),
       );
     } catch (_) {
       // A missing snapshot must never block an import.

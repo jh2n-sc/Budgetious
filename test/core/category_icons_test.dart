@@ -162,4 +162,26 @@ void main() {
       }
     });
   });
+
+  group('human labels', () {
+    test('every key has a non-empty label', () {
+      for (final key in CategoryIcons.keys) {
+        expect(
+          CategoryIcons.labelFor(key).trim(),
+          isNotEmpty,
+          reason: 'label for "$key"',
+        );
+      }
+    });
+
+    test('labels read naturally', () {
+      expect(CategoryIcons.labelFor('groceries'), 'Groceries');
+      expect(CategoryIcons.labelFor('fastfood'), 'Fast food');
+    });
+
+    test('falls back gracefully for unknown and empty keys', () {
+      expect(CategoryIcons.labelFor('unknown').trim(), isNotEmpty);
+      expect(CategoryIcons.labelFor('').trim(), isNotEmpty);
+    });
+  });
 }

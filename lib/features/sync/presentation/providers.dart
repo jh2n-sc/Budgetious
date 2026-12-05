@@ -120,8 +120,8 @@ RemoteCsvStore buildRemoteCsvStore(
 ) {
   return switch (provider) {
     CloudProvider.localFolder => throw UnsupportedError(
-      'Local folder sync does not use OAuth.',
-    ),
+        'Local folder sync does not use OAuth.',
+      ),
     CloudProvider.googleDrive => GoogleDriveClient(session: session),
     CloudProvider.dropbox => DropboxClient(session: session),
   };
@@ -224,13 +224,10 @@ class SyncController extends Notifier<SyncState> {
   /// Any folder an external desktop client already keeps in sync (Dropbox,
   /// Google Drive, OneDrive, Syncthing) works; nothing here touches a network.
   Future<void> connectLocalFolder() async {
-    final currentPath = ref
-        .read(settingsControllerProvider)
-        .localSyncFolderPath;
+    final currentPath =
+        ref.read(settingsControllerProvider).localSyncFolderPath;
     try {
-      final picked = await ref
-          .read(directoryPickerProvider)
-          .pickDirectory(
+      final picked = await ref.read(directoryPickerProvider).pickDirectory(
             dialogTitle: 'Choose sync folder',
             initialDirectory: currentPath,
           );
@@ -288,6 +285,10 @@ class SyncController extends Notifier<SyncState> {
   /// first provider that actually has a stored token.
   Future<void> syncOnStartup() async {
     try {
+      // Persisted preferences are still restoring when the app starts, so
+      // wait for them before anything reads backupBeforeSync.
+      await ref.read(settingsControllerProvider.notifier).ensureLoaded();
+
       final tokenStore = ref.read(secureTokenStoreProvider);
       final preferred = cloudProviderFromId(
         ref.read(settingsControllerProvider).preferredSyncProviderId,
@@ -324,10 +325,8 @@ class SyncController extends Notifier<SyncState> {
     CloudProvider provider,
   ) async {
     if (provider == CloudProvider.localFolder) {
-      final path = ref
-          .read(settingsControllerProvider)
-          .localSyncFolderPath
-          ?.trim();
+      final path =
+          ref.read(settingsControllerProvider).localSyncFolderPath?.trim();
       if (path == null || path.isEmpty) {
         return false;
       }
@@ -368,13 +367,15 @@ class SyncController extends Notifier<SyncState> {
     );
 
     try {
+      // The pre-sync snapshot decision reads backupBeforeSync, which is only
+      // correct once the stored preferences have been restored.
+      await ref.read(settingsControllerProvider.notifier).ensureLoaded();
+
       final provider = ref.read(selectedCloudProviderProvider);
       final store = ref.read(remoteCsvStoreProvider);
       if (provider == CloudProvider.localFolder) {
-        final folderPath = ref
-            .read(settingsControllerProvider)
-            .localSyncFolderPath
-            ?.trim();
+        final folderPath =
+            ref.read(settingsControllerProvider).localSyncFolderPath?.trim();
         if (folderPath == null || folderPath.isEmpty) {
           state = state.copyWith(
             status: SyncStatus.offline,
@@ -383,9 +384,8 @@ class SyncController extends Notifier<SyncState> {
           return;
         }
       } else {
-        final token = await ref
-            .read(secureTokenStoreProvider)
-            .readToken(provider.id);
+        final token =
+            await ref.read(secureTokenStoreProvider).readToken(provider.id);
         if (token == null || token.isEmpty) {
           state = state.copyWith(
             status: SyncStatus.offline,
@@ -546,9 +546,7 @@ class SyncController extends Notifier<SyncState> {
     }
 
     try {
-      final snapshot = await ref
-          .read(backupServiceProvider)
-          .createSnapshot(
+      final snapshot = await ref.read(backupServiceProvider).createSnapshot(
             strategy: settings.backupStrategy,
             maxCount: settings.backupMaxCount,
           );

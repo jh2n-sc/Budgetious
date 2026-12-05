@@ -6,14 +6,33 @@
 #include <gdk/gdkx.h>
 #endif
 
+#include <algorithm>
+
 #include "flutter/generated_plugin_registrant.h"
 
 // Desktop window geometry. The minimum keeps the 256px sidebar plus the
-// workspace usable, matching the desktop layout in DESKTOP.md.
-static constexpr int kDefaultWindowWidth = 1120;
-static constexpr int kDefaultWindowHeight = 740;
+// workspace usable, matching the desktop layout in DESKTOP.md. The auto size is
+// derived from the active monitor work area so the window never starts larger
+// than the space the desktop actually gives us.
+static constexpr int kFallbackWindowWidth = 1360;
+static constexpr int kFallbackWindowHeight = 860;
+static constexpr int kMaxAutoWindowWidth = 1800;
+static constexpr int kMaxAutoWindowHeight = 1150;
 static constexpr int kMinimumWindowWidth = 840;
 static constexpr int kMinimumWindowHeight = 560;
+
+// Sizes used by the "standard" and "large" window presets.
+static constexpr int kStandardWindowWidth = 1280;
+static constexpr int kStandardWindowHeight = 800;
+static constexpr int kLargeWindowWidth = 1520;
+static constexpr int kLargeWindowHeight = 940;
+
+// Breathing room kept between an auto-sized window and the work area edges.
+static constexpr int kWorkareaMargin = 40;
+
+// Fraction of the work area an auto-sized window fills.
+static constexpr double kAutoWidthFraction = 0.80;
+static constexpr double kAutoHeightFraction = 0.82;
 
 // Dark canvas for the first frame so the window never flashes white while
 // Flutter boots. Matches the Yubico-style dark surface (#101210).
@@ -22,6 +41,8 @@ static constexpr char kInitialBackgroundColor[] = "#101210";
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  GtkWindow* window;
+  FlMethodChannel* window_channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -29,6 +50,170 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+// Returns the GdkMonitor the window currently lives on, falling back to the
+// primary monitor and then to the first available monitor. The returned monitor
+// is owned by the display, so callers must not free it.
+static GdkMonitor* get_active_monitor(GtkWindow* window) {
+  GdkDisplay* display = nullptr;
+  if (window != nullptr) {
+    display = gtk_widget_get_display(GTK_WIDGET(window));
+  }
+  if (display == nullptr) {
+    display = gdk_display_get_default();
+  }
+  if (display == nullptr) {
+    return nullptr;
+  }
+
+  if (window != nullptr) {
+    GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window));
+    if (gdk_window != nullptr) {
+      GdkMonitor* monitor =
+          gdk_display_get_monitor_at_window(display, gdk_window);
+      if (monitor != nullptr) {
+        return monitor;
+      }
+    }
+  }
+
+  GdkMonitor* monitor = gdk_display_get_primary_monitor(display);
+  if (monitor != nullptr) {
+    return monitor;
+  }
+
+  if (gdk_display_get_n_monitors(display) > 0) {
+    return gdk_display_get_monitor(display, 0);
+  }
+
+  return nullptr;
+}
+
+// Computes a sensible startup window size from the active monitor's work area.
+// GTK3 work area rectangles are already in logical coordinates (adjusted for
+// gdk_monitor_get_scale_factor) and exclude panels and docks, so the result can
+// be handed straight to gtk_window_set_default_size().
+static void compute_auto_window_size(GtkWindow* window,
+                                     int* out_width,
+                                     int* out_height) {
+  GdkMonitor* monitor = get_active_monitor(window);
+  if (monitor == nullptr) {
+    *out_width = kFallbackWindowWidth;
+    *out_height = kFallbackWindowHeight;
+    return;
+  }
+
+  GdkRectangle workarea = {};
+  gdk_monitor_get_workarea(monitor, &workarea);
+
+  int target_w = static_cast<int>(workarea.width * kAutoWidthFraction);
+  int target_h = static_cast<int>(workarea.height * kAutoHeightFraction);
+
+  const int max_w = std::min(
+      kMaxAutoWindowWidth,
+      std::max(kMinimumWindowWidth, workarea.width - kWorkareaMargin));
+  const int max_h = std::min(
+      kMaxAutoWindowHeight,
+      std::max(kMinimumWindowHeight, workarea.height - kWorkareaMargin));
+
+  *out_width = std::max(kMinimumWindowWidth, std::min(target_w, max_w));
+  *out_height = std::max(kMinimumWindowHeight, std::min(target_h, max_h));
+}
+
+// Resizes the window to |width| x |height|, clamped to the minimum window size
+// and to the active monitor's work area so a preset never pushes content off
+// screen (and never restores onto a monitor that is no longer the largest).
+static void apply_window_size(GtkWindow* window, int width, int height) {
+  int max_w = kMaxAutoWindowWidth;
+  int max_h = kMaxAutoWindowHeight;
+
+  GdkMonitor* monitor = get_active_monitor(window);
+  if (monitor != nullptr) {
+    GdkRectangle workarea = {};
+    gdk_monitor_get_workarea(monitor, &workarea);
+    max_w = std::max(kMinimumWindowWidth, workarea.width - kWorkareaMargin);
+    max_h = std::max(kMinimumWindowHeight, workarea.height - kWorkareaMargin);
+  }
+
+  const int clamped_w = std::max(kMinimumWindowWidth, std::min(width, max_w));
+  const int clamped_h = std::max(kMinimumWindowHeight, std::min(height, max_h));
+  gtk_window_resize(window, clamped_w, clamped_h);
+}
+
+// Handles calls on the "com.budgetious/window" MethodChannel. The Dart side
+// asks for presets and for the current display metrics so the desktop layout
+// can adapt without duplicating platform logic in Dart.
+static void window_method_call_handler(FlMethodChannel* channel,
+                                       FlMethodCall* method_call,
+                                       gpointer user_data) {
+  GtkWindow* window = GTK_WINDOW(user_data);
+  g_autoptr(FlMethodResponse) response = nullptr;
+
+  const gchar* method = fl_method_call_get_name(method_call);
+
+  if (g_strcmp0(method, "applyPreset") == 0) {
+    const gchar* preset = "auto";
+    FlValue* args = fl_method_call_get_args(method_call);
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP) {
+      FlValue* preset_value = fl_value_lookup_string(args, "preset");
+      if (preset_value != nullptr &&
+          fl_value_get_type(preset_value) == FL_VALUE_TYPE_STRING) {
+        preset = fl_value_get_string(preset_value);
+      }
+    }
+
+    if (g_strcmp0(preset, "maximized") == 0) {
+      gtk_window_maximize(window);
+    } else if (g_strcmp0(preset, "standard") == 0) {
+      gtk_window_unmaximize(window);
+      apply_window_size(window, kStandardWindowWidth, kStandardWindowHeight);
+    } else if (g_strcmp0(preset, "large") == 0) {
+      gtk_window_unmaximize(window);
+      apply_window_size(window, kLargeWindowWidth, kLargeWindowHeight);
+    } else {
+      gtk_window_unmaximize(window);
+      int auto_width = kFallbackWindowWidth;
+      int auto_height = kFallbackWindowHeight;
+      compute_auto_window_size(window, &auto_width, &auto_height);
+      apply_window_size(window, auto_width, auto_height);
+    }
+
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (g_strcmp0(method, "getDisplayInfo") == 0) {
+    g_autoptr(FlValue) info = fl_value_new_map();
+
+    GdkMonitor* monitor = get_active_monitor(window);
+    if (monitor != nullptr) {
+      GdkRectangle workarea = {};
+      gdk_monitor_get_workarea(monitor, &workarea);
+      fl_value_set_string_take(info, "workareaWidth",
+                               fl_value_new_int(workarea.width));
+      fl_value_set_string_take(info, "workareaHeight",
+                               fl_value_new_int(workarea.height));
+      fl_value_set_string_take(
+          info, "scaleFactor",
+          fl_value_new_float(gdk_monitor_get_scale_factor(monitor)));
+
+      // Derive the real pixel density from the monitor geometry, since GTK only
+      // exposes the integer scale factor. Omit it when the monitor reports no
+      // physical width.
+      GdkRectangle geometry = {};
+      gdk_monitor_get_geometry(monitor, &geometry);
+      const int width_mm = gdk_monitor_get_width_mm(monitor);
+      if (width_mm > 0) {
+        const double physical_dpi = geometry.width * 25.4 / width_mm;
+        fl_value_set_string_take(info, "physicalDpi",
+                                 fl_value_new_float(physical_dpi));
+      }
+    }
+
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(info));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+
+  fl_method_call_respond(method_call, response, nullptr);
 }
 
 // Sets the window icon from the bundled data/logo.png, resolved relative to
@@ -85,8 +270,16 @@ static void my_application_activate(GApplication* application) {
     gtk_window_set_title(window, "Budgetious");
   }
 
-  gtk_window_set_default_size(window, kDefaultWindowWidth,
-                              kDefaultWindowHeight);
+  self->window = window;
+
+  // Start at a monitor-aware size and let the window manager center it, so the
+  // first frame fits the display it opens on (including fractionally scaled and
+  // multi-monitor setups).
+  int initial_width = kFallbackWindowWidth;
+  int initial_height = kFallbackWindowHeight;
+  compute_auto_window_size(window, &initial_width, &initial_height);
+  gtk_window_set_default_size(window, initial_width, initial_height);
+  gtk_window_set_position(window, GTK_WIN_POS_CENTER);
   gtk_window_set_resizable(window, TRUE);
 
   // Keep the sidebar plus workspace from clipping on small displays.
@@ -117,6 +310,16 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  // Window-control channel: lets Dart apply size presets and read the current
+  // monitor metrics instead of reimplementing platform logic per desktop.
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->window_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "com.budgetious/window", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->window_channel,
+                                            window_method_call_handler, window,
+                                            nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -164,6 +367,8 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->window_channel);
+  self->window = nullptr;
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

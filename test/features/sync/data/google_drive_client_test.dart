@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:budgetious/features/sync/data/google_drive_client.dart';
-import 'package:budgetious/features/sync/data/oauth_session.dart';
+import 'package:budgetious/features/sync/data/oauth_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -96,9 +96,7 @@ void main() {
 
     expect(
       () => client.download('budgets.csv'),
-      throwsA(
-        predicate((error) => error.toString().contains('Reconnect')),
-      ),
+      throwsA(predicate((error) => error.toString().contains('Reconnect'))),
     );
   });
 
@@ -108,15 +106,14 @@ void main() {
         session: const _FakeTokens(),
         httpClient: MockClient((request) async {
           expect(
-              request.url.queryParameters['fields'], contains('md5Checksum'));
+            request.url.queryParameters['fields'],
+            contains('md5Checksum'),
+          );
           return http.Response(jsonEncode({'files': <dynamic>[]}), 200);
         }),
       );
 
-      expect(
-        await client.fetchBundleMetadata('budgetious_sync.zip'),
-        isNull,
-      );
+      expect(await client.fetchBundleMetadata('budgetious_sync.zip'), isNull);
     });
 
     test('fetchBundleMetadata maps Drive fields to metadata', () async {
@@ -192,12 +189,7 @@ void main() {
         httpClient: MockClient((request) async {
           requests.add(request);
           if (request.method == 'GET') {
-            return http.Response(
-              jsonEncode({
-                'files': <dynamic>[],
-              }),
-              200,
-            );
+            return http.Response(jsonEncode({'files': <dynamic>[]}), 200);
           }
           if (request.method == 'POST') {
             return http.Response(jsonEncode({'id': 'new-bundle'}), 200);

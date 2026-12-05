@@ -34,9 +34,8 @@ class SyncSection extends ConsumerWidget {
           AppCard(
             onTap: () => showDialog<void>(
               context: context,
-              builder: (context) => SyncConflictDialog(
-                conflicts: syncState.conflicts,
-              ),
+              builder: (context) =>
+                  SyncConflictDialog(conflicts: syncState.conflicts),
             ),
             child: Row(
               children: [

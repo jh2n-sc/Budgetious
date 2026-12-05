@@ -5,11 +5,7 @@ void main() {
   const engine = SyncEngine();
 
   Map<String, String> row(String id, String updatedAt, {String? name}) {
-    return {
-      'id': id,
-      'name': name ?? 'row-$id',
-      'updatedAt': updatedAt,
-    };
+    return {'id': id, 'name': name ?? 'row-$id', 'updatedAt': updatedAt};
   }
 
   Map<String, String> tombstone(
@@ -38,11 +34,9 @@ void main() {
     });
 
     test('keeps rows that only exist remotely', () {
-      final merged = engine.mergeRows(
-        const [],
-        [row('b', '2024-01-01T00:00:00Z', name: 'remote')],
-        'id',
-      );
+      final merged = engine.mergeRows(const [], [
+        row('b', '2024-01-01T00:00:00Z', name: 'remote'),
+      ], 'id');
 
       expect(merged.keys, ['b']);
       expect(merged['b']!['name'], 'remote');
@@ -182,9 +176,7 @@ void main() {
         'id',
         fileName: 'budgets.csv',
         tableName: 'budgets.csv',
-        tombstones: [
-          tombstone('budgets.csv', 'a', '2024-03-01T00:00:00Z'),
-        ],
+        tombstones: [tombstone('budgets.csv', 'a', '2024-03-01T00:00:00Z')],
       );
 
       expect(conflicts, isEmpty);
@@ -197,9 +189,7 @@ void main() {
         'id',
         fileName: 'expenses.csv',
         tableName: 'expenses.csv',
-        tombstones: [
-          tombstone('budgets.csv', 'a', '2024-03-01T00:00:00Z'),
-        ],
+        tombstones: [tombstone('budgets.csv', 'a', '2024-03-01T00:00:00Z')],
       );
 
       expect(conflicts, hasLength(1));
@@ -212,9 +202,7 @@ void main() {
         'id',
         fileName: 'budgets.csv',
         tableName: 'budgets.csv',
-        tombstones: [
-          tombstone('budgets.csv', 'a', '2024-03-01T00:00:00Z'),
-        ],
+        tombstones: [tombstone('budgets.csv', 'a', '2024-03-01T00:00:00Z')],
       );
 
       expect(conflicts, hasLength(1));

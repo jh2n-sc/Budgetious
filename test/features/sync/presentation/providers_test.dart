@@ -128,6 +128,9 @@ void main() {
         .thenAnswer((_) async {});
     // Default: no remote bundle yet, so the legacy per-file fallback runs.
     when(() => remoteStore.downloadBundle(any())).thenAnswer((_) async => null);
+    // Default: the remote never matches the bundle this device uploaded.
+    when(() => remoteStore.fetchBundleMetadata(any()))
+        .thenAnswer((_) async => null);
     when(() => remoteStore.uploadBundle(any(), any()))
         .thenAnswer((_) async => const RemoteBundleMetadata(revision: 'rev'));
     when(
@@ -215,122 +218,145 @@ void main() {
     );
   });
 
-  test(
-    'syncNow refreshes every provider backed by the synced CSVs',
-    () async {
-      final reads = <String, int>{};
-      int bump(String key) {
-        reads[key] = (reads[key] ?? 0) + 1;
-        return reads[key]!;
-      }
+  test('syncNow refreshes every provider backed by the synced CSVs', () async {
+    final reads = <String, int>{};
+    int bump(String key) {
+      reads[key] = (reads[key] ?? 0) + 1;
+      return reads[key]!;
+    }
 
-      // Each reader below watches `dataRevisionProvider` exactly as the real
-      // providers do, so a single sync bump must re-run all twelve.
+    // Each reader below watches `dataRevisionProvider` exactly as the real
+    // providers do, so a single sync bump must re-run all twelve.
+    final container = buildContainer(
+      const AppSettings(backupBeforeSync: false),
+      extraOverrides: [
+        expenseListProvider.overrideWith((ref) async {
+          ref.watch(dataRevisionProvider);
+          bump('expenseList');
+          return const [];
+        }),
+        budgetListProvider.overrideWith((ref) async {
+          ref.watch(dataRevisionProvider);
+          bump('budgetList');
+          return const [];
+        }),
+        spentByBudgetProvider.overrideWith((ref) async {
+          ref.watch(dataRevisionProvider);
+          bump('spentByBudget');
+          return const {};
+        }),
+        budgetSummariesProvider.overrideWith((ref) async {
+          ref.watch(dataRevisionProvider);
+          bump('budgetSummaries');
+          return const [];
+        }),
+        savingsPotsProvider.overrideWith((ref) async {
+          ref.watch(dataRevisionProvider);
+          bump('savingsPots');
+          return const [];
+        }),
+        availableLeftoverProvider.overrideWith((ref) async {
+          ref.watch(dataRevisionProvider);
+          bump('availableLeftover');
+          return 0.0;
+        }),
+        goalForMonthProvider.overrideWith((ref, month) async {
+          ref.watch(dataRevisionProvider);
+          bump('goalForMonth');
+          return null;
+        }),
+        categoryListProvider.overrideWith((ref) async {
+          ref.watch(dataRevisionProvider);
+          bump('categoryList');
+          return const [];
+        }),
+        expenseCategoriesProvider.overrideWith((ref) async {
+          ref.watch(dataRevisionProvider);
+          bump('expenseCategories');
+          return const [];
+        }),
+        expenseBudgetLabelsProvider.overrideWith((ref) async {
+          ref.watch(dataRevisionProvider);
+          bump('expenseBudgetLabels');
+          return const {};
+        }),
+        budgetCreditsProvider.overrideWith((ref) async {
+          ref.watch(dataRevisionProvider);
+          bump('budgetCredits');
+          return const [];
+        }),
+        savingsTransactionsProvider.overrideWith((ref) async {
+          ref.watch(dataRevisionProvider);
+          bump('savingsTransactions');
+          return const [];
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    Future<void> readAll() async {
+      await container.read(expenseListProvider.future);
+      await container.read(budgetListProvider.future);
+      await container.read(spentByBudgetProvider.future);
+      await container.read(budgetSummariesProvider.future);
+      await container.read(savingsPotsProvider.future);
+      await container.read(availableLeftoverProvider.future);
+      await container.read(goalForMonthProvider(DateTime(2024, 1)).future);
+      await container.read(categoryListProvider.future);
+      await container.read(expenseCategoriesProvider.future);
+      await container.read(expenseBudgetLabelsProvider.future);
+      await container.read(budgetCreditsProvider.future);
+      await container.read(savingsTransactionsProvider.future);
+    }
+
+    await readAll();
+    expect(reads.values, everyElement(1), reason: 'each provider read once');
+
+    await container.read(syncControllerProvider.notifier).syncNow();
+    await readAll();
+
+    expect(
+        reads,
+        {
+          'expenseList': 2,
+          'budgetList': 2,
+          'spentByBudget': 2,
+          'budgetSummaries': 2,
+          'savingsPots': 2,
+          'availableLeftover': 2,
+          'goalForMonth': 2,
+          'categoryList': 2,
+          'expenseCategories': 2,
+          'expenseBudgetLabels': 2,
+          'budgetCredits': 2,
+          'savingsTransactions': 2,
+        },
+        reason: 'syncNow must invalidate every CSV-backed provider');
+    expect(container.read(syncControllerProvider).status, SyncStatus.synced);
+  });
+
+  test(
+    'a second syncNow skips the download when the remote is unchanged',
+    () async {
       final container = buildContainer(
         const AppSettings(backupBeforeSync: false),
-        extraOverrides: [
-          expenseListProvider.overrideWith((ref) async {
-            ref.watch(dataRevisionProvider);
-            bump('expenseList');
-            return const [];
-          }),
-          budgetListProvider.overrideWith((ref) async {
-            ref.watch(dataRevisionProvider);
-            bump('budgetList');
-            return const [];
-          }),
-          spentByBudgetProvider.overrideWith((ref) async {
-            ref.watch(dataRevisionProvider);
-            bump('spentByBudget');
-            return const {};
-          }),
-          budgetSummariesProvider.overrideWith((ref) async {
-            ref.watch(dataRevisionProvider);
-            bump('budgetSummaries');
-            return const [];
-          }),
-          savingsPotsProvider.overrideWith((ref) async {
-            ref.watch(dataRevisionProvider);
-            bump('savingsPots');
-            return const [];
-          }),
-          availableLeftoverProvider.overrideWith((ref) async {
-            ref.watch(dataRevisionProvider);
-            bump('availableLeftover');
-            return 0.0;
-          }),
-          goalForMonthProvider.overrideWith((ref, month) async {
-            ref.watch(dataRevisionProvider);
-            bump('goalForMonth');
-            return null;
-          }),
-          categoryListProvider.overrideWith((ref) async {
-            ref.watch(dataRevisionProvider);
-            bump('categoryList');
-            return const [];
-          }),
-          expenseCategoriesProvider.overrideWith((ref) async {
-            ref.watch(dataRevisionProvider);
-            bump('expenseCategories');
-            return const [];
-          }),
-          expenseBudgetLabelsProvider.overrideWith((ref) async {
-            ref.watch(dataRevisionProvider);
-            bump('expenseBudgetLabels');
-            return const {};
-          }),
-          budgetCreditsProvider.overrideWith((ref) async {
-            ref.watch(dataRevisionProvider);
-            bump('budgetCredits');
-            return const [];
-          }),
-          savingsTransactionsProvider.overrideWith((ref) async {
-            ref.watch(dataRevisionProvider);
-            bump('savingsTransactions');
-            return const [];
-          }),
-        ],
       );
       addTearDown(container.dispose);
 
-      Future<void> readAll() async {
-        await container.read(expenseListProvider.future);
-        await container.read(budgetListProvider.future);
-        await container.read(spentByBudgetProvider.future);
-        await container.read(budgetSummariesProvider.future);
-        await container.read(savingsPotsProvider.future);
-        await container.read(availableLeftoverProvider.future);
-        await container.read(goalForMonthProvider(DateTime(2024, 1)).future);
-        await container.read(categoryListProvider.future);
-        await container.read(expenseCategoriesProvider.future);
-        await container.read(expenseBudgetLabelsProvider.future);
-        await container.read(budgetCreditsProvider.future);
-        await container.read(savingsTransactionsProvider.future);
-      }
+      await container.read(syncControllerProvider.notifier).syncNow();
+      verify(() => remoteStore.downloadBundle(SyncBundleCodec.bundleFileName))
+          .called(1);
+      verify(() => remoteStore.uploadBundle(any(), any())).called(1);
 
-      await readAll();
-      expect(reads.values, everyElement(1), reason: 'each provider read once');
+      // The remote now reports the metadata this device wrote last.
+      when(() => remoteStore.fetchBundleMetadata(any())).thenAnswer(
+        (_) async => const RemoteBundleMetadata(revision: 'rev'),
+      );
 
       await container.read(syncControllerProvider.notifier).syncNow();
-      await readAll();
 
-      expect(
-          reads,
-          {
-            'expenseList': 2,
-            'budgetList': 2,
-            'spentByBudget': 2,
-            'budgetSummaries': 2,
-            'savingsPots': 2,
-            'availableLeftover': 2,
-            'goalForMonth': 2,
-            'categoryList': 2,
-            'expenseCategories': 2,
-            'expenseBudgetLabels': 2,
-            'budgetCredits': 2,
-            'savingsTransactions': 2,
-          },
-          reason: 'syncNow must invalidate every CSV-backed provider');
+      verifyNever(() => remoteStore.downloadBundle(any()));
+      verify(() => remoteStore.uploadBundle(any(), any())).called(1);
       expect(container.read(syncControllerProvider).status, SyncStatus.synced);
     },
   );
@@ -1153,8 +1179,11 @@ void main() {
           maxCount: any(named: 'maxCount'),
         ),
       ).called(1);
-      expect(snapshots, hasLength(1),
-          reason: 'the second sync must not snapshot');
+      expect(
+        snapshots,
+        hasLength(1),
+        reason: 'the second sync must not snapshot',
+      );
     });
   });
 }

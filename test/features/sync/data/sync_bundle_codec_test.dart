@@ -84,8 +84,9 @@ void main() {
     final manifest = archive.findFile(SyncBundleCodec.manifestFileName);
 
     expect(manifest, isNotNull);
-    final decoded = jsonDecode(utf8.decode(manifest!.content as List<int>))
-        as Map<String, dynamic>;
+    final decoded = jsonDecode(
+      utf8.decode(manifest!.content as List<int>),
+    ) as Map<String, dynamic>;
     expect(decoded['bundleVersion'], SyncBundleCodec.currentBundleVersion);
     expect(decoded['schemaVersion'], CsvSchema.schemaVersion);
     expect(DateTime.parse(decoded['exportedAt'] as String), isA<DateTime>());
@@ -109,10 +110,7 @@ void main() {
   });
 
   test('rejects an empty byte array', () {
-    expect(
-      () => codec.decode(Uint8List(0)),
-      throwsA(isA<FormatException>()),
-    );
+    expect(() => codec.decode(Uint8List(0)), throwsA(isA<FormatException>()));
   });
 
   test('rejects non-ZIP bytes', () {
@@ -144,9 +142,7 @@ void main() {
   });
 
   test('tolerates a missing manifest when known CSV entries exist', () {
-    final bytes = _zip({
-      'budgets.csv': 'id,name\nb1,Food\n',
-    });
+    final bytes = _zip({'budgets.csv': 'id,name\nb1,Food\n'});
 
     final bundle = codec.decode(bytes);
 
@@ -157,19 +153,13 @@ void main() {
   test('rejects a ZIP with no manifest and no CSV entries', () {
     final bytes = _zip({'readme.txt': 'hello'});
 
-    expect(
-      () => codec.decode(bytes),
-      throwsA(isA<FormatException>()),
-    );
+    expect(() => codec.decode(bytes), throwsA(isA<FormatException>()));
   });
 
   test('rejects a ZIP with an invalid manifest', () {
     final bytes = _zip({'manifest.json': 'not json'});
 
-    expect(
-      () => codec.decode(bytes),
-      throwsA(isA<FormatException>()),
-    );
+    expect(() => codec.decode(bytes), throwsA(isA<FormatException>()));
   });
 }
 

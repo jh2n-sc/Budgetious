@@ -166,12 +166,7 @@ class SyncEngine {
       }
 
       conflicts.add(
-        resolveConflict(
-          localRow,
-          remoteRow,
-          idColumn,
-          fileName: fileName,
-        ),
+        resolveConflict(localRow, remoteRow, idColumn, fileName: fileName),
       );
     }
 

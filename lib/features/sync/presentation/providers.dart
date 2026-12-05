@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:budgetious/core/platform/directory_picker.dart';
 import 'package:budgetious/core/secure_storage/secure_token_store.dart';
 import 'package:budgetious/core/storage/storage_providers.dart';
@@ -8,16 +6,13 @@ import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/csv_archive_service.dart';
-import '../data/dropbox_client.dart';
-import '../data/google_drive_client.dart';
-import '../data/local_folder_sync_store.dart';
-import '../data/oauth_flow.dart';
-import '../data/oauth_session.dart';
+import '../data/oauth_client.dart';
 import '../data/remote_csv_store.dart';
 import '../data/sync_bundle_codec.dart';
-import '../data/sync_tables.dart';
+import '../data/sync_target.dart';
 import '../domain/cloud_provider.dart';
 import '../domain/sync_engine.dart';
+import '../domain/sync_orchestrator.dart';
 import '../domain/sync_status.dart';
 
 export 'package:budgetious/core/storage/storage_providers.dart'
@@ -104,62 +99,68 @@ final oauthSessionProvider = Provider.family<OAuthSession, CloudProvider>((
   );
 });
 
-/// Builds the OAuth-backed remote store for [provider].
+/// The [SyncTarget] for [provider]: the one place that knows how a destination
+/// is reached, whether it is connected, and how to connect or disconnect it.
 ///
-/// [CloudProvider.localFolder] never uses OAuth; [remoteCsvStoreProvider]
-/// returns a [LocalFolderSyncStore] for it instead.
-RemoteCsvStore buildRemoteCsvStore(
-  CloudProvider provider,
-  OAuthSession session,
+/// The local-folder target is rebuilt whenever the configured folder changes,
+/// so it always wraps the path the settings currently hold.
+final syncTargetProvider = Provider.family<SyncTarget, CloudProvider>((
+  ref,
+  provider,
 ) {
-  return switch (provider) {
-    CloudProvider.localFolder => throw UnsupportedError(
-        'Local folder sync does not use OAuth.',
-      ),
-    CloudProvider.googleDrive => GoogleDriveClient(session: session),
-    CloudProvider.dropbox => DropboxClient(session: session),
-  };
-}
-
-/// The active remote store, selected by [selectedCloudProviderProvider].
-///
-/// UI and providers depend on this vendor-neutral interface only.
-final remoteCsvStoreProvider = Provider<RemoteCsvStore>((ref) {
-  final provider = ref.watch(selectedCloudProviderProvider);
-  if (provider == CloudProvider.localFolder) {
-    final folderPath = ref.watch(
-      settingsControllerProvider.select((s) => s.localSyncFolderPath),
-    );
-    return LocalFolderSyncStore(folderPath: folderPath);
+  if (provider.isOAuth) {
+    final session = ref.watch(oauthSessionProvider(provider));
+    return buildOAuthSyncTarget(provider, session);
   }
-  return buildRemoteCsvStore(
-    provider,
-    ref.watch(oauthSessionProvider(provider)),
+
+  final folderPath = ref.watch(
+    settingsControllerProvider.select((s) => s.localSyncFolderPath),
+  );
+  final settings = ref.read(settingsControllerProvider.notifier);
+  return LocalFolderSyncTarget(
+    folderPath: folderPath,
+    picker: ref.watch(directoryPickerProvider),
+    onFolderChosen: settings.setLocalSyncFolderPath,
   );
 });
 
-/// Whether each cloud provider currently has a stored OAuth token.
+/// The active sync target, selected by [selectedCloudProviderProvider].
 ///
-/// Reads token presence from [SecureTokenStore] so the vendor-neutral
-/// [RemoteCsvStore] interface stays limited to download/upload.
-/// For [CloudProvider.localFolder] this reports whether a sync folder is
-/// configured and still reachable on disk.
-final cloudConnectionProvider = FutureProvider.family<bool, CloudProvider>((
-  ref,
-  provider,
-) async {
-  if (provider == CloudProvider.localFolder) {
-    final path = ref
-        .watch(settingsControllerProvider.select((s) => s.localSyncFolderPath))
-        ?.trim();
-    if (path == null || path.isEmpty) {
-      return false;
-    }
-    return Directory(path).exists();
-  }
-  return ref.watch(oauthSessionProvider(provider)).isConnected();
+/// UI and providers depend on this vendor-neutral interface only.
+final remoteCsvStoreProvider = Provider<RemoteCsvStore>(
+  (ref) =>
+      ref.watch(syncTargetProvider(ref.watch(selectedCloudProviderProvider))),
+);
+
+/// Whether each sync target is ready to sync right now.
+///
+/// A cloud drive reports a stored OAuth token, [CloudProvider.localFolder]
+/// reports a configured folder that still exists on disk. The check lives on
+/// the target, so no caller needs to know which kind it is looking at.
+final cloudConnectionProvider = FutureProvider.family<bool, CloudProvider>(
+  (ref, provider) => ref.watch(syncTargetProvider(provider)).isConnected(),
+);
+
+/// Remembers the remote bundle metadata this device wrote last, per target.
+final syncFingerprintProvider = Provider<SyncFingerprint>(
+  (ref) => SyncFingerprint(),
+);
+
+/// Owns the whole multi-table tombstone-first merge protocol.
+final syncOrchestratorProvider = Provider<SyncOrchestrator>((ref) {
+  return SyncOrchestrator(
+    paths: ref.watch(storagePathsProvider),
+    store: ref.watch(csvStoreProvider),
+    engine: ref.watch(syncEngineProvider),
+    codec: ref.watch(syncBundleCodecProvider),
+    fingerprint: ref.watch(syncFingerprintProvider),
+  );
 });
 
+/// Riverpod state shell around [SyncOrchestrator] and the [SyncTarget] seam.
+///
+/// It only sequences: pick the target, ask whether it is connected, run the
+/// merge, publish the resulting [SyncState].
 class SyncController extends Notifier<SyncState> {
   bool _connecting = false;
 
@@ -178,29 +179,28 @@ class SyncController extends Notifier<SyncState> {
   }
 
   Future<void> connect(CloudProvider provider) async {
-    if (provider == CloudProvider.localFolder) {
-      return connectLocalFolder();
-    }
     if (_connecting) {
       return;
     }
     _connecting = true;
-    ref.read(selectedCloudProviderProvider.notifier).state = provider;
-    final session = ref.read(oauthSessionProvider(provider));
+    final target = ref.read(syncTargetProvider(provider));
     try {
-      final connected = await session.connect();
-      state = state.copyWith(
-        status: SyncStatus.idle,
-        message: connected
-            ? 'Connected to ${provider.label}.'
-            : 'Authorization cancelled.',
-      );
+      final connected = await target.connect();
       if (connected) {
+        ref.read(selectedCloudProviderProvider.notifier).state = provider;
+        // The target itself changed (new folder) and is now connected.
+        ref.invalidate(syncTargetProvider(provider));
         ref.invalidate(cloudConnectionProvider(provider));
         await ref
             .read(settingsControllerProvider.notifier)
             .setPreferredSyncProviderId(provider.id);
       }
+
+      state = state.copyWith(
+        status: SyncStatus.idle,
+        message: connected ? target.connectedMessage : target.cancelledMessage,
+        clearMessage: !connected && target.cancelledMessage == null,
+      );
     } on OAuthException catch (error) {
       state = state.copyWith(status: SyncStatus.error, message: error.message);
     } catch (error) {
@@ -217,51 +217,15 @@ class SyncController extends Notifier<SyncState> {
   ///
   /// Any folder an external desktop client already keeps in sync (Dropbox,
   /// Google Drive, OneDrive, Syncthing) works; nothing here touches a network.
-  Future<void> connectLocalFolder() async {
-    final currentPath =
-        ref.read(settingsControllerProvider).localSyncFolderPath;
-    try {
-      final picked = await ref.read(directoryPickerProvider).pickDirectory(
-            dialogTitle: 'Choose sync folder',
-            initialDirectory: currentPath,
-          );
-      if (picked == null || picked.trim().isEmpty) {
-        // Cancelled: leave the current configuration untouched.
-        return;
-      }
-
-      final settings = ref.read(settingsControllerProvider.notifier);
-      await settings.setLocalSyncFolderPath(picked);
-      await settings.setPreferredSyncProviderId(CloudProvider.localFolder.id);
-      ref.read(selectedCloudProviderProvider.notifier).state =
-          CloudProvider.localFolder;
-      ref.invalidate(cloudConnectionProvider(CloudProvider.localFolder));
-      state = state.copyWith(
-        status: SyncStatus.idle,
-        message: 'Connected to local folder.',
-      );
-    } catch (error) {
-      state = state.copyWith(
-        status: SyncStatus.error,
-        message: 'Could not choose a sync folder: $error',
-      );
-    }
-  }
+  Future<void> connectLocalFolder() => connect(CloudProvider.localFolder);
 
   /// Forgets the configured local sync folder.
-  Future<void> disconnectLocalFolder() async {
-    await ref
-        .read(settingsControllerProvider.notifier)
-        .setLocalSyncFolderPath(null);
-    ref.invalidate(cloudConnectionProvider(CloudProvider.localFolder));
-    state = state.copyWith(status: SyncStatus.idle, clearMessage: true);
-  }
+  Future<void> disconnectLocalFolder() => disconnect(CloudProvider.localFolder);
 
   Future<void> disconnect(CloudProvider provider) async {
-    if (provider == CloudProvider.localFolder) {
-      return disconnectLocalFolder();
-    }
-    await ref.read(oauthSessionProvider(provider)).disconnect();
+    final target = ref.read(syncTargetProvider(provider));
+    await target.disconnect();
+    ref.invalidate(syncTargetProvider(provider));
     ref.invalidate(cloudConnectionProvider(provider));
     state = state.copyWith(
       status: SyncStatus.idle,
@@ -270,35 +234,34 @@ class SyncController extends Notifier<SyncState> {
     );
   }
 
-  /// Best-effort sync on app open: pulls remote changes when a cloud
-  /// provider is already connected. Silent by design (offline-first): a
-  /// missing token or a network error changes nothing locally.
+  /// Best-effort sync on app open: pulls remote changes when a sync target is
+  /// already connected. Silent by design (offline-first): a missing token or a
+  /// network error changes nothing locally.
   ///
   /// [selectedCloudProviderProvider] is not persisted, so on launch it always
   /// defaults to Google Drive. A Dropbox-only user therefore falls back to the
-  /// first provider that actually has a stored token.
+  /// first target that is actually connected.
   Future<void> syncOnStartup() async {
     try {
       // Persisted preferences are still restoring when the app starts, so
       // wait for them before anything reads backupBeforeSync.
       await ref.read(settingsControllerProvider.notifier).ensureLoaded();
 
-      final tokenStore = ref.read(secureTokenStoreProvider);
       final preferred = cloudProviderFromId(
         ref.read(settingsControllerProvider).preferredSyncProviderId,
       );
 
       // The provider persisted on the last successful connect wins, so a
       // local-folder or Dropbox-only user never gets pulled back to Drive.
-      if (preferred != null && await _isConnected(tokenStore, preferred)) {
+      if (preferred != null && await _isConnected(preferred)) {
         ref.read(selectedCloudProviderProvider.notifier).state = preferred;
         await syncNow();
         return;
       }
 
       final selected = ref.read(selectedCloudProviderProvider);
-      if (!await _isConnected(tokenStore, selected)) {
-        final connected = await _firstConnectedProvider(tokenStore);
+      if (!await _isConnected(selected)) {
+        final connected = await _firstConnectedProvider();
         if (connected == null) {
           // Nobody connected: stay offline, no error surfaced.
           return;
@@ -312,38 +275,15 @@ class SyncController extends Notifier<SyncState> {
     }
   }
 
-  /// Whether [provider] can sync right now: a reachable folder for
-  /// [CloudProvider.localFolder], a stored OAuth token for everything else.
-  Future<bool> _isConnected(
-    SecureTokenStore tokenStore,
-    CloudProvider provider,
-  ) async {
-    if (provider == CloudProvider.localFolder) {
-      final path =
-          ref.read(settingsControllerProvider).localSyncFolderPath?.trim();
-      if (path == null || path.isEmpty) {
-        return false;
-      }
-      return Directory(path).exists();
-    }
-    return _hasToken(tokenStore, provider);
-  }
+  /// Whether [provider] can sync right now, as reported by its own target.
+  Future<bool> _isConnected(CloudProvider provider) =>
+      ref.read(syncTargetProvider(provider)).isConnected();
 
-  Future<bool> _hasToken(
-    SecureTokenStore tokenStore,
-    CloudProvider provider,
-  ) async {
-    final token = await tokenStore.readToken(provider.id);
-    return token != null && token.isNotEmpty;
-  }
-
-  /// Returns the first provider that is ready to sync, preferring the local
+  /// Returns the first target that is ready to sync, preferring the local
   /// folder when one is configured and reachable.
-  Future<CloudProvider?> _firstConnectedProvider(
-    SecureTokenStore tokenStore,
-  ) async {
+  Future<CloudProvider?> _firstConnectedProvider() async {
     for (final provider in CloudProvider.values) {
-      if (await _isConnected(tokenStore, provider)) {
+      if (await _isConnected(provider)) {
         return provider;
       }
     }
@@ -366,129 +306,38 @@ class SyncController extends Notifier<SyncState> {
       await ref.read(settingsControllerProvider.notifier).ensureLoaded();
 
       final provider = ref.read(selectedCloudProviderProvider);
-      final store = ref.read(remoteCsvStoreProvider);
-      if (provider == CloudProvider.localFolder) {
-        final folderPath =
-            ref.read(settingsControllerProvider).localSyncFolderPath?.trim();
-        if (folderPath == null || folderPath.isEmpty) {
-          state = state.copyWith(
-            status: SyncStatus.offline,
-            message: 'Choose a local sync folder before syncing.',
-          );
-          return;
-        }
-      } else {
-        final token =
-            await ref.read(secureTokenStoreProvider).readToken(provider.id);
-        if (token == null || token.isEmpty) {
-          state = state.copyWith(
-            status: SyncStatus.offline,
-            message: 'Connect a cloud provider before syncing.',
-          );
-          return;
-        }
-      }
-
-      final csvStore = ref.read(csvStoreProvider);
-      final paths = ref.read(storagePathsProvider);
-      final engine = ref.read(syncEngineProvider);
-      final codec = ref.read(syncBundleCodecProvider);
-      final conflicts = <SyncConflict>[];
-
-      final backupWarning = await _backupBeforeSync();
-
-      // Prefer the single `.zip` bundle. When it does not exist remotely yet,
-      // fall back once to the legacy per-file CSVs so existing cloud users
-      // migrate seamlessly: the merged result is written back as a bundle.
-      final remoteBundle = await store.downloadBundle(
-        SyncBundleCodec.bundleFileName,
-      );
-      final remoteTables = remoteBundle != null
-          ? codec.decode(remoteBundle.bytes).tables
-          : await _downloadLegacyTables(store);
-
-      final mergedTables =
-          <String, ({List<String> headers, List<Map<String, String>> rows})>{};
-
-      // Tombstones are merged first: every other table is then filtered
-      // through the result, which both keeps a deleted row out of the local
-      // CSVs and strips it from the uploaded bundle.
-      final tombstoneTable = syncedTables.firstWhere(
-        (table) => table.fileName == deletedRecordsFileName,
-      );
-      final tombstoneFile = await tombstoneTable.resolve(paths);
-      final mergedTombstones = engine
-          .mergeRows(
-            await csvStore.readAll(tombstoneFile),
-            remoteTables[deletedRecordsFileName] ?? const [],
-            'id',
-          )
-          .values
-          .toList(growable: false);
-      await csvStore.writeAll(
-        tombstoneFile,
-        tombstoneTable.headers,
-        mergedTombstones,
-      );
-      mergedTables[deletedRecordsFileName] = (
-        headers: tombstoneTable.headers,
-        rows: mergedTombstones,
-      );
-
-      for (final table in syncedTables) {
-        if (table.fileName == deletedRecordsFileName) {
-          continue;
-        }
-
-        final file = await table.resolve(paths);
-        final local = await csvStore.readAll(file);
-        final remote = remoteTables[table.fileName] ?? const [];
-
-        conflicts.addAll(
-          engine.detectConflicts(
-            local,
-            remote,
-            'id',
-            fileName: table.fileName,
-            tableName: table.fileName,
-            tombstones: mergedTombstones,
-          ),
+      final target = ref.read(syncTargetProvider(provider));
+      if (!await target.isConnected()) {
+        state = state.copyWith(
+          status: SyncStatus.offline,
+          message: target.notConnectedMessage,
         );
-
-        final merged = engine
-            .filterTombstoned(
-              engine.mergeRows(local, remote, 'id'),
-              tableName: table.fileName,
-              tombstones: mergedTombstones,
-            )
-            .values
-            .toList(growable: false);
-
-        await csvStore.writeAll(file, table.headers, merged);
-        mergedTables[table.fileName] = (headers: table.headers, rows: merged);
+        return;
       }
 
-      await store.uploadBundle(
-        SyncBundleCodec.bundleFileName,
-        codec.encode(tables: mergedTables),
-      );
+      final result = await ref.read(syncOrchestratorProvider).syncWith(
+            ref.read(remoteCsvStoreProvider),
+            targetKey: provider.id,
+            backup: _backupBeforeSync,
+          );
 
       // Merged rows were written back into the local CSVs; one revision bump
       // re-reads every CSV-backed provider so no view is left stale.
       notifyLocalDataChanged(ref);
 
-      final conflictMessage = conflicts.isEmpty
+      final conflictMessage = result.conflicts.isEmpty
           ? null
-          : '${conflicts.length} conflict(s) resolved by most recent edit.';
+          : '${result.conflicts.length} conflict(s) resolved by most recent '
+              'edit.';
       final message = [
-        if (backupWarning != null) backupWarning,
+        if (result.backupWarning != null) result.backupWarning!,
         if (conflictMessage != null) conflictMessage,
       ].join(' ');
 
       state = state.copyWith(
         status: SyncStatus.synced,
         lastSyncedAt: DateTime.now(),
-        conflicts: conflicts,
+        conflicts: result.conflicts,
         message: message.isEmpty ? null : message,
         clearMessage: message.isEmpty,
       );
@@ -503,18 +352,6 @@ class SyncController extends Notifier<SyncState> {
         message: error.toString(),
       );
     }
-  }
-
-  /// Fetches the legacy per-file CSVs so an existing cloud account migrates
-  /// into a single bundle on its first sync.
-  Future<Map<String, List<Map<String, String>>>> _downloadLegacyTables(
-    RemoteCsvStore store,
-  ) async {
-    final tables = <String, List<Map<String, String>>>{};
-    for (final table in syncedTables) {
-      tables[table.fileName] = await store.download(table.fileName);
-    }
-    return tables;
   }
 
   /// Snapshots local CSV files before they are merged with remote data.

@@ -50,10 +50,7 @@ abstract interface class RemoteCsvStore {
   Future<RemoteBundleDownload?> downloadBundle(String fileName);
 
   /// Uploads [bytes] as the bundle `fileName` and returns its new metadata.
-  Future<RemoteBundleMetadata?> uploadBundle(
-    String fileName,
-    Uint8List bytes,
-  );
+  Future<RemoteBundleMetadata?> uploadBundle(String fileName, Uint8List bytes);
 }
 
 /// Raised when a remote store cannot reach its cloud because the user is not

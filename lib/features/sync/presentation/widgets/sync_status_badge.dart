@@ -17,11 +17,7 @@ class SyncStatusBadge extends StatelessWidget {
           'Not synced',
           scheme.onSurfaceVariant,
         ),
-      SyncStatus.syncing => (
-          Icons.sync,
-          'Syncing',
-          scheme.tertiary,
-        ),
+      SyncStatus.syncing => (Icons.sync, 'Syncing', scheme.tertiary),
       SyncStatus.synced => (
           Icons.cloud_done_outlined,
           'Synced',
@@ -32,11 +28,7 @@ class SyncStatusBadge extends StatelessWidget {
           'Offline',
           scheme.secondary,
         ),
-      SyncStatus.error => (
-          Icons.error_outline,
-          'Sync error',
-          scheme.error,
-        ),
+      SyncStatus.error => (Icons.error_outline, 'Sync error', scheme.error),
     };
 
     return Semantics(
@@ -54,9 +46,10 @@ class SyncStatusBadge extends StatelessWidget {
             const SizedBox(width: 6),
             Text(
               label,
-              style: Theme.of(
-                context,
-              ).textTheme.labelMedium?.copyWith(color: color),
+              style: Theme.of(context)
+                  .textTheme
+                  .labelMedium
+                  ?.copyWith(color: color),
             ),
           ],
         ),

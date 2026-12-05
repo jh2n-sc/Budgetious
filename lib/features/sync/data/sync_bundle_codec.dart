@@ -72,9 +72,7 @@ class SyncBundleCodec {
       'exportedAt': timestamp.toIso8601String(),
       'files': files,
     };
-    archive.addFile(
-      ArchiveFile.string(manifestFileName, jsonEncode(manifest)),
-    );
+    archive.addFile(ArchiveFile.string(manifestFileName, jsonEncode(manifest)));
 
     final encoded = ZipEncoder().encode(archive);
     if (encoded == null) {

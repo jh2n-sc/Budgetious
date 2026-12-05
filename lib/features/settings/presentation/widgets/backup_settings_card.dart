@@ -343,10 +343,7 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
 
     setState(() => _creatingSnapshot = true);
     try {
-      final snapshot = await ref.read(backupServiceProvider).createSnapshot(
-            strategy: settings.backupStrategy,
-            maxCount: settings.backupMaxCount,
-          );
+      final snapshot = await _snapshot(settings);
       ref.invalidate(backupSnapshotsProvider);
       if (!mounted) {
         return;
@@ -372,6 +369,27 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
         setState(() => _creatingSnapshot = false);
       }
     }
+  }
+
+  /// Snapshots the local CSVs, carrying the synced preferences with them.
+  ///
+  /// Only a real customization is written as `settings.json` beside the CSVs;
+  /// a snapshot of untouched defaults gains nothing from a settings file, and
+  /// the restore path re-creates those defaults anyway.
+  Future<BackupSnapshot?> _snapshot(AppSettings settings) {
+    final service = ref.read(backupServiceProvider);
+    final synced = settings.syncedSettings;
+    if (!synced.hasNonDefaultValues) {
+      return service.createSnapshot(
+        strategy: settings.backupStrategy,
+        maxCount: settings.backupMaxCount,
+      );
+    }
+    return service.createSnapshot(
+      strategy: settings.backupStrategy,
+      maxCount: settings.backupMaxCount,
+      settings: synced,
+    );
   }
 
   Future<void> _deleteSnapshot(BackupSnapshot snapshot) async {

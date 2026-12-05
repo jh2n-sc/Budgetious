@@ -1,10 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
 import 'package:budgetious/features/settings/data/backup_service.dart';
+import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/sync/data/csv_archive_service.dart';
 import 'package:budgetious/features/sync/data/sync_bundle_codec.dart';
 import 'package:budgetious/features/sync/data/sync_tables.dart';
@@ -12,6 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockStoragePaths extends Mock implements StoragePaths {}
+
+class MockBackupService extends Mock implements BackupService {}
 
 class _FakeBundlePicker implements BundleArchivePicker {
   _FakeBundlePicker({
@@ -58,6 +63,11 @@ void main() {
   File fileFor(String name) =>
       File('${tempDir.path}${Platform.pathSeparator}$name');
 
+  setUpAll(() {
+    registerFallbackValue(const SyncedSettings());
+    registerFallbackValue(BackupStrategy.timestamped);
+  });
+
   setUp(() async {
     paths = MockStoragePaths();
     tempDir = await Directory.systemTemp.createTemp('app_data_archive_test_');
@@ -75,12 +85,18 @@ void main() {
     }
   });
 
-  AppDataArchiveService buildService(BundleArchivePicker picker) {
+  AppDataArchiveService buildService(
+    BundleArchivePicker picker, {
+    Future<SyncedSettings?> Function()? readSettings,
+    Future<void> Function(SyncedSettings settings)? writeSettings,
+  }) {
     return AppDataArchiveService(
       paths: paths,
       store: store,
       picker: picker,
       clock: () => DateTime.utc(2026, 5, 1),
+      readSettings: readSettings,
+      writeSettings: writeSettings,
     );
   }
 
@@ -90,6 +106,33 @@ void main() {
     List<Map<String, String>> rows,
   ) async {
     await store.writeAll(fileFor(name), headers, rows);
+  }
+
+  /// The raw `manifest.json` map inside an encoded bundle.
+  Map<String, dynamic> manifestOf(Uint8List bytes) {
+    final archive = ZipDecoder().decodeBytes(bytes);
+    final file = archive.findFile(SyncBundleCodec.manifestFileName);
+    return jsonDecode(utf8.decode(file!.content as List<int>))
+        as Map<String, dynamic>;
+  }
+
+  /// A one-table bundle, with [settings] when supplied (a legacy bundle when
+  /// `null`).
+  SyncBundle bundleWithSettings(SyncedSettings? settings) {
+    return codec.decode(
+      codec.encode(
+        tables: {
+          'budgets.csv': (
+            headers: CsvSchema.budgetColumns,
+            rows: [
+              {'id': 'b1', 'name': 'A'},
+            ],
+          ),
+        },
+        exportedAt: DateTime.utc(2026, 5, 1),
+        settings: settings,
+      ),
+    );
   }
 
   group('exportBundle', () {
@@ -129,6 +172,38 @@ void main() {
       await buildService(picker).exportBundle();
 
       expect(codec.decode(picker.savedBytes!).tables, isNotEmpty);
+    });
+
+    test('embeds the synced settings in manifest.json', () async {
+      await writeCsv('budgets.csv', CsvSchema.budgetColumns, [
+        {'id': 'b1', 'name': 'Groceries'},
+      ]);
+      final picker = _FakeBundlePicker();
+      final settings = SyncedSettings(
+        currencyCode: 'EUR',
+        monthStartDay: 15,
+        updatedAt: DateTime.utc(2026, 4, 30),
+      );
+
+      await buildService(picker, readSettings: () async => settings)
+          .exportBundle();
+
+      final manifest = manifestOf(picker.savedBytes!);
+      expect(manifest['settings'], {
+        'currencyCode': 'EUR',
+        'monthStartDay': 15,
+        'updatedAt': '2026-04-30T00:00:00.000Z',
+      });
+      expect(codec.decode(picker.savedBytes!).settings, settings);
+    });
+
+    test('omits settings from the manifest when none are readable', () async {
+      final picker = _FakeBundlePicker();
+
+      await buildService(picker, readSettings: () async => null).exportBundle();
+
+      expect(manifestOf(picker.savedBytes!).containsKey('settings'), isFalse);
+      expect(codec.decode(picker.savedBytes!).settings, isNull);
     });
   });
 
@@ -212,6 +287,61 @@ void main() {
 
       expect(path, isNull);
     });
+
+    Future<void> writeSnapshotSettings(
+      BackupSnapshot snapshot,
+      String content,
+    ) async {
+      await File(
+        '${snapshot.directory.path}${Platform.pathSeparator}'
+        '${BackupService.settingsFileName}',
+      ).writeAsString(content);
+    }
+
+    test('embeds the snapshot settings.json in the exported manifest',
+        () async {
+      final snapshot = await writeSnapshot();
+      final settings = SyncedSettings(
+        currencyCode: 'GBP',
+        monthStartDay: 20,
+        updatedAt: DateTime.utc(2026, 4, 1),
+      );
+      await writeSnapshotSettings(snapshot, jsonEncode(settings.toJson()));
+      final picker = _FakeBundlePicker();
+
+      await buildService(picker).exportSnapshot(snapshot);
+
+      final bundle = codec.decode(picker.savedBytes!);
+      expect(bundle.settings, settings);
+      expect(manifestOf(picker.savedBytes!)['settings'], settings.toJson());
+    });
+
+    test('an older snapshot without settings.json still exports cleanly',
+        () async {
+      final snapshot = await writeSnapshot();
+      final picker = _FakeBundlePicker();
+
+      await buildService(picker).exportSnapshot(snapshot);
+
+      final bundle = codec.decode(picker.savedBytes!);
+      expect(bundle.settings, isNull);
+      expect(bundle.rowsFor('budgets.csv').single['name'], 'Groceries');
+      expect(
+        manifestOf(picker.savedBytes!).containsKey('settings'),
+        isFalse,
+      );
+    });
+
+    test('an unreadable settings.json is ignored instead of failing', () async {
+      final snapshot = await writeSnapshot();
+      await writeSnapshotSettings(snapshot, 'not json');
+      final picker = _FakeBundlePicker();
+
+      final path = await buildService(picker).exportSnapshot(snapshot);
+
+      expect(path, '/chosen/budgetious-snapshot-$snapshotFolder.zip');
+      expect(codec.decode(picker.savedBytes!).settings, isNull);
+    });
   });
 
   group('pickBundleForPreview', () {
@@ -260,6 +390,24 @@ void main() {
         preview.pickBundleForPreview(),
         throwsA(isA<FormatException>()),
       );
+    });
+
+    test('a bundle carrying only settings is not empty', () {
+      const settings = SyncedSettings(currencyCode: 'EUR');
+      final preview = BundleImportPreview(
+        bundle: SyncBundle(
+          bundleVersion: SyncBundleCodec.currentBundleVersion,
+          schemaVersion: CsvSchema.schemaVersion,
+          exportedAt: DateTime.utc(2026, 5, 1),
+          tables: const {},
+          settings: settings,
+        ),
+        rowCounts: const {},
+      );
+
+      expect(preview.settings, settings);
+      expect(preview.totalRows, 0);
+      expect(preview.isEmpty, isFalse);
     });
   });
 
@@ -449,6 +597,171 @@ void main() {
       final tombstones = await store.readAll(fileFor(deletedRecordsFileName));
       expect(tombstones, isEmpty);
       expect(await store.readAll(fileFor('budgets.csv')), hasLength(1));
+    });
+  });
+
+  group('applyImportedBundle settings', () {
+    test('replace applies the bundle settings even when local is newer',
+        () async {
+      final local = SyncedSettings(
+        currencyCode: 'GBP',
+        monthStartDay: 3,
+        updatedAt: DateTime.utc(2026, 5, 9),
+      );
+      final incoming = SyncedSettings(
+        currencyCode: 'EUR',
+        monthStartDay: 10,
+        updatedAt: DateTime.utc(2026, 5, 1),
+      );
+      final written = <SyncedSettings>[];
+      final service = buildService(
+        _FakeBundlePicker(),
+        readSettings: () async => local,
+        writeSettings: (settings) async => written.add(settings),
+      );
+
+      final summary = await service.applyImportedBundle(
+        bundleWithSettings(incoming),
+        replaceExisting: true,
+      );
+
+      expect(summary.settingsApplied, isTrue);
+      expect(written.single, incoming);
+    });
+
+    test('replace stamps the bundle export time when the incoming has none',
+        () async {
+      final written = <SyncedSettings>[];
+      final service = buildService(
+        _FakeBundlePicker(),
+        readSettings: () async => const SyncedSettings(),
+        writeSettings: (settings) async => written.add(settings),
+      );
+
+      await service.applyImportedBundle(
+        bundleWithSettings(const SyncedSettings(currencyCode: 'JPY')),
+        replaceExisting: true,
+      );
+
+      expect(written.single.currencyCode, 'JPY');
+      expect(written.single.updatedAt, DateTime.utc(2026, 5, 1));
+    });
+
+    test('merge adopts newer remote settings on a fresh device', () async {
+      final remote = SyncedSettings(
+        currencyCode: 'EUR',
+        monthStartDay: 15,
+        updatedAt: DateTime.utc(2026, 5, 1),
+      );
+      final written = <SyncedSettings>[];
+      final service = buildService(
+        _FakeBundlePicker(),
+        readSettings: () async => const SyncedSettings(),
+        writeSettings: (settings) async => written.add(settings),
+      );
+
+      final summary = await service.applyImportedBundle(
+        bundleWithSettings(remote),
+      );
+
+      expect(summary.settingsApplied, isTrue);
+      expect(written.single, remote);
+    });
+
+    test('merge keeps newer local settings and reports nothing applied',
+        () async {
+      final local = SyncedSettings(
+        currencyCode: 'GBP',
+        monthStartDay: 3,
+        updatedAt: DateTime.utc(2026, 5, 9),
+      );
+      final remote = SyncedSettings(
+        currencyCode: 'EUR',
+        monthStartDay: 15,
+        updatedAt: DateTime.utc(2026, 5, 1),
+      );
+      final written = <SyncedSettings>[];
+      final service = buildService(
+        _FakeBundlePicker(),
+        readSettings: () async => local,
+        writeSettings: (settings) async => written.add(settings),
+      );
+
+      final summary = await service.applyImportedBundle(
+        bundleWithSettings(remote),
+      );
+
+      expect(summary.settingsApplied, isFalse);
+      expect(written, isEmpty);
+    });
+
+    test('a legacy ZIP without settings leaves local settings untouched',
+        () async {
+      final local = SyncedSettings(
+        currencyCode: 'GBP',
+        monthStartDay: 3,
+        updatedAt: DateTime.utc(2026, 5, 9),
+      );
+      final written = <SyncedSettings>[];
+      final service = buildService(
+        _FakeBundlePicker(),
+        readSettings: () async => local,
+        writeSettings: (settings) async => written.add(settings),
+      );
+
+      final summary =
+          await service.applyImportedBundle(bundleWithSettings(null));
+
+      expect(bundleWithSettings(null).settings, isNull);
+      expect(summary.settingsApplied, isFalse);
+      expect(written, isEmpty);
+    });
+
+    test('nothing is applied when no writeSettings callback is wired',
+        () async {
+      final service = buildService(
+        _FakeBundlePicker(),
+        readSettings: () async => const SyncedSettings(),
+      );
+
+      final summary = await service.applyImportedBundle(
+        bundleWithSettings(const SyncedSettings(currencyCode: 'EUR')),
+      );
+
+      expect(summary.settingsApplied, isFalse);
+    });
+  });
+
+  group('pre-import snapshot', () {
+    test('passes the current synced settings into the snapshot', () async {
+      final backup = MockBackupService();
+      const settings = SyncedSettings(currencyCode: 'JPY', monthStartDay: 5);
+      when(
+        () => backup.createSnapshot(
+          strategy: any(named: 'strategy'),
+          maxCount: any(named: 'maxCount'),
+          settings: any(named: 'settings'),
+        ),
+      ).thenAnswer((_) async => null);
+
+      final service = AppDataArchiveService(
+        paths: paths,
+        store: store,
+        picker: _FakeBundlePicker(),
+        clock: () => DateTime.utc(2026, 5, 1),
+        backupService: backup,
+        readSettings: () async => settings,
+      );
+
+      await service.applyImportedBundle(bundleWithSettings(null));
+
+      verify(
+        () => backup.createSnapshot(
+          strategy: BackupStrategy.timestamped,
+          maxCount: defaultBackupCount,
+          settings: settings,
+        ),
+      ).called(1);
     });
   });
 }

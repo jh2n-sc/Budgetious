@@ -1,13 +1,12 @@
-import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/storage/storage_providers.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
+import 'package:budgetious/features/home/presentation/providers.dart';
+import 'package:budgetious/features/savings/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/budget_credit_repository.dart';
-import '../data/budget_csv_service.dart';
 import '../data/budget_repository.dart';
-import '../data/budget_spend_source.dart';
 import '../domain/budget.dart';
 import '../domain/budget_credit.dart';
 import '../domain/budget_math.dart';
@@ -20,17 +19,6 @@ final budgetRepositoryProvider = Provider<BudgetRepository>(
     store: ref.watch(csvStoreProvider),
     paths: ref.watch(storagePathsProvider),
   ),
-);
-
-final budgetSpendSourceProvider = Provider<BudgetSpendSource>(
-  (ref) => BudgetSpendSource(
-    store: ref.watch(csvStoreProvider),
-    paths: ref.watch(storagePathsProvider),
-  ),
-);
-
-final budgetCsvServiceProvider = Provider<BudgetCsvService>(
-  (ref) => BudgetCsvService(paths: ref.watch(storagePathsProvider)),
 );
 
 final budgetCreditRepositoryProvider = Provider<BudgetCreditRepository>((ref) {
@@ -50,11 +38,12 @@ final budgetListProvider = FutureProvider<List<Budget>>((ref) {
   return ref.watch(budgetRepositoryProvider).loadCurrentBudgets();
 });
 
+/// Period-filtered spend per budget, derived in-process from the already loaded
+/// budgets and expenses so nothing is re-read from disk.
 final spentByBudgetProvider = FutureProvider<Map<String, double>>((ref) async {
   final budgets = await ref.watch(budgetListProvider.future);
-  // Recompute whenever expenses change so budget remaining/spent stay live.
-  ref.watch(expenseListProvider);
-  return ref.watch(budgetSpendSourceProvider).fetchSpentByBudget(budgets);
+  final expenses = await ref.watch(expenseListProvider.future);
+  return computeSpentByBudget(budgets, expenses);
 });
 
 final totalSpentProvider = FutureProvider.family<double, String>(
@@ -94,18 +83,12 @@ final budgetSummariesProvider =
   ];
 });
 
-final categoryListProvider = FutureProvider<List<Category>>((ref) async {
-  ref.watch(dataRevisionProvider);
-  final store = ref.watch(csvStoreProvider);
-  final paths = ref.watch(storagePathsProvider);
-  final file = await paths.categoriesFile();
-  final rows = await store.readAll(file);
-  return [
-    for (final row in rows)
-      Category.fromCsvRow(
-        CsvSchema.categoryColumns.map((column) => row[column] ?? '').toList(),
-      ),
-  ];
+/// Categories as a plain list for the budget screens.
+///
+/// Delegates to [expenseCategoriesProvider] so every feature reads categories
+/// through `CategoryRepository` instead of hand-parsing `categories.csv`.
+final categoryListProvider = FutureProvider<List<Category>>((ref) {
+  return ref.watch(expenseCategoriesProvider.future);
 });
 
 class BudgetCreditController {
@@ -144,6 +127,99 @@ final budgetCreditControllerProvider = Provider<BudgetCreditController>((ref) {
     onChanged: () {
       ref.invalidate(budgetCreditsProvider);
       ref.invalidate(budgetSummariesProvider);
+    },
+  );
+});
+
+/// Writes budgets and keeps every budget-dependent provider in sync.
+///
+/// The mobile and desktop screens share this controller instead of each
+/// re-implementing the save/add/delete/invalidate sequence.
+class BudgetController {
+  const BudgetController({
+    required BudgetRepository repository,
+    required void Function() onChanged,
+  })  : _repository = repository,
+        _onChanged = onChanged;
+
+  final BudgetRepository _repository;
+  final void Function() _onChanged;
+
+  /// The most recently updated budget, used as the template when adding a new
+  /// one so the period and type carry over.
+  static Budget? latestBudget(List<Budget> budgets) {
+    if (budgets.isEmpty) {
+      return null;
+    }
+    var latest = budgets.first;
+    for (final budget in budgets.skip(1)) {
+      if (budget.updatedAt.isAfter(latest.updatedAt)) {
+        latest = budget;
+      }
+    }
+    return latest;
+  }
+
+  /// Creates or updates a budget, taking the id, creation timestamp and
+  /// updated timestamp from [existing] when the budget is being edited.
+  Future<Budget> saveBudget({
+    Budget? existing,
+    required String name,
+    required String categoryId,
+    required double amount,
+    required DateTime periodStart,
+    required DateTime periodEnd,
+    BudgetType type = BudgetType.monthly,
+    DateTime? now,
+  }) async {
+    final timestamp = now ?? DateTime.now();
+    final budget = Budget(
+      id: existing?.id ?? 'budget-${timestamp.microsecondsSinceEpoch}',
+      name: name,
+      categoryId: categoryId,
+      amount: amount,
+      periodStart: periodStart,
+      periodEnd: periodEnd,
+      createdAt: existing?.createdAt ?? timestamp,
+      updatedAt: timestamp,
+      type: type,
+    );
+    await _repository.saveBudget(budget);
+    _onChanged();
+    return budget;
+  }
+
+  /// Tops up [budget]'s amount; a non-positive [amount] is a no-op.
+  Future<void> addMoney(Budget budget, double amount) async {
+    if (amount <= 0) {
+      return;
+    }
+    await _repository.addMoney(budget.id, amount);
+    _onChanged();
+  }
+
+  Future<void> deleteBudget(Budget budget) async {
+    await _repository.deleteBudget(budget.id);
+    _onChanged();
+  }
+
+  /// Reloads budget data after a pull-to-refresh.
+  void refresh() => _onChanged();
+}
+
+final budgetControllerProvider = Provider<BudgetController>((ref) {
+  return BudgetController(
+    repository: ref.watch(budgetRepositoryProvider),
+    onChanged: () {
+      ref
+        ..invalidate(budgetListProvider)
+        ..invalidate(spentByBudgetProvider)
+        ..invalidate(budgetSummariesProvider)
+        ..invalidate(categoryListProvider)
+        ..invalidate(expenseBudgetLabelsProvider)
+        ..invalidate(availableLeftoverProvider)
+        ..invalidate(homeDashboardProvider)
+        ..invalidate(homeMonthBoundsProvider);
     },
   );
 });

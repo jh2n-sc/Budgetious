@@ -1,6 +1,5 @@
-import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/domain/month_bounds.dart';
-import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/core/storage/storage_providers.dart';
 import 'package:budgetious/features/budgets/domain/budget.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
@@ -25,38 +24,37 @@ DateTime _snapToStartDay(DateTime month, int startDay) {
   );
 }
 
-final _csvStoreProvider = Provider<CsvStore>((ref) => CsvStore());
-final _storagePathsProvider = Provider<StoragePaths>((ref) => StoragePaths());
-
 final savingsRepositoryProvider = Provider<SavingsRepository>((ref) {
   return SavingsRepository(
-    store: ref.watch(_csvStoreProvider),
-    paths: ref.watch(_storagePathsProvider),
+    store: ref.watch(csvStoreProvider),
+    paths: ref.watch(storagePathsProvider),
   );
 });
 
 final savingsPotsProvider = FutureProvider<List<SavingsPot>>((ref) {
+  ref.watch(dataRevisionProvider);
   return ref.watch(savingsRepositoryProvider).fetchPots();
 });
 
 final savingsTransactionRepositoryProvider =
     Provider<SavingsTransactionRepository>((ref) {
   return SavingsTransactionRepository(
-    store: ref.watch(_csvStoreProvider),
-    paths: ref.watch(_storagePathsProvider),
+    store: ref.watch(csvStoreProvider),
+    paths: ref.watch(storagePathsProvider),
   );
 });
 
 /// Timestamped savings transactions, newest first.
 final savingsTransactionsProvider =
     FutureProvider<List<SavingsTransaction>>((ref) {
+  ref.watch(dataRevisionProvider);
   return ref.watch(savingsTransactionRepositoryProvider).fetchTransactions();
 });
 
 final leftoverRepositoryProvider = Provider<LeftoverRepository>((ref) {
   return LeftoverRepository(
-    store: ref.watch(_csvStoreProvider),
-    paths: ref.watch(_storagePathsProvider),
+    store: ref.watch(csvStoreProvider),
+    paths: ref.watch(storagePathsProvider),
   );
 });
 
@@ -64,6 +62,7 @@ final leftoverRepositoryProvider = Provider<LeftoverRepository>((ref) {
 /// moved out. Completed months are closed into a persistent pool so leftover
 /// never doubles and unsaved amounts carry forward.
 final availableLeftoverProvider = FutureProvider<double>((ref) async {
+  ref.watch(dataRevisionProvider);
   final budgets = await ref.watch(budgetListProvider.future);
   final expenses = await ref.watch(expenseListProvider.future);
   final repository = ref.watch(leftoverRepositoryProvider);

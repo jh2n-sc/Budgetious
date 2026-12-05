@@ -1,9 +1,7 @@
+import 'package:budgetious/core/storage/storage_providers.dart';
+import 'package:budgetious/core/storage/table_registry.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
-import 'package:budgetious/features/budgets/presentation/providers.dart';
-import 'package:budgetious/features/expenses/presentation/providers.dart';
-import 'package:budgetious/features/goals/presentation/providers.dart';
-import 'package:budgetious/features/savings/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -169,35 +167,12 @@ class _BudgetDataCardState extends ConsumerState<BudgetDataCard> {
   }
 
   void _invalidateDataProviders() {
-    ref
-      ..invalidate(budgetListProvider)
-      ..invalidate(spentByBudgetProvider)
-      ..invalidate(budgetSummariesProvider)
-      ..invalidate(expenseListProvider)
-      ..invalidate(expenseCategoriesProvider)
-      ..invalidate(expenseBudgetLabelsProvider)
-      ..invalidate(categoryListProvider)
-      ..invalidate(savingsPotsProvider)
-      ..invalidate(savingsTransactionsProvider)
-      ..invalidate(availableLeftoverProvider)
-      ..invalidate(goalForMonthProvider)
-      ..invalidate(budgetCreditsProvider)
-      // The import took a pre-import snapshot; show it right away.
-      ..invalidate(backupSnapshotsProvider);
+    // Every CSV-backed read provider watches the revision, so one bump covers
+    // the whole app. The import took a pre-import snapshot, so show it.
+    notifyLocalDataChangedFromWidget(ref);
+    ref.invalidate(backupSnapshotsProvider);
   }
 }
-
-/// Human-readable table names shown in the import preview.
-const Map<String, String> _tableLabels = {
-  'budgets.csv': 'Budgets',
-  'expenses.csv': 'Expenses',
-  'categories.csv': 'Categories',
-  'savings.csv': 'Savings pots',
-  'savings_transactions.csv': 'Savings history',
-  'goals.csv': 'Goals',
-  'leftovers.csv': 'Leftover pool',
-  'budget_credits.csv': 'Budget credits',
-};
 
 /// Confirmation dialog summarising the ZIP contents with a Merge/Replace mode.
 class _ImportPreviewDialog extends StatefulWidget {
@@ -228,16 +203,18 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
             children: [
               Text('This .zip contains:', style: theme.textTheme.bodyMedium),
               const SizedBox(height: 8),
-              for (final entry in _tableLabels.entries)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(entry.value)),
-                      Text('${counts[entry.key] ?? 0}'),
-                    ],
+              for (final table in appDataTables)
+                if (!table.isTombstone)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        Expanded(
+                            child: Text(tableDisplayLabel(table.fileName))),
+                        Text('${counts[table.fileName] ?? 0}'),
+                      ],
+                    ),
                   ),
-                ),
               const SizedBox(height: 16),
               SegmentedButton<bool>(
                 segments: const [

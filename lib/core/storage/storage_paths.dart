@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:budgetious/core/storage/table_registry.dart';
 import 'package:path_provider/path_provider.dart';
 
 class StoragePaths {
@@ -13,58 +14,35 @@ class StoragePaths {
     return dir;
   }
 
-  Future<File> budgetsFile() async {
+  /// Resolves [fileName] inside the app data directory.
+  ///
+  /// Every table is addressed by file name through [appDataTables], so the
+  /// named helpers below are thin aliases kept for existing callers.
+  Future<File> fileFor(String fileName) async {
     final dir = await dataDir();
-    return File('${dir.path}${Platform.pathSeparator}budgets.csv');
+    return File('${dir.path}${Platform.pathSeparator}$fileName');
   }
 
-  Future<File> expensesFile() async {
-    final dir = await dataDir();
-    return File('${dir.path}${Platform.pathSeparator}expenses.csv');
-  }
+  Future<File> budgetsFile() => fileFor('budgets.csv');
 
-  Future<File> categoriesFile() async {
-    final dir = await dataDir();
-    return File('${dir.path}${Platform.pathSeparator}categories.csv');
-  }
+  Future<File> expensesFile() => fileFor('expenses.csv');
 
-  Future<File> savingsFile() async {
-    final dir = await dataDir();
-    return File('${dir.path}${Platform.pathSeparator}savings.csv');
-  }
+  Future<File> categoriesFile() => fileFor('categories.csv');
 
-  Future<File> savingsTransactionsFile() async {
-    final dir = await dataDir();
-    return File(
-      '${dir.path}${Platform.pathSeparator}savings_transactions.csv',
-    );
-  }
+  Future<File> savingsFile() => fileFor('savings.csv');
 
-  Future<File> goalsFile() async {
-    final dir = await dataDir();
-    return File('${dir.path}${Platform.pathSeparator}goals.csv');
-  }
+  Future<File> savingsTransactionsFile() => fileFor('savings_transactions.csv');
 
-  Future<File> leftoversFile() async {
-    final dir = await dataDir();
-    return File('${dir.path}${Platform.pathSeparator}leftovers.csv');
-  }
+  Future<File> goalsFile() => fileFor('goals.csv');
 
-  Future<File> budgetCreditsFile() async {
-    final dir = await dataDir();
-    return File('${dir.path}${Platform.pathSeparator}budget_credits.csv');
-  }
+  Future<File> leftoversFile() => fileFor('leftovers.csv');
+
+  Future<File> budgetCreditsFile() => fileFor('budget_credits.csv');
 
   /// Tombstones for deleted rows; synced so deletes propagate between devices.
-  Future<File> deletedRecordsFile() async {
-    final dir = await dataDir();
-    return File('${dir.path}${Platform.pathSeparator}deleted_records.csv');
-  }
+  Future<File> deletedRecordsFile() => fileFor(deletedRecordsFileName);
 
-  Future<File> metaFile() async {
-    final dir = await dataDir();
-    return File('${dir.path}${Platform.pathSeparator}meta.json');
-  }
+  Future<File> metaFile() => fileFor('meta.json');
 
   /// Folder budget CSV backups are written to.
   Future<Directory> exportsDir() async {
@@ -86,17 +64,11 @@ class StoragePaths {
 
   /// The local CSV files that participate in cloud sync and backups.
   Future<List<File>> syncedFiles() async {
-    return [
-      await budgetsFile(),
-      await expensesFile(),
-      await categoriesFile(),
-      await savingsFile(),
-      await savingsTransactionsFile(),
-      await goalsFile(),
-      await leftoversFile(),
-      await budgetCreditsFile(),
-      await deletedRecordsFile(),
-    ];
+    final files = <File>[];
+    for (final table in appDataTables) {
+      files.add(await table.resolve(this));
+    }
+    return files;
   }
 
   Future<Directory> _ensure(String path) async {

@@ -1,7 +1,6 @@
-import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/domain/month_bounds.dart';
-import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/core/storage/storage_providers.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/home/presentation/providers.dart';
 import 'package:budgetious/features/savings/presentation/providers.dart';
@@ -14,40 +13,39 @@ import '../data/expense_repository.dart';
 import '../domain/expense.dart';
 import '../domain/expense_filters.dart';
 
-final _csvStoreProvider = Provider<CsvStore>((ref) => CsvStore());
-
-final _storagePathsProvider = Provider<StoragePaths>((ref) => StoragePaths());
-
 final expenseRepositoryProvider = Provider<ExpenseRepository>((ref) {
   return ExpenseRepository(
-    csvStore: ref.watch(_csvStoreProvider),
-    storagePaths: ref.watch(_storagePathsProvider),
+    csvStore: ref.watch(csvStoreProvider),
+    storagePaths: ref.watch(storagePathsProvider),
   );
 });
 
 final categoryRepositoryProvider = Provider<CategoryRepository>((ref) {
   return CategoryRepository(
-    csvStore: ref.watch(_csvStoreProvider),
-    storagePaths: ref.watch(_storagePathsProvider),
+    csvStore: ref.watch(csvStoreProvider),
+    storagePaths: ref.watch(storagePathsProvider),
   );
 });
 
 final budgetLabelRepositoryProvider = Provider<BudgetLabelRepository>((ref) {
   return BudgetLabelRepository(
-    csvStore: ref.watch(_csvStoreProvider),
-    storagePaths: ref.watch(_storagePathsProvider),
+    csvStore: ref.watch(csvStoreProvider),
+    storagePaths: ref.watch(storagePathsProvider),
   );
 });
 
 final expenseListProvider = FutureProvider<List<Expense>>((ref) {
+  ref.watch(dataRevisionProvider);
   return ref.watch(expenseRepositoryProvider).fetchExpenses();
 });
 
 final expenseCategoriesProvider = FutureProvider<List<Category>>((ref) {
+  ref.watch(dataRevisionProvider);
   return ref.watch(categoryRepositoryProvider).fetchCategories();
 });
 
 final expenseBudgetLabelsProvider = FutureProvider<Map<String, String>>((ref) {
+  ref.watch(dataRevisionProvider);
   ref.watch(budgetListProvider);
   return ref.watch(budgetLabelRepositoryProvider).fetchBudgetLabels();
 });

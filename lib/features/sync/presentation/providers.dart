@@ -1,13 +1,8 @@
 import 'dart:io';
 
-import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/platform/directory_picker.dart';
 import 'package:budgetious/core/secure_storage/secure_token_store.dart';
-import 'package:budgetious/core/storage/storage_paths.dart';
-import 'package:budgetious/features/budgets/presentation/providers.dart';
-import 'package:budgetious/features/expenses/presentation/providers.dart';
-import 'package:budgetious/features/goals/presentation/providers.dart';
-import 'package:budgetious/features/savings/presentation/providers.dart';
+import 'package:budgetious/core/storage/storage_providers.dart';
 import 'package:budgetious/features/settings/data/backup_service.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +19,9 @@ import '../data/sync_tables.dart';
 import '../domain/cloud_provider.dart';
 import '../domain/sync_engine.dart';
 import '../domain/sync_status.dart';
+
+export 'package:budgetious/core/storage/storage_providers.dart'
+    show csvStoreProvider, storagePathsProvider;
 
 /// Cloud-sync state. Deliberately separate from any local budget/expense
 /// provider so enabling sync never changes offline behaviour.
@@ -59,10 +57,6 @@ class SyncState {
 final secureTokenStoreProvider = Provider<SecureTokenStore>(
   (ref) => SecureTokenStore(),
 );
-
-final csvStoreProvider = Provider<CsvStore>((ref) => CsvStore());
-
-final storagePathsProvider = Provider<StoragePaths>((ref) => StoragePaths());
 
 final syncEngineProvider = Provider<SyncEngine>((ref) => const SyncEngine());
 
@@ -479,21 +473,9 @@ class SyncController extends Notifier<SyncState> {
         codec.encode(tables: mergedTables),
       );
 
-      // Merged rows were written back into the local CSVs; refresh every
-      // provider that reads them so no view is left stale after a sync.
-      ref
-        ..invalidate(expenseListProvider)
-        ..invalidate(budgetListProvider)
-        ..invalidate(spentByBudgetProvider)
-        ..invalidate(budgetSummariesProvider)
-        ..invalidate(savingsPotsProvider)
-        ..invalidate(availableLeftoverProvider)
-        ..invalidate(goalForMonthProvider)
-        ..invalidate(categoryListProvider)
-        ..invalidate(expenseCategoriesProvider)
-        ..invalidate(expenseBudgetLabelsProvider)
-        ..invalidate(budgetCreditsProvider)
-        ..invalidate(savingsTransactionsProvider);
+      // Merged rows were written back into the local CSVs; one revision bump
+      // re-reads every CSV-backed provider so no view is left stale.
+      notifyLocalDataChanged(ref);
 
       final conflictMessage = conflicts.isEmpty
           ? null

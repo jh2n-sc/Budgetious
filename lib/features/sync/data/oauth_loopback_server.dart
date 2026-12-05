@@ -3,26 +3,37 @@ import 'dart:io';
 
 import 'package:url_launcher/url_launcher.dart';
 
-import 'oauth_callback.dart';
+import 'oauth_client.dart';
 
 /// Starts a local HTTP server to catch an OAuth redirect on desktop.
 ///
 /// The authorization URL is opened in the system browser; once the provider
-/// redirects back to `http://localhost:<port>/oauth` the redirect parameters
-/// are returned to the caller.
-class OAuthLoopbackServer {
-  const OAuthLoopbackServer({this.port = 8899, this.path = '/oauth'});
+/// redirects back to the loopback listener the redirect parameters are returned
+/// to the caller.
+class OAuthLoopbackServer implements OAuthCallbackServer {
+  const OAuthLoopbackServer();
 
-  final int port;
-  final String path;
+  static const int _defaultPort = 8899;
+  static const String _defaultPath = '/oauth';
 
-  Future<OAuthCallback?> captureCallback(Uri authorizationUri) async {
+  @override
+  Future<OAuthCallback?> captureCallback(
+    Uri authorizationUri,
+    OAuthClientConfig config,
+  ) async {
+    final redirect = Uri.tryParse(config.redirectUri);
+    final port = redirect?.port ?? _defaultPort;
+    final path = redirect?.path ?? _defaultPath;
+
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
     final completer = Completer<OAuthCallback?>();
 
     server.listen((request) async {
       if (request.uri.path == path) {
-        final callback = OAuthCallback.fromDropboxUri(request.uri);
+        final callback = OAuthCallback.fromUri(
+          request.uri,
+          codeParameterNames: config.callbackCodeParameters,
+        );
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType.html;
         request.response.write(

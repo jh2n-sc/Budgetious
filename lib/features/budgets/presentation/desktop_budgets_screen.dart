@@ -1,7 +1,7 @@
 import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/widgets/app_dialog.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
-import 'package:budgetious/core/widgets/app_text_field.dart';
+import 'package:budgetious/core/widgets/amount_prompt_form.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:budgetious/core/widgets/desktop/adaptive_modal.dart';
 import 'package:budgetious/core/widgets/desktop/desktop_empty_state.dart';
@@ -181,16 +181,15 @@ class DesktopBudgetsScreen extends ConsumerWidget {
     DateTime month,
     double currentAmount,
   ) async {
-    final amount = await showAdaptiveFormModal<double>(
+    final amount = await showAmountPromptModal(
       context: context,
-      builder: (dialogContext) => _AmountDialog(
-        title: 'Monthly goal',
-        label: 'Goal amount',
-        submitLabel: 'Save',
-        initialAmount: currentAmount > 0 ? currentAmount : null,
-        onCancel: () => Navigator.of(dialogContext).pop(),
-        onSubmit: (value) => Navigator.of(dialogContext).pop(value),
-      ),
+      title: 'Monthly goal',
+      label: 'Goal amount',
+      submitLabel: 'Save',
+      initialAmount: currentAmount > 0 ? currentAmount : null,
+      onClear: currentAmount > 0
+          ? () => ref.read(goalControllerProvider).setGoal(month, 0)
+          : null,
     );
     if (amount == null || !context.mounted) {
       return;
@@ -203,15 +202,11 @@ class DesktopBudgetsScreen extends ConsumerWidget {
     WidgetRef ref,
     Budget budget,
   ) async {
-    final amount = await showAdaptiveFormModal<double>(
+    final amount = await showAmountPromptModal(
       context: context,
-      builder: (dialogContext) => _AmountDialog(
-        title: 'Add money to "${budget.name}"',
-        label: 'Amount to add',
-        submitLabel: 'Add',
-        onCancel: () => Navigator.of(dialogContext).pop(),
-        onSubmit: (value) => Navigator.of(dialogContext).pop(value),
-      ),
+      title: 'Add money to "${budget.name}"',
+      label: 'Amount to add',
+      submitLabel: 'Add',
     );
     if (amount == null || amount <= 0) {
       return;
@@ -470,99 +465,6 @@ class _BudgetCardGrid extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Centered modal prompt for a single amount ("add money" and the goal editor).
-class _AmountDialog extends StatefulWidget {
-  const _AmountDialog({
-    required this.title,
-    required this.label,
-    required this.submitLabel,
-    required this.onCancel,
-    required this.onSubmit,
-    this.initialAmount,
-  });
-
-  final String title;
-  final String label;
-  final String submitLabel;
-  final double? initialAmount;
-  final VoidCallback onCancel;
-  final ValueChanged<double> onSubmit;
-
-  @override
-  State<_AmountDialog> createState() => _AmountDialogState();
-}
-
-class _AmountDialogState extends State<_AmountDialog> {
-  late final TextEditingController _controller;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    final initial = widget.initialAmount;
-    _controller = TextEditingController(
-      text: initial == null ? '' : initial.toStringAsFixed(2),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final parsed = double.tryParse(_controller.text.trim());
-    if (parsed == null) {
-      setState(() => _error = 'Enter a valid amount.');
-      return;
-    }
-    widget.onSubmit(parsed);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 16),
-        AppTextField(
-          label: widget.label,
-          controller: _controller,
-          hintText: '0.00',
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          errorText: _error,
-          onChanged: (_) {
-            if (_error != null) {
-              setState(() => _error = null);
-            }
-          },
-        ),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: TextButton(
-                onPressed: widget.onCancel,
-                child: const Text('Cancel'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton(
-                onPressed: _submit,
-                child: Text(widget.submitLabel),
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }

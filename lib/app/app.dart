@@ -76,22 +76,28 @@ class BudgetiousApp extends ConsumerWidget {
       media.size.height / uiScale,
     );
 
-    return Transform.scale(
-      scale: uiScale,
+    return Align(
       alignment: Alignment.topLeft,
-      child: SizedBox(
-        width: scaledSize.width,
-        height: scaledSize.height,
-        child: MediaQuery(
-          data: media.copyWith(
-            size: scaledSize,
-            devicePixelRatio: media.devicePixelRatio * uiScale,
-            padding: media.padding / uiScale,
-            viewInsets: media.viewInsets / uiScale,
-            viewPadding: media.viewPadding / uiScale,
-            textScaler: media.textScaler.clamp(maxScaleFactor: 1.2),
+      child: Transform.scale(
+        scale: uiScale,
+        alignment: Alignment.topLeft,
+        child: OverflowBox(
+          alignment: Alignment.topLeft,
+          minWidth: scaledSize.width,
+          maxWidth: scaledSize.width,
+          minHeight: scaledSize.height,
+          maxHeight: scaledSize.height,
+          child: MediaQuery(
+            data: media.copyWith(
+              size: scaledSize,
+              devicePixelRatio: media.devicePixelRatio * uiScale,
+              padding: media.padding / uiScale,
+              viewInsets: media.viewInsets / uiScale,
+              viewPadding: media.viewPadding / uiScale,
+              textScaler: media.textScaler.clamp(maxScaleFactor: 1.2),
+            ),
+            child: content,
           ),
-          child: content,
         ),
       ),
     );

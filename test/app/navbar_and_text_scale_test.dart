@@ -186,6 +186,14 @@ void main() {
     expect(size.width, moreOrLessEquals(1000 / 1.25));
     expect(size.height, moreOrLessEquals(800 / 1.25));
 
+    // Confirm the Scaffold actually lays out at the shrunk logical size (not
+    // forced to the unscaled 1000x800 tight window constraints).
+    final scaffoldBox = tester.renderObject<RenderBox>(
+      find.byType(Scaffold).first,
+    );
+    expect(scaffoldBox.size.width, moreOrLessEquals(1000 / 1.25));
+    expect(scaffoldBox.size.height, moreOrLessEquals(800 / 1.25));
+
     // The zoom is painted back up, so content fills the real window again.
     final scale = tester.widget<Transform>(
       find

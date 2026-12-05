@@ -1,5 +1,6 @@
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/features/settings/domain/app_settings.dart';
 
 import '../data/remote_csv_store.dart';
 import '../data/sync_bundle_codec.dart';
@@ -22,6 +23,7 @@ class SyncRunResult {
     required this.conflicts,
     required this.remoteUnchanged,
     this.backupWarning,
+    this.mergedSettings,
   });
 
   /// Resulting local row count per CSV file name.
@@ -36,6 +38,10 @@ class SyncRunResult {
 
   /// Set when the pre-sync snapshot failed; the sync still ran.
   final String? backupWarning;
+
+  /// The synced preferences the bundle ended up carrying, or `null` when the
+  /// caller passed no local settings.
+  final SyncedSettings? mergedSettings;
 
   int get totalRows => mergedRows.values.fold(0, (sum, rows) => sum + rows);
 }
@@ -130,11 +136,19 @@ class SyncOrchestrator {
   /// The single `.zip` bundle is preferred. When it does not exist remotely
   /// yet, the legacy per-file CSVs are pulled once so existing cloud users
   /// migrate seamlessly: the merged result is written back as a bundle.
+  ///
+  /// [localSettings] is merged with the settings the remote manifest carries
+  /// and the winner is written back into the uploaded manifest, so synced
+  /// preferences follow the same last-write-wins rule as the rows.
+  /// [onSettingsMerged] is called only when that merge changed something, so a
+  /// caller can persist the adopted values without a write on every sync.
   Future<SyncRunResult> syncWith(
     RemoteCsvStore remote, {
     String targetKey = '',
     PreSyncBackup? backup,
     String bundleFileName = SyncBundleCodec.bundleFileName,
+    SyncedSettings? localSettings,
+    Future<void> Function(SyncedSettings settings)? onSettingsMerged,
   }) async {
     final backupWarning = await backup?.call();
 
@@ -146,13 +160,18 @@ class SyncOrchestrator {
     );
 
     final Map<String, List<Map<String, String>>> remoteTables;
+    SyncedSettings? remoteSettings;
     if (remoteUnchanged) {
       remoteTables = const <String, List<Map<String, String>>>{};
     } else {
       final download = await remote.downloadBundle(bundleFileName);
-      remoteTables = download == null
-          ? await _downloadLegacyTables(remote)
-          : _codec.decode(download.bytes).tables;
+      if (download == null) {
+        remoteTables = await _downloadLegacyTables(remote);
+      } else {
+        final decodedBundle = _codec.decode(download.bytes);
+        remoteTables = decodedBundle.tables;
+        remoteSettings = decodedBundle.settings;
+      }
     }
 
     final merged = await _mergeTables(
@@ -161,9 +180,20 @@ class SyncOrchestrator {
       conflicts: conflicts,
     );
 
+    SyncedSettings? mergedSettings;
+    if (localSettings != null) {
+      mergedSettings = _engine.mergeSyncedSettings(
+        local: localSettings,
+        remote: remoteSettings,
+      );
+      if (mergedSettings != localSettings) {
+        await onSettingsMerged?.call(mergedSettings);
+      }
+    }
+
     final metadata = await remote.uploadBundle(
       bundleFileName,
-      _codec.encode(tables: merged),
+      _codec.encode(tables: merged, settings: mergedSettings),
     );
     _fingerprint.record(targetKey, metadata);
 
@@ -174,6 +204,7 @@ class SyncOrchestrator {
       conflicts: conflicts,
       remoteUnchanged: remoteUnchanged,
       backupWarning: backupWarning,
+      mergedSettings: mergedSettings,
     );
   }
 

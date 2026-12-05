@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/sync/data/remote_csv_store.dart';
 import 'package:budgetious/features/sync/data/sync_bundle_codec.dart';
 import 'package:budgetious/features/sync/data/sync_tables.dart';
@@ -38,8 +41,11 @@ class _FakeRemoteStore implements RemoteCsvStore {
   final List<String> legacyDownloads = <String>[];
 
   /// Seeds the bundle as if a second device had uploaded [tables].
-  void seedBundle(Map<String, CsvTable> tables) {
-    bundle = const SyncBundleCodec().encode(tables: tables);
+  void seedBundle(
+    Map<String, CsvTable> tables, {
+    SyncedSettings? settings,
+  }) {
+    bundle = const SyncBundleCodec().encode(tables: tables, settings: settings);
     metadata = const RemoteBundleMetadata(
       revision: 'remote-rev',
       contentHash: 'remote-hash',
@@ -49,6 +55,21 @@ class _FakeRemoteStore implements RemoteCsvStore {
   /// The tables in the bundle this store last received.
   Map<String, List<Map<String, String>>> get uploadedTables =>
       const SyncBundleCodec().decode(bundle!).tables;
+
+  /// The synced settings in the bundle this store last received.
+  SyncedSettings? get uploadedSettings =>
+      const SyncBundleCodec().decode(bundle!).settings;
+
+  /// The raw `manifest.json` of the bundle this store last received.
+  Map<String, dynamic> get uploadedManifest {
+    final archive = ZipDecoder().decodeBytes(bundle!);
+    final manifest = archive.findFile(SyncBundleCodec.manifestFileName)!;
+    final content = manifest.content;
+    final bytes = content is Uint8List
+        ? content
+        : Uint8List.fromList(content as List<int>);
+    return jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+  }
 
   @override
   Future<List<Map<String, String>>> download(String fileName) async {
@@ -408,6 +429,146 @@ void main() {
 
     expect(result.backupWarning, 'Local backup failed: disk full.');
     expect(await readTable('budgets.csv'), hasLength(1));
+  });
+
+  group('synced settings', () {
+    final table = (
+      headers: CsvSchema.budgetColumns,
+      rows: [
+        {
+          'id': 'b1',
+          'name': 'Remote',
+          'updatedAt': '2020-01-02T00:00:00.000Z',
+        },
+      ],
+    );
+
+    test('embeds localSettings into the uploaded manifest', () async {
+      final localSettings = SyncedSettings(
+        currencyCode: 'EUR',
+        monthStartDay: 5,
+        updatedAt: DateTime.utc(2026, 1, 1),
+      );
+
+      final result = await buildOrchestrator().syncWith(
+        remote,
+        localSettings: localSettings,
+      );
+
+      expect(result.mergedSettings, localSettings);
+      expect(remote.uploadedSettings, localSettings);
+      expect(
+        remote.uploadedManifest['settings'],
+        localSettings.toJson(),
+        reason: 'the manifest carries the synced preferences',
+      );
+    });
+
+    test('adopts newer remote settings, reports them and uploads them',
+        () async {
+      remote.seedBundle(
+        {'budgets.csv': table},
+        settings: SyncedSettings(
+          currencyCode: 'PHP',
+          monthStartDay: 15,
+          updatedAt: DateTime.utc(2026, 1, 2),
+        ),
+      );
+      final localSettings = SyncedSettings(
+        currencyCode: 'EUR',
+        monthStartDay: 5,
+        updatedAt: DateTime.utc(2026, 1, 1),
+      );
+
+      final merged = <SyncedSettings>[];
+      final result = await buildOrchestrator().syncWith(
+        remote,
+        localSettings: localSettings,
+        onSettingsMerged: (settings) async => merged.add(settings),
+      );
+
+      expect(merged, hasLength(1), reason: 'the caller adopts the merge');
+      expect(merged.single.currencyCode, 'PHP');
+      expect(merged.single.monthStartDay, 15);
+      expect(result.mergedSettings?.currencyCode, 'PHP');
+      expect(result.mergedSettings?.monthStartDay, 15);
+      expect(remote.uploadedSettings?.currencyCode, 'PHP');
+      expect(
+        remote.uploadedManifest['settings']['currencyCode'],
+        'PHP',
+        reason: 'the next device must see the merged values',
+      );
+    });
+
+    test('keeps newer local settings without reporting a merge', () async {
+      remote.seedBundle(
+        {'budgets.csv': table},
+        settings: SyncedSettings(
+          currencyCode: 'PHP',
+          monthStartDay: 15,
+          updatedAt: DateTime.utc(2026, 1, 2),
+        ),
+      );
+      final localSettings = SyncedSettings(
+        currencyCode: 'EUR',
+        monthStartDay: 5,
+        updatedAt: DateTime.utc(2026, 3, 1),
+      );
+
+      var merges = 0;
+      final result = await buildOrchestrator().syncWith(
+        remote,
+        localSettings: localSettings,
+        onSettingsMerged: (_) async => merges++,
+      );
+
+      expect(merges, 0);
+      expect(result.mergedSettings, localSettings);
+      expect(remote.uploadedSettings, localSettings);
+    });
+
+    test('keeps local settings when the remote manifest has none', () async {
+      // A bundle written by a build that did not sync settings yet.
+      remote.seedBundle({'budgets.csv': table});
+      final localSettings = SyncedSettings(
+        currencyCode: 'EUR',
+        monthStartDay: 5,
+        updatedAt: DateTime.utc(2026, 1, 1),
+      );
+
+      var merges = 0;
+      final result = await buildOrchestrator().syncWith(
+        remote,
+        localSettings: localSettings,
+        onSettingsMerged: (_) async => merges++,
+      );
+
+      expect(merges, 0);
+      expect(result.mergedSettings, localSettings);
+      expect(remote.uploadedSettings, localSettings);
+    });
+
+    test('uploads local settings even when the remote is unchanged', () async {
+      remote.seedBundle({'budgets.csv': table});
+      final localSettings = SyncedSettings(
+        currencyCode: 'EUR',
+        monthStartDay: 5,
+        updatedAt: DateTime.utc(2026, 1, 1),
+      );
+      final orchestrator = buildOrchestrator();
+
+      await orchestrator.syncWith(remote, localSettings: localSettings);
+      remote.bundleUploads = 0;
+
+      final result = await orchestrator.syncWith(
+        remote,
+        localSettings: localSettings,
+      );
+
+      expect(result.remoteUnchanged, isTrue);
+      expect(remote.bundleUploads, 1);
+      expect(remote.uploadedSettings, localSettings);
+    });
   });
 
   group('mergeBundle', () {

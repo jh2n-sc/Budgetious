@@ -9,6 +9,7 @@ import '../features/expenses/presentation/widgets/add_expense_fab.dart';
 import '../features/home/presentation/providers.dart';
 import '../features/savings/presentation/providers.dart';
 import '../features/settings/presentation/desktop_settings_screen.dart';
+import '../features/settings/presentation/providers.dart';
 import '../features/sync/domain/cloud_provider.dart';
 import '../features/sync/domain/sync_status.dart';
 import '../features/sync/presentation/providers.dart';
@@ -66,9 +67,9 @@ class DesktopShell extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
 
   void _goBranch(int index) => navigationShell.goBranch(
-        index,
-        initialLocation: index == navigationShell.currentIndex,
-      );
+    index,
+    initialLocation: index == navigationShell.currentIndex,
+  );
 
   /// Invalidates the local list providers and kicks a non-blocking sync check,
   /// matching `F5` / `Ctrl+R` in DESKTOP.md section 5.3.
@@ -110,6 +111,25 @@ class DesktopShell extends ConsumerWidget {
             _refresh(ref),
         const SingleActivator(LogicalKeyboardKey.keyB, control: true):
             toggleSidebar,
+        // Ctrl+= / Ctrl+- / Ctrl+0 zoom the UI (DESKTOP.md section 5.3).
+        const SingleActivator(LogicalKeyboardKey.equal, control: true): () =>
+            ref.read(settingsControllerProvider.notifier).zoomIn(),
+        const SingleActivator(
+          LogicalKeyboardKey.numpadAdd,
+          control: true,
+        ): () =>
+            ref.read(settingsControllerProvider.notifier).zoomIn(),
+        const SingleActivator(LogicalKeyboardKey.minus, control: true): () =>
+            ref.read(settingsControllerProvider.notifier).zoomOut(),
+        const SingleActivator(
+          LogicalKeyboardKey.numpadSubtract,
+          control: true,
+        ): () =>
+            ref.read(settingsControllerProvider.notifier).zoomOut(),
+        const SingleActivator(LogicalKeyboardKey.digit0, control: true): () =>
+            ref.read(settingsControllerProvider.notifier).resetZoom(),
+        const SingleActivator(LogicalKeyboardKey.numpad0, control: true): () =>
+            ref.read(settingsControllerProvider.notifier).resetZoom(),
       },
       child: Focus(
         autofocus: true,
@@ -141,9 +161,9 @@ class DesktopSidebar extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
 
   void _goBranch(int index) => navigationShell.goBranch(
-        index,
-        initialLocation: index == navigationShell.currentIndex,
-      );
+    index,
+    initialLocation: index == navigationShell.currentIndex,
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -282,23 +302,24 @@ class _SyncStatusPill extends ConsumerWidget {
     final tokens = DesktopSurfaceTokens.of(context);
     final selected = ref.watch(selectedCloudProviderProvider);
     final syncStatus = ref.watch(syncControllerProvider).status;
-    final googleConnected = ref
-            .watch(cloudConnectionProvider(CloudProvider.googleDrive))
-            .valueOrNull ??
-        false;
-    final dropboxConnected =
-        ref.watch(cloudConnectionProvider(CloudProvider.dropbox)).valueOrNull ??
-            false;
+    final connected = <CloudProvider, bool>{
+      for (final provider in CloudProvider.values)
+        provider:
+            ref.watch(cloudConnectionProvider(provider)).valueOrNull ?? false,
+    };
 
+    // Prefer the selected provider when it is connected, otherwise fall back
+    // to the first connected one in [CloudProvider.values] order.
     CloudProvider? active;
-    if (selected == CloudProvider.googleDrive && googleConnected) {
+    if (connected[selected] ?? false) {
       active = selected;
-    } else if (selected == CloudProvider.dropbox && dropboxConnected) {
-      active = selected;
-    } else if (googleConnected) {
-      active = CloudProvider.googleDrive;
-    } else if (dropboxConnected) {
-      active = CloudProvider.dropbox;
+    } else {
+      for (final provider in CloudProvider.values) {
+        if (connected[provider] ?? false) {
+          active = provider;
+          break;
+        }
+      }
     }
 
     final (String providerLabel, String statusLabel, IconData icon) = switch ((
@@ -306,35 +327,44 @@ class _SyncStatusPill extends ConsumerWidget {
       syncStatus,
     )) {
       (null, _) => (
-          'Local CSV',
-          'Offline · Local storage',
-          Icons.folder_outlined,
-        ),
-      (final provider?, SyncStatus.syncing) => (
-          provider.label,
-          'Syncing…',
-          Icons.sync,
-        ),
-      (final provider?, SyncStatus.synced) => (
-          provider.label,
-          'Synced',
-          Icons.cloud_done_outlined,
-        ),
-      (final provider?, SyncStatus.error) => (
-          provider.label,
-          'Sync error',
-          Icons.error_outline,
-        ),
-      (final provider?, SyncStatus.offline) => (
-          provider.label,
-          'Offline',
-          Icons.cloud_off_outlined,
-        ),
-      (final provider?, SyncStatus.idle) => (
-          provider.label,
-          'Ready to sync',
-          Icons.cloud_queue,
-        ),
+        'Local CSV',
+        'Offline · Local storage',
+        Icons.folder_outlined,
+      ),
+      (final CloudProvider provider, SyncStatus.syncing) => (
+        provider.label,
+        'Syncing…',
+        Icons.sync,
+      ),
+      (final CloudProvider provider, SyncStatus.synced)
+          when provider == CloudProvider.localFolder =>
+        (provider.label, 'Synced', Icons.check_circle_outline),
+      (final CloudProvider provider, SyncStatus.error) => (
+        provider.label,
+        'Sync error',
+        Icons.error_outline,
+      ),
+      (final CloudProvider provider, SyncStatus.offline)
+          when provider == CloudProvider.localFolder =>
+        (provider.label, 'Offline', Icons.folder_off_outlined),
+      (final CloudProvider provider, SyncStatus.idle)
+          when provider == CloudProvider.localFolder =>
+        (provider.label, 'Ready to sync', Icons.folder_copy_outlined),
+      (final CloudProvider provider, SyncStatus.synced) => (
+        provider.label,
+        'Synced',
+        Icons.cloud_done_outlined,
+      ),
+      (final CloudProvider provider, SyncStatus.offline) => (
+        provider.label,
+        'Offline',
+        Icons.cloud_off_outlined,
+      ),
+      (final CloudProvider provider, SyncStatus.idle) => (
+        provider.label,
+        'Ready to sync',
+        Icons.cloud_queue,
+      ),
     };
 
     void onTap() {
@@ -460,8 +490,9 @@ class _DesktopNavItem extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = DesktopSurfaceTokens.of(context);
-    final foreground =
-        selected ? tokens.navActiveForeground : scheme.onSurfaceVariant;
+    final foreground = selected
+        ? tokens.navActiveForeground
+        : scheme.onSurfaceVariant;
 
     if (iconOnly) {
       return Padding(
@@ -475,8 +506,9 @@ class _DesktopNavItem extends StatelessWidget {
             child: Center(
               child: Material(
                 key: ValueKey('desktop-nav-$index'),
-                color:
-                    selected ? tokens.navActiveBackground : Colors.transparent,
+                color: selected
+                    ? tokens.navActiveBackground
+                    : Colors.transparent,
                 borderRadius: BorderRadius.circular(24),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
@@ -536,8 +568,9 @@ class _DesktopNavItem extends StatelessWidget {
                         item.label,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: foreground,
-                          fontWeight:
-                              selected ? FontWeight.w600 : FontWeight.w500,
+                          fontWeight: selected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

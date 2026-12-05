@@ -8,14 +8,18 @@ import '../domain/cloud_provider.dart';
 /// `--dart-define` so they never live in source. The matching redirect URI must
 /// be registered in the provider's developer console.
 abstract final class OAuthConfig {
-  static const String googleClientId =
-      String.fromEnvironment('GOOGLE_CLIENT_ID');
-  static const String googleClientSecret =
-      String.fromEnvironment('GOOGLE_CLIENT_SECRET');
-  static const String dropboxClientId =
-      String.fromEnvironment('DROPBOX_CLIENT_ID');
-  static const String dropboxClientSecret =
-      String.fromEnvironment('DROPBOX_CLIENT_SECRET');
+  static const String googleClientId = String.fromEnvironment(
+    'GOOGLE_CLIENT_ID',
+  );
+  static const String googleClientSecret = String.fromEnvironment(
+    'GOOGLE_CLIENT_SECRET',
+  );
+  static const String dropboxClientId = String.fromEnvironment(
+    'DROPBOX_CLIENT_ID',
+  );
+  static const String dropboxClientSecret = String.fromEnvironment(
+    'DROPBOX_CLIENT_SECRET',
+  );
 
   static const String loopbackRedirectUri = 'http://localhost:8899/oauth';
   static const String mobileRedirectUri = 'budgetious://oauth';
@@ -40,10 +44,16 @@ abstract final class OAuthConfig {
   }
 
   static String redirectUriFor(CloudProvider provider) {
+    if (!provider.isOAuth) {
+      throw UnsupportedError('Local folder sync does not use OAuth.');
+    }
     if (!_isMobile) {
       return loopbackRedirectUri;
     }
     return switch (provider) {
+      CloudProvider.localFolder => throw UnsupportedError(
+        'Local folder sync does not use OAuth.',
+      ),
       CloudProvider.googleDrive => googleMobileRedirectUri,
       CloudProvider.dropbox => mobileRedirectUri,
     };
@@ -52,23 +62,25 @@ abstract final class OAuthConfig {
   /// The OAuth client settings for [provider].
   static OAuthClientConfig forProvider(CloudProvider provider) {
     return switch (provider) {
+      CloudProvider.localFolder => throw UnsupportedError(
+        'Local folder sync does not use OAuth.',
+      ),
       CloudProvider.googleDrive => OAuthClientConfig(
-          clientId: googleClientId,
-          clientSecret: googleClientSecret.isEmpty ? null : googleClientSecret,
-          authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
-          tokenEndpoint: 'https://oauth2.googleapis.com/token',
-          scope: 'https://www.googleapis.com/auth/drive.appdata',
-          redirectUri: redirectUriFor(CloudProvider.googleDrive),
-        ),
+        clientId: googleClientId,
+        clientSecret: googleClientSecret.isEmpty ? null : googleClientSecret,
+        authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
+        tokenEndpoint: 'https://oauth2.googleapis.com/token',
+        scope: 'https://www.googleapis.com/auth/drive.appdata',
+        redirectUri: redirectUriFor(CloudProvider.googleDrive),
+      ),
       CloudProvider.dropbox => OAuthClientConfig(
-          clientId: dropboxClientId,
-          clientSecret:
-              dropboxClientSecret.isEmpty ? null : dropboxClientSecret,
-          authorizationEndpoint: 'https://www.dropbox.com/oauth2/authorize',
-          tokenEndpoint: 'https://api.dropboxapi.com/oauth2/token',
-          scope: 'files.content.read files.content.write',
-          redirectUri: redirectUriFor(CloudProvider.dropbox),
-        ),
+        clientId: dropboxClientId,
+        clientSecret: dropboxClientSecret.isEmpty ? null : dropboxClientSecret,
+        authorizationEndpoint: 'https://www.dropbox.com/oauth2/authorize',
+        tokenEndpoint: 'https://api.dropboxapi.com/oauth2/token',
+        scope: 'files.content.read files.content.write',
+        redirectUri: redirectUriFor(CloudProvider.dropbox),
+      ),
     };
   }
 }

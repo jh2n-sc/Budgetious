@@ -3,6 +3,9 @@ import 'package:budgetious/app/desktop_sidebar_state.dart';
 import 'package:budgetious/app/router.dart';
 import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/platform/app_layout_mode.dart';
+import 'package:budgetious/features/settings/data/settings_repository.dart';
+import 'package:budgetious/features/settings/domain/app_settings.dart';
+import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:budgetious/features/sync/domain/cloud_provider.dart';
 import 'package:budgetious/features/sync/presentation/providers.dart';
 import 'package:flutter/material.dart';
@@ -60,16 +63,23 @@ class _FakeSyncController extends SyncController {
   Future<void> syncOnStartup() async {}
 }
 
-Widget _app() {
+List<Override> _overrides({bool localFolderConnected = false}) {
+  return [
+    appLayoutModeProvider.overrideWithValue(AppLayoutMode.desktop),
+    cloudConnectionProvider(CloudProvider.googleDrive)
+        .overrideWith((ref) async => false),
+    cloudConnectionProvider(CloudProvider.dropbox)
+        .overrideWith((ref) async => false),
+    cloudConnectionProvider(CloudProvider.localFolder)
+        .overrideWith((ref) async => localFolderConnected),
+    settingsRepositoryProvider.overrideWithValue(SettingsRepository()),
+    syncControllerProvider.overrideWith(_FakeSyncController.new),
+  ];
+}
+
+Widget _app({bool localFolderConnected = false}) {
   return ProviderScope(
-    overrides: [
-      appLayoutModeProvider.overrideWithValue(AppLayoutMode.desktop),
-      cloudConnectionProvider(CloudProvider.googleDrive)
-          .overrideWith((ref) async => false),
-      cloudConnectionProvider(CloudProvider.dropbox)
-          .overrideWith((ref) async => false),
-      syncControllerProvider.overrideWith(_FakeSyncController.new),
-    ],
+    overrides: _overrides(localFolderConnected: localFolderConnected),
     child: MaterialApp.router(
       theme: AppTheme.light,
       routerConfig: _testRouter(),
@@ -84,12 +94,15 @@ Widget _app() {
 Future<void> _pumpShell(
   WidgetTester tester, {
   Size size = const Size(1280, 800),
+  bool localFolderConnected = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  await tester.pumpWidget(_app());
+  await tester.pumpWidget(
+    _app(localFolderConnected: localFolderConnected),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -288,6 +301,79 @@ void main() {
     await tester.pumpAndSettle();
     expect(_sidebarWidth(tester), kSidebarCollapsedWidth);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('collapsed pill reports a connected local folder', (
+    tester,
+  ) async {
+    await _pumpShell(tester, localFolderConnected: true);
+
+    await tester.tap(find.byKey(_toggleKey));
+    await tester.pumpAndSettle();
+
+    expect(_sidebarWidth(tester), kSidebarCollapsedWidth);
+    expect(find.byTooltip('Local Folder · Ready to sync'), findsOneWidget);
+    expect(find.byIcon(Icons.folder_copy_outlined), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  group('zoom shortcuts', () {
+    late ProviderContainer container;
+
+    Future<void> pumpWithContainer(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      container = ProviderContainer(overrides: _overrides());
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(
+            theme: AppTheme.light,
+            routerConfig: _testRouter(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pressWithControl(
+      WidgetTester tester,
+      LogicalKeyboardKey key,
+    ) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+      await tester.pumpAndSettle();
+    }
+
+    double uiScale() => container.read(settingsControllerProvider).uiScale;
+
+    testWidgets('Ctrl+= and Ctrl+- step the uiScale up and down', (
+      tester,
+    ) async {
+      await pumpWithContainer(tester);
+      expect(uiScale(), defaultUiScale);
+
+      await pressWithControl(tester, LogicalKeyboardKey.equal);
+      final zoomedIn = uiScale();
+      expect(zoomedIn, greaterThan(defaultUiScale));
+
+      await pressWithControl(tester, LogicalKeyboardKey.minus);
+      expect(uiScale(), lessThan(zoomedIn));
+    });
+
+    testWidgets('Ctrl+0 restores the neutral uiScale', (tester) async {
+      await pumpWithContainer(tester);
+      await pressWithControl(tester, LogicalKeyboardKey.minus);
+      expect(uiScale(), isNot(defaultUiScale));
+
+      await pressWithControl(tester, LogicalKeyboardKey.digit0);
+      expect(uiScale(), defaultUiScale);
+    });
   });
 
   testWidgets('resolveSidebarCollapsed prefers the user choice', (

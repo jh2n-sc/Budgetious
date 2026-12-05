@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
+import 'package:budgetious/core/platform/directory_picker.dart';
 import 'package:budgetious/core/secure_storage/secure_token_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
 import 'package:budgetious/features/budgets/data/budget_repository.dart';
@@ -27,6 +28,7 @@ import 'package:budgetious/features/savings/presentation/providers.dart'
         savingsPotsProvider,
         savingsTransactionsProvider;
 import 'package:budgetious/features/settings/data/backup_service.dart';
+import 'package:budgetious/features/settings/data/settings_repository.dart';
 import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:budgetious/features/sync/data/remote_csv_store.dart';
@@ -38,6 +40,7 @@ import 'package:budgetious/features/sync/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class MockCsvStore extends Mock implements CsvStore {}
 
@@ -48,6 +51,8 @@ class MockSecureTokenStore extends Mock implements SecureTokenStore {}
 class MockRemoteCsvStore extends Mock implements RemoteCsvStore {}
 
 class MockBackupService extends Mock implements BackupService {}
+
+class MockDirectoryPicker extends Mock implements DirectoryPicker {}
 
 /// [StoragePaths] backed by a temp directory instead of `path_provider`.
 class _TempStoragePaths extends StoragePaths {
@@ -474,6 +479,260 @@ void main() {
     expect(written.keys, contains('budget_credits.csv'));
     expect(written.keys.length, 9);
     expect(written.keys, contains(deletedRecordsFileName));
+  });
+
+  group('local folder sync', () {
+    late Directory root;
+    late Directory syncDir;
+    late Directory dataDir;
+    late _TempStoragePaths tempPaths;
+    late CsvStore realStore;
+    late MockDirectoryPicker picker;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      root = await Directory.systemTemp.createTemp('local_folder_sync_');
+      syncDir = Directory('${root.path}/remote')..createSync();
+      dataDir = Directory('${root.path}/data')..createSync();
+      tempPaths = _TempStoragePaths(dataDir);
+      realStore = CsvStore();
+      picker = MockDirectoryPicker();
+    });
+
+    tearDown(() async {
+      if (await root.exists()) {
+        await root.delete(recursive: true);
+      }
+    });
+
+    /// A container with the *real* `LocalFolderSyncStore`, settings controller
+    /// and CSV store, so the folder round-trip is exercised end to end.
+    ProviderContainer buildLocalContainer() {
+      return ProviderContainer(
+        overrides: [
+          csvStoreProvider.overrideWithValue(realStore),
+          storagePathsProvider.overrideWithValue(tempPaths),
+          secureTokenStoreProvider.overrideWithValue(tokenStore),
+          backupServiceProvider.overrideWithValue(backupService),
+          settingsRepositoryProvider.overrideWithValue(SettingsRepository()),
+          directoryPickerProvider.overrideWithValue(picker),
+        ],
+      );
+    }
+
+    void stubPicker(String? path) {
+      when(
+        () => picker.pickDirectory(
+          dialogTitle: any(named: 'dialogTitle'),
+          initialDirectory: any(named: 'initialDirectory'),
+        ),
+      ).thenAnswer((_) async => path);
+    }
+
+    File bundleFile() =>
+        File('${syncDir.path}/${SyncBundleCodec.bundleFileName}');
+
+    test('syncNow merges into the picked folder without any OAuth token',
+        () async {
+      // No stored token at all: a local folder must not need one.
+      when(() => tokenStore.readToken(any())).thenAnswer((_) async => null);
+
+      await realStore.writeAll(
+        File('${dataDir.path}/budgets.csv'),
+        CsvSchema.budgetColumns,
+        [
+          {
+            'id': 'b1',
+            'name': 'Local',
+            'updatedAt': '2020-01-02T00:00:00.000Z',
+          },
+        ],
+      );
+      final remoteBytes = const SyncBundleCodec().encode(
+        tables: {
+          'budgets.csv': (
+            headers: CsvSchema.budgetColumns,
+            rows: [
+              {
+                'id': 'b2',
+                'name': 'Remote',
+                'updatedAt': '2020-01-03T00:00:00.000Z',
+              },
+            ],
+          ),
+        },
+      );
+      await bundleFile().writeAsBytes(remoteBytes);
+
+      final container = buildLocalContainer();
+      addTearDown(container.dispose);
+      await container
+          .read(settingsControllerProvider.notifier)
+          .setLocalSyncFolderPath(syncDir.path);
+      container.read(selectedCloudProviderProvider.notifier).state =
+          CloudProvider.localFolder;
+
+      await container.read(syncControllerProvider.notifier).syncNow();
+
+      final state = container.read(syncControllerProvider);
+      expect(state.status, SyncStatus.synced);
+      expect(
+        await realStore.readAll(File('${dataDir.path}/budgets.csv')),
+        hasLength(2),
+        reason: 'the remote row is merged into the local CSV',
+      );
+      verifyNever(() => tokenStore.readToken(any()));
+
+      final uploaded = const SyncBundleCodec().decode(
+        await bundleFile().readAsBytes(),
+      );
+      expect(
+        uploaded.tables['budgets.csv']!.map((row) => row['id']),
+        containsAll(<String>['b1', 'b2']),
+      );
+    });
+
+    test('syncNow without a folder stays offline with a hint', () async {
+      final container = buildLocalContainer();
+      addTearDown(container.dispose);
+      container.read(selectedCloudProviderProvider.notifier).state =
+          CloudProvider.localFolder;
+
+      await container.read(syncControllerProvider.notifier).syncNow();
+
+      final state = container.read(syncControllerProvider);
+      expect(state.status, SyncStatus.offline);
+      expect(state.message, 'Choose a local sync folder before syncing.');
+      expect(await bundleFile().exists(), isFalse);
+    });
+
+    test('connectLocalFolder persists the picked folder and selects it',
+        () async {
+      stubPicker(syncDir.path);
+      final container = buildLocalContainer();
+      addTearDown(container.dispose);
+
+      await container
+          .read(syncControllerProvider.notifier)
+          .connectLocalFolder();
+
+      final settings = container.read(settingsControllerProvider);
+      expect(settings.localSyncFolderPath, syncDir.path);
+      expect(settings.preferredSyncProviderId, CloudProvider.localFolder.id);
+      expect(
+        container.read(selectedCloudProviderProvider),
+        CloudProvider.localFolder,
+      );
+      expect(
+        container.read(syncControllerProvider).message,
+        'Connected to local folder.',
+      );
+      expect(
+        await container
+            .read(cloudConnectionProvider(CloudProvider.localFolder).future),
+        isTrue,
+      );
+      verify(
+        () => picker.pickDirectory(
+          dialogTitle: 'Choose sync folder',
+          initialDirectory: null,
+        ),
+      ).called(1);
+    });
+
+    test('connectLocalFolder does nothing when the picker is cancelled',
+        () async {
+      stubPicker(null);
+      final container = buildLocalContainer();
+      addTearDown(container.dispose);
+
+      await container
+          .read(syncControllerProvider.notifier)
+          .connectLocalFolder();
+
+      expect(
+        container.read(settingsControllerProvider).localSyncFolderPath,
+        isNull,
+      );
+      expect(
+        container.read(settingsControllerProvider).preferredSyncProviderId,
+        isNull,
+      );
+      expect(
+        container.read(selectedCloudProviderProvider),
+        CloudProvider.googleDrive,
+      );
+      expect(container.read(syncControllerProvider).message, isNull);
+      expect(container.read(syncControllerProvider).status, SyncStatus.idle);
+    });
+
+    test('connect() delegates to the local folder flow', () async {
+      stubPicker(syncDir.path);
+      final container = buildLocalContainer();
+      addTearDown(container.dispose);
+
+      await container
+          .read(syncControllerProvider.notifier)
+          .connect(CloudProvider.localFolder);
+
+      expect(
+        container.read(settingsControllerProvider).localSyncFolderPath,
+        syncDir.path,
+      );
+      expect(
+        container.read(selectedCloudProviderProvider),
+        CloudProvider.localFolder,
+      );
+    });
+
+    test('disconnectLocalFolder clears the folder without an error', () async {
+      final container = buildLocalContainer();
+      addTearDown(container.dispose);
+      await container
+          .read(settingsControllerProvider.notifier)
+          .setLocalSyncFolderPath(syncDir.path);
+      container.read(selectedCloudProviderProvider.notifier).state =
+          CloudProvider.localFolder;
+
+      await container
+          .read(syncControllerProvider.notifier)
+          .disconnectLocalFolder();
+
+      expect(
+        container.read(settingsControllerProvider).localSyncFolderPath,
+        isNull,
+      );
+      final state = container.read(syncControllerProvider);
+      expect(state.status, SyncStatus.idle);
+      expect(state.message, isNull);
+      expect(
+        await container
+            .read(cloudConnectionProvider(CloudProvider.localFolder).future),
+        isFalse,
+      );
+    });
+
+    test('syncOnStartup prefers the persisted local folder over a token',
+        () async {
+      // Google Drive would also be connected, yet the stored preference wins.
+      when(() => tokenStore.readToken(any()))
+          .thenAnswer((_) async => 'drive-token');
+
+      final container = buildLocalContainer();
+      addTearDown(container.dispose);
+      final settings = container.read(settingsControllerProvider.notifier);
+      await settings.setLocalSyncFolderPath(syncDir.path);
+      await settings.setPreferredSyncProviderId(CloudProvider.localFolder.id);
+
+      await container.read(syncControllerProvider.notifier).syncOnStartup();
+
+      expect(
+        container.read(selectedCloudProviderProvider),
+        CloudProvider.localFolder,
+      );
+      expect(container.read(syncControllerProvider).status, SyncStatus.synced);
+      expect(await bundleFile().exists(), isTrue);
+    });
   });
 
   group('sync tombstones', () {

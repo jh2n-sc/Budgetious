@@ -4,6 +4,9 @@ import 'package:budgetious/app/home_screen.dart';
 import 'package:budgetious/app/router.dart';
 import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/platform/app_layout_mode.dart';
+import 'package:budgetious/features/settings/data/settings_repository.dart';
+import 'package:budgetious/features/settings/domain/app_settings.dart';
+import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:budgetious/features/sync/domain/cloud_provider.dart';
 import 'package:budgetious/features/sync/presentation/providers.dart';
 import 'package:flutter/material.dart';
@@ -39,8 +42,9 @@ GoRouter _testRouter() {
   );
 }
 
-/// Pumps the desktop shell with both cloud providers disconnected unless
-/// [googleDriveConnected] / [dropboxConnected] say otherwise.
+/// Pumps the desktop shell with every sync target disconnected unless
+/// [googleDriveConnected] / [dropboxConnected] / [localFolderConnected] say
+/// otherwise.
 ///
 /// The window defaults to 1280x800 with an explicit *expanded* sidebar choice
 /// so these cases keep exercising the full-width rail; pass [collapsedChoice]
@@ -49,6 +53,7 @@ Future<void> _pumpShell(
   WidgetTester tester, {
   bool googleDriveConnected = false,
   bool dropboxConnected = false,
+  bool localFolderConnected = false,
   AppLayoutMode layoutMode = AppLayoutMode.desktop,
   ThemeData? theme,
   Size size = const Size(1280, 800),
@@ -71,6 +76,8 @@ Future<void> _pumpShell(
             .overrideWith((ref) async => googleDriveConnected),
         cloudConnectionProvider(CloudProvider.dropbox)
             .overrideWith((ref) async => dropboxConnected),
+        cloudConnectionProvider(CloudProvider.localFolder)
+            .overrideWith((ref) async => localFolderConnected),
         syncControllerProvider.overrideWith(_FakeSyncController.new),
       ],
       child: MaterialApp.router(
@@ -164,6 +171,27 @@ void main() {
     );
     expect(
       find.descendant(of: pill, matching: find.text('Ready to sync')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('sync pill labels a local folder target as Local Folder', (
+    tester,
+  ) async {
+    await _pumpShell(tester, localFolderConnected: true);
+
+    final pill = find.byKey(const ValueKey('desktop-sync-status-pill'));
+    expect(
+      find.descendant(of: pill, matching: find.text('Local Folder')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: pill, matching: find.text('Ready to sync')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+          of: pill, matching: find.byIcon(Icons.folder_copy_outlined)),
       findsOneWidget,
     );
   });
@@ -333,5 +361,79 @@ void main() {
     expect(find.byType(DesktopShell), findsOneWidget);
     expect(find.byType(DesktopSidebar), findsOneWidget);
     expect(find.byType(HomeScreen), findsNothing);
+  });
+
+  group('zoom shortcuts', () {
+    late ProviderContainer container;
+
+    Future<void> pumpWithContainer(WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        kSidebarCollapsedPreferenceKey: false,
+      });
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      container = ProviderContainer(
+        overrides: [
+          appLayoutModeProvider.overrideWithValue(AppLayoutMode.desktop),
+          cloudConnectionProvider(CloudProvider.googleDrive)
+              .overrideWith((ref) async => false),
+          cloudConnectionProvider(CloudProvider.dropbox)
+              .overrideWith((ref) async => false),
+          cloudConnectionProvider(CloudProvider.localFolder)
+              .overrideWith((ref) async => false),
+          settingsRepositoryProvider.overrideWithValue(SettingsRepository()),
+          syncControllerProvider.overrideWith(_FakeSyncController.new),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(
+            theme: AppTheme.light,
+            routerConfig: _testRouter(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pressWithControl(
+      WidgetTester tester,
+      LogicalKeyboardKey key,
+    ) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+      await tester.pumpAndSettle();
+    }
+
+    double uiScale() => container.read(settingsControllerProvider).uiScale;
+
+    testWidgets('Ctrl+= zooms in and Ctrl+- zooms back out', (tester) async {
+      await pumpWithContainer(tester);
+      expect(uiScale(), defaultUiScale);
+
+      await pressWithControl(tester, LogicalKeyboardKey.equal);
+      expect(uiScale(), greaterThan(defaultUiScale));
+
+      final zoomedIn = uiScale();
+      await pressWithControl(tester, LogicalKeyboardKey.minus);
+      expect(uiScale(), lessThan(zoomedIn));
+    });
+
+    testWidgets('Ctrl+0 resets the zoom to the neutral scale', (tester) async {
+      await pumpWithContainer(tester);
+
+      await pressWithControl(tester, LogicalKeyboardKey.equal);
+      await pressWithControl(tester, LogicalKeyboardKey.equal);
+      expect(uiScale(), isNot(defaultUiScale));
+
+      await pressWithControl(tester, LogicalKeyboardKey.digit0);
+      expect(uiScale(), defaultUiScale);
+    });
   });
 }

@@ -302,8 +302,11 @@ class SyncController extends Notifier<SyncState> {
 
     try {
       // The pre-sync snapshot decision reads backupBeforeSync, which is only
-      // correct once the stored preferences have been restored.
+      // correct once the stored preferences have been restored. The synced
+      // subset is read after that too, so a merge never uploads defaults the
+      // user has since changed.
       await ref.read(settingsControllerProvider.notifier).ensureLoaded();
+      final localSettings = ref.read(settingsControllerProvider).syncedSettings;
 
       final provider = ref.read(selectedCloudProviderProvider);
       final target = ref.read(syncTargetProvider(provider));
@@ -319,6 +322,12 @@ class SyncController extends Notifier<SyncState> {
             ref.read(remoteCsvStoreProvider),
             targetKey: provider.id,
             backup: _backupBeforeSync,
+            localSettings: localSettings,
+            // Only called when the merge actually changed something, so a
+            // repeat sync writes no preferences.
+            onSettingsMerged: (merged) => ref
+                .read(settingsControllerProvider.notifier)
+                .applySyncedSettings(merged),
           );
 
       // Merged rows were written back into the local CSVs; one revision bump
@@ -368,6 +377,9 @@ class SyncController extends Notifier<SyncState> {
       final snapshot = await ref.read(backupServiceProvider).createSnapshot(
             strategy: settings.backupStrategy,
             maxCount: settings.backupMaxCount,
+            // The currency and month start day travel with the data, so a
+            // restore brings the preferences back too.
+            settings: settings.syncedSettings,
           );
       if (snapshot != null) {
         // A new pre-sync snapshot should appear in Settings immediately.

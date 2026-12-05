@@ -39,6 +39,7 @@ import 'package:budgetious/features/sync/data/sync_tables.dart';
 import 'package:budgetious/features/sync/domain/cloud_provider.dart';
 import 'package:budgetious/features/sync/domain/sync_status.dart';
 import 'package:budgetious/features/sync/presentation/providers.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -137,6 +138,7 @@ void main() {
       () => backupService.createSnapshot(
         strategy: any(named: 'strategy'),
         maxCount: any(named: 'maxCount'),
+        settings: any(named: 'settings'),
       ),
     ).thenAnswer((_) async => null);
   });
@@ -178,6 +180,7 @@ void main() {
       () => backupService.createSnapshot(
         strategy: BackupStrategy.timestamped,
         maxCount: 3,
+        settings: any(named: 'settings'),
       ),
     ).called(1);
   });
@@ -194,6 +197,7 @@ void main() {
       () => backupService.createSnapshot(
         strategy: any(named: 'strategy'),
         maxCount: any(named: 'maxCount'),
+        settings: any(named: 'settings'),
       ),
     );
   });
@@ -203,6 +207,7 @@ void main() {
       () => backupService.createSnapshot(
         strategy: any(named: 'strategy'),
         maxCount: any(named: 'maxCount'),
+        settings: any(named: 'settings'),
       ),
     ).thenThrow(Exception('disk full'));
 
@@ -1017,6 +1022,218 @@ void main() {
     });
   });
 
+  // Currency and month start day travel with the bundle; everything else in
+  // [AppSettings] stays device-local and must survive a merge untouched.
+  group('synced settings', () {
+    late Directory tempDir;
+    late _TempStoragePaths tempPaths;
+    late CsvStore realStore;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('sync_settings_test_');
+      tempPaths = _TempStoragePaths(tempDir);
+      realStore = CsvStore();
+    });
+
+    tearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    void stubRemoteBundle({SyncedSettings? settings}) {
+      final bytes = const SyncBundleCodec().encode(
+        tables: const {},
+        settings: settings,
+      );
+      when(() => remoteStore.downloadBundle(SyncBundleCodec.bundleFileName))
+          .thenAnswer((_) async => RemoteBundleDownload(bytes: bytes));
+    }
+
+    /// The settings every upload carries, in upload order.
+    List<SyncedSettings?> captureUploads() {
+      final uploaded = <SyncedSettings?>[];
+      when(() => remoteStore.uploadBundle(any(), any()))
+          .thenAnswer((invocation) async {
+        final bytes = invocation.positionalArguments[1] as Uint8List;
+        uploaded.add(const SyncBundleCodec().decode(bytes).settings);
+        return const RemoteBundleMetadata(revision: 'rev');
+      });
+      return uploaded;
+    }
+
+    /// A container with the **real** [SettingsController] over a temp CSV
+    /// store, so a merge is both published and persisted through the fake
+    /// [SettingsRepository].
+    ProviderContainer buildSettingsContainer(
+      _DelayedSettingsRepository repository,
+    ) {
+      return ProviderContainer(
+        overrides: [
+          csvStoreProvider.overrideWithValue(realStore),
+          storagePathsProvider.overrideWithValue(tempPaths),
+          secureTokenStoreProvider.overrideWithValue(tokenStore),
+          remoteCsvStoreProvider.overrideWithValue(remoteStore),
+          backupServiceProvider.overrideWithValue(backupService),
+          settingsRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+    }
+
+    test('syncNow uploads currencyCode and monthStartDay in the manifest',
+        () async {
+      final uploads = captureUploads();
+      final container = buildSettingsContainer(
+        _DelayedSettingsRepository(
+          () async => const AppSettings(currencyCode: 'PHP', monthStartDay: 15),
+        ),
+      );
+      addTearDown(container.dispose);
+
+      await container.read(syncControllerProvider.notifier).syncNow();
+
+      expect(uploads, hasLength(1));
+      expect(uploads.single?.currencyCode, 'PHP');
+      expect(uploads.single?.monthStartDay, 15);
+    });
+
+    test('a fresh device adopts the remote synced settings', () async {
+      stubRemoteBundle(
+        settings: SyncedSettings(
+          currencyCode: 'PHP',
+          monthStartDay: 15,
+          updatedAt: DateTime.utc(2026, 1, 1),
+        ),
+      );
+      final uploads = captureUploads();
+      final repository = _DelayedSettingsRepository(
+        () async => const AppSettings(),
+      );
+      final container = buildSettingsContainer(repository);
+      addTearDown(container.dispose);
+
+      final before = container.read(settingsControllerProvider);
+      expect(before.currencyCode, 'USD');
+      expect(before.monthStartDay, 1);
+      expect(before.syncedSettingsUpdatedAt, isNull);
+
+      await container.read(syncControllerProvider.notifier).syncNow();
+
+      final adopted = container.read(settingsControllerProvider);
+      expect(adopted.currencyCode, 'PHP');
+      expect(adopted.monthStartDay, 15);
+      expect(adopted.syncedSettingsUpdatedAt, DateTime.utc(2026, 1, 1));
+      expect(repository.saved.last.currencyCode, 'PHP');
+      expect(repository.saved.last.monthStartDay, 15);
+      expect(
+        uploads.single?.currencyCode,
+        'PHP',
+        reason: 'the merge is uploaded, not the stale local value',
+      );
+    });
+
+    test('newer remote settings overwrite older local settings', () async {
+      stubRemoteBundle(
+        settings: SyncedSettings(
+          currencyCode: 'PHP',
+          monthStartDay: 15,
+          updatedAt: DateTime.utc(2026, 6, 1),
+        ),
+      );
+      final uploads = captureUploads();
+      final repository = _DelayedSettingsRepository(
+        () async => AppSettings(
+          currencyCode: 'EUR',
+          monthStartDay: 5,
+          syncedSettingsUpdatedAt: DateTime.utc(2026, 1, 1),
+        ),
+      );
+      final container = buildSettingsContainer(repository);
+      addTearDown(container.dispose);
+
+      await container.read(syncControllerProvider.notifier).syncNow();
+
+      final settings = container.read(settingsControllerProvider);
+      expect(settings.currencyCode, 'PHP');
+      expect(settings.monthStartDay, 15);
+      expect(repository.saved.last.currencyCode, 'PHP');
+      expect(uploads.single?.currencyCode, 'PHP');
+    });
+
+    test('newer local settings win and are uploaded', () async {
+      stubRemoteBundle(
+        settings: SyncedSettings(
+          currencyCode: 'PHP',
+          monthStartDay: 15,
+          updatedAt: DateTime.utc(2026, 1, 1),
+        ),
+      );
+      final uploads = captureUploads();
+      final localUpdatedAt = DateTime.utc(2026, 6, 1);
+      final repository = _DelayedSettingsRepository(
+        () async => AppSettings(
+          currencyCode: 'EUR',
+          monthStartDay: 5,
+          syncedSettingsUpdatedAt: localUpdatedAt,
+        ),
+      );
+      final container = buildSettingsContainer(repository);
+      addTearDown(container.dispose);
+
+      await container.read(syncControllerProvider.notifier).syncNow();
+
+      final settings = container.read(settingsControllerProvider);
+      expect(settings.currencyCode, 'EUR');
+      expect(settings.monthStartDay, 5);
+      expect(
+        repository.saved,
+        isEmpty,
+        reason: 'an unchanged local value is never re-persisted',
+      );
+      expect(uploads.single?.currencyCode, 'EUR');
+      expect(uploads.single?.monthStartDay, 5);
+      expect(uploads.single?.updatedAt, localUpdatedAt);
+    });
+
+    test('device-local settings are never overwritten by a sync', () async {
+      stubRemoteBundle(
+        settings: SyncedSettings(
+          currencyCode: 'PHP',
+          monthStartDay: 15,
+          updatedAt: DateTime.utc(2026, 6, 1),
+        ),
+      );
+      captureUploads();
+      final repository = _DelayedSettingsRepository(
+        () async => const AppSettings(
+          currencyCode: 'EUR',
+          monthStartDay: 5,
+          themeMode: ThemeMode.dark,
+          backupBeforeSync: false,
+          backupStrategy: BackupStrategy.single,
+          windowSizePreset: DesktopWindowSizePreset.large,
+        ),
+      );
+      final container = buildSettingsContainer(repository);
+      addTearDown(container.dispose);
+
+      await container.read(syncControllerProvider.notifier).syncNow();
+
+      final settings = container.read(settingsControllerProvider);
+      expect(settings.currencyCode, 'PHP', reason: 'synced fields do merge');
+      expect(settings.monthStartDay, 15);
+      expect(settings.themeMode, ThemeMode.dark);
+      expect(settings.backupBeforeSync, isFalse);
+      expect(settings.backupStrategy, BackupStrategy.single);
+      expect(settings.windowSizePreset, DesktopWindowSizePreset.large);
+
+      final saved = repository.saved.last;
+      expect(saved.themeMode, ThemeMode.dark);
+      expect(saved.backupBeforeSync, isFalse);
+      expect(saved.windowSizePreset, DesktopWindowSizePreset.large);
+    });
+  });
+
   // The real [SettingsController] returns its defaults from `build()` and
   // restores the persisted values asynchronously. A sync that starts before
   // that restore finishes therefore sees `backupBeforeSync == true` even when
@@ -1061,6 +1278,7 @@ void main() {
         () => backupService.createSnapshot(
           strategy: any(named: 'strategy'),
           maxCount: any(named: 'maxCount'),
+          settings: any(named: 'settings'),
         ),
       );
       expect(container.read(syncControllerProvider).status, SyncStatus.synced);
@@ -1087,6 +1305,7 @@ void main() {
           () => backupService.createSnapshot(
             strategy: any(named: 'strategy'),
             maxCount: any(named: 'maxCount'),
+            settings: any(named: 'settings'),
           ),
         );
         expect(
@@ -1122,6 +1341,7 @@ void main() {
         () => backupService.createSnapshot(
           strategy: BackupStrategy.single,
           maxCount: 1,
+          settings: any(named: 'settings'),
         ),
       ).called(1);
     });
@@ -1141,6 +1361,7 @@ void main() {
         () => backupService.createSnapshot(
           strategy: any(named: 'strategy'),
           maxCount: any(named: 'maxCount'),
+          settings: any(named: 'settings'),
         ),
       ).thenAnswer((invocation) async {
         snapshots.add((
@@ -1177,6 +1398,7 @@ void main() {
         () => backupService.createSnapshot(
           strategy: any(named: 'strategy'),
           maxCount: any(named: 'maxCount'),
+          settings: any(named: 'settings'),
         ),
       ).called(1);
       expect(

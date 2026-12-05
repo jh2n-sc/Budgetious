@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:budgetious/core/storage/storage_paths.dart';
@@ -380,6 +381,130 @@ void main() {
 
       await service.currentBackupsDir();
       expect(await Directory('${root.path}/not_yet').exists(), isFalse);
+    });
+  });
+
+  group('synced settings snapshot', () {
+    test('names the settings snapshot file settings.json', () {
+      expect(BackupService.settingsFileName, 'settings.json');
+    });
+
+    test('createSnapshot writes settings.json next to the CSVs', () async {
+      await writeCsv('budgets.csv', 'id,name\nb1,Food\n');
+      final service = BackupService(
+        storagePaths: _TempStoragePaths(root),
+        clock: () => DateTime.utc(2026, 5, 1, 12),
+      );
+
+      final snapshot = await service.createSnapshot(
+        strategy: BackupStrategy.timestamped,
+        maxCount: 5,
+        settings: SyncedSettings(
+          currencyCode: 'PHP',
+          monthStartDay: 20,
+          updatedAt: DateTime.utc(2026, 4, 1, 7),
+        ),
+      );
+
+      expect(snapshot, isNotNull);
+      final settingsFile = File(
+        '${snapshot!.directory.path}/${BackupService.settingsFileName}',
+      );
+      expect(await settingsFile.exists(), isTrue);
+
+      final decoded =
+          jsonDecode(await settingsFile.readAsString()) as Map<String, dynamic>;
+      expect(decoded['currencyCode'], 'PHP');
+      expect(decoded['monthStartDay'], 20);
+      expect(
+        decoded['updatedAt'],
+        DateTime.utc(2026, 4, 1, 7).toIso8601String(),
+      );
+      // The JSON file does not inflate the CSV file count.
+      expect(snapshot.fileCount, 1);
+      expect(await service.countSnapshotFiles(snapshot), 1);
+      expect((await service.listSnapshots()).single.fileCount, 1);
+    });
+
+    test('createSnapshot omits settings.json when settings are empty',
+        () async {
+      await writeCsv('budgets.csv', 'id,name\nb1,Food\n');
+      final service = BackupService(
+        storagePaths: _TempStoragePaths(root),
+        clock: () => DateTime.utc(2026, 5, 1, 12),
+      );
+
+      final snapshot = await service.createSnapshot(
+        strategy: BackupStrategy.timestamped,
+        maxCount: 5,
+        // Only a timestamp: nothing worth syncing, so no file is written.
+        settings: SyncedSettings(updatedAt: DateTime.utc(2026, 4, 1)),
+      );
+
+      expect(snapshot, isNotNull);
+      expect(
+        await File(
+          '${snapshot!.directory.path}/${BackupService.settingsFileName}',
+        ).exists(),
+        isFalse,
+      );
+      expect(snapshot.fileCount, 1);
+    });
+
+    test('createSnapshot omits settings.json when no settings are passed',
+        () async {
+      await writeCsv('budgets.csv', 'id,name\nb1,Food\n');
+      final service = BackupService(
+        storagePaths: _TempStoragePaths(root),
+        clock: () => DateTime.utc(2026, 5, 1, 12),
+      );
+
+      final snapshot = await service.createSnapshot(
+        strategy: BackupStrategy.timestamped,
+        maxCount: 5,
+      );
+
+      expect(snapshot, isNotNull);
+      expect(
+        await File(
+          '${snapshot!.directory.path}/${BackupService.settingsFileName}',
+        ).exists(),
+        isFalse,
+      );
+      expect(snapshot.fileCount, 1);
+    });
+
+    test('pruning keeps the newest snapshot with its settings file', () async {
+      await writeCsv('budgets.csv', 'id,name\nb1,Food\n');
+      var tick = DateTime.utc(2026, 5, 1, 8);
+      final service = BackupService(
+        storagePaths: _TempStoragePaths(root),
+        clock: () {
+          final now = tick;
+          tick = tick.add(const Duration(hours: 1));
+          return now;
+        },
+      );
+
+      for (var i = 0; i < 3; i++) {
+        await service.createSnapshot(
+          strategy: BackupStrategy.timestamped,
+          maxCount: 2,
+          settings: const SyncedSettings(currencyCode: 'EUR'),
+        );
+      }
+
+      final snapshots = await service.listSnapshots();
+      expect(snapshots, hasLength(2));
+      for (final snapshot in snapshots) {
+        expect(
+          await File(
+            '${snapshot.directory.path}/${BackupService.settingsFileName}',
+          ).exists(),
+          isTrue,
+        );
+        expect(snapshot.fileCount, 1);
+      }
     });
   });
 }

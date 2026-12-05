@@ -49,8 +49,15 @@ class SettingsController extends Notifier<AppSettings> {
     }
   }
 
+  /// Sets the display currency and stamps the synced-fields timestamp so the
+  /// change wins the next sync merge. Device-local setters never stamp.
   Future<void> setCurrencyCode(String currencyCode) {
-    return _update(state.copyWith(currencyCode: currencyCode));
+    return _update(
+      state.copyWith(
+        currencyCode: currencyCode,
+        syncedSettingsUpdatedAt: DateTime.now().toUtc(),
+      ),
+    );
   }
 
   Future<void> setThemeMode(ThemeMode themeMode) {
@@ -70,7 +77,35 @@ class SettingsController extends Notifier<AppSettings> {
   }
 
   Future<void> setMonthStartDay(int day) {
-    return _update(state.copyWith(monthStartDay: clampMonthStartDay(day)));
+    return _update(
+      state.copyWith(
+        monthStartDay: clampMonthStartDay(day),
+        syncedSettingsUpdatedAt: DateTime.now().toUtc(),
+      ),
+    );
+  }
+
+  /// Adopts the synced fields from a remote bundle.
+  ///
+  /// Unknown currencies and out-of-range month start days are dropped rather
+  /// than trusted, and a missing remote timestamp keeps the local one so a
+  /// stale manifest cannot rewind this device's merge position.
+  Future<void> applySyncedSettings(SyncedSettings incoming) {
+    final currency = incoming.currencyCode != null &&
+            supportedCurrencyCodes.contains(incoming.currencyCode)
+        ? incoming.currencyCode
+        : null;
+    final startDay = incoming.monthStartDay != null
+        ? clampMonthStartDay(incoming.monthStartDay!)
+        : null;
+    return _update(
+      state.copyWith(
+        currencyCode: currency,
+        monthStartDay: startDay,
+        syncedSettingsUpdatedAt:
+            incoming.updatedAt ?? state.syncedSettingsUpdatedAt,
+      ),
+    );
   }
 
   Future<void> setCustomBackupDir(String? path) {

@@ -343,4 +343,171 @@ void main() {
       expect(container.read(settingsControllerProvider), const AppSettings());
     },
   );
+
+  group('synced settings stamping', () {
+    Future<ProviderContainer> loadedContainer(
+      _FakeSettingsRepository repository,
+    ) async {
+      final container = ProviderContainer(
+        overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
+      );
+      addTearDown(container.dispose);
+      container.read(settingsControllerProvider);
+      await pumpEventQueue();
+      return container;
+    }
+
+    test('setCurrencyCode stamps the sync timestamp', () async {
+      final repository = _FakeSettingsRepository(const AppSettings());
+      final container = await loadedContainer(repository);
+      final before = DateTime.now().toUtc();
+
+      await container
+          .read(settingsControllerProvider.notifier)
+          .setCurrencyCode('EUR');
+
+      final after = DateTime.now().toUtc();
+      final stamp =
+          container.read(settingsControllerProvider).syncedSettingsUpdatedAt;
+      expect(stamp, isNotNull);
+      expect(stamp!.isUtc, isTrue);
+      expect(stamp.isBefore(before), isFalse);
+      expect(stamp.isAfter(after), isFalse);
+      expect(repository.stored.syncedSettingsUpdatedAt, stamp);
+    });
+
+    test('setMonthStartDay stamps the sync timestamp', () async {
+      final repository = _FakeSettingsRepository(const AppSettings());
+      final container = await loadedContainer(repository);
+      final before = DateTime.now().toUtc();
+
+      await container
+          .read(settingsControllerProvider.notifier)
+          .setMonthStartDay(15);
+
+      final after = DateTime.now().toUtc();
+      final state = container.read(settingsControllerProvider);
+      expect(state.monthStartDay, 15);
+      expect(state.syncedSettingsUpdatedAt, isNotNull);
+      expect(state.syncedSettingsUpdatedAt!.isBefore(before), isFalse);
+      expect(state.syncedSettingsUpdatedAt!.isAfter(after), isFalse);
+      expect(repository.stored, state);
+    });
+
+    test('device-local setters leave the sync timestamp untouched', () async {
+      final stamp = DateTime.utc(2026, 5, 1, 9);
+      final repository = _FakeSettingsRepository(
+        AppSettings(syncedSettingsUpdatedAt: stamp),
+      );
+      final container = await loadedContainer(repository);
+      expect(
+        container.read(settingsControllerProvider).syncedSettingsUpdatedAt,
+        stamp,
+      );
+
+      final controller = container.read(settingsControllerProvider.notifier);
+      await controller.setThemeMode(ThemeMode.dark);
+      await controller.setBackupBeforeSync(enabled: false);
+      await controller.setBackupStrategy(BackupStrategy.single);
+      await controller.setBackupMaxCount(20);
+      await controller.setCustomBackupDir('/tmp/backups');
+      await controller.setLocalSyncFolderPath('/tmp/sync');
+      await controller.setPreferredSyncProviderId('dropbox');
+      await controller.setUiScale(1.25);
+      await controller.setWindowSizePreset(DesktopWindowSizePreset.large);
+
+      final state = container.read(settingsControllerProvider);
+      expect(state.syncedSettingsUpdatedAt, stamp);
+      expect(repository.stored.syncedSettingsUpdatedAt, stamp);
+      // The device-local values really did change.
+      expect(state.themeMode, ThemeMode.dark);
+      expect(state.uiScale, 1.25);
+    });
+
+    test('applySyncedSettings adopts remote values and its timestamp',
+        () async {
+      final repository = _FakeSettingsRepository(const AppSettings());
+      final container = await loadedContainer(repository);
+      final stamp = DateTime.utc(2026, 6, 1, 8);
+
+      await container
+          .read(settingsControllerProvider.notifier)
+          .applySyncedSettings(
+            SyncedSettings(
+                currencyCode: 'GBP', monthStartDay: 25, updatedAt: stamp),
+          );
+
+      final state = container.read(settingsControllerProvider);
+      expect(state.currencyCode, 'GBP');
+      expect(state.monthStartDay, 25);
+      expect(state.syncedSettingsUpdatedAt, stamp);
+      expect(repository.stored, state);
+    });
+
+    test('applySyncedSettings keeps the local stamp when none is given',
+        () async {
+      final stamp = DateTime.utc(2026, 5, 1, 9);
+      final repository = _FakeSettingsRepository(
+        AppSettings(syncedSettingsUpdatedAt: stamp),
+      );
+      final container = await loadedContainer(repository);
+
+      await container
+          .read(settingsControllerProvider.notifier)
+          .applySyncedSettings(const SyncedSettings(currencyCode: 'JPY'));
+
+      final state = container.read(settingsControllerProvider);
+      expect(state.currencyCode, 'JPY');
+      expect(state.syncedSettingsUpdatedAt, stamp);
+    });
+
+    test('applySyncedSettings rejects an unsupported currency', () async {
+      final repository = _FakeSettingsRepository(
+        const AppSettings(currencyCode: 'PHP'),
+      );
+      final container = await loadedContainer(repository);
+
+      await container
+          .read(settingsControllerProvider.notifier)
+          .applySyncedSettings(const SyncedSettings(currencyCode: 'XYZ'));
+
+      expect(container.read(settingsControllerProvider).currencyCode, 'PHP');
+    });
+
+    test('applySyncedSettings clamps an out-of-range month start day',
+        () async {
+      final repository = _FakeSettingsRepository(const AppSettings());
+      final container = await loadedContainer(repository);
+      final controller = container.read(settingsControllerProvider.notifier);
+
+      await controller
+          .applySyncedSettings(const SyncedSettings(monthStartDay: 99));
+      expect(
+        container.read(settingsControllerProvider).monthStartDay,
+        maxMonthStartDay,
+      );
+
+      await controller
+          .applySyncedSettings(const SyncedSettings(monthStartDay: 0));
+      expect(
+        container.read(settingsControllerProvider).monthStartDay,
+        minMonthStartDay,
+      );
+    });
+
+    test('applySyncedSettings leaves the currency when it is absent', () async {
+      final repository = _FakeSettingsRepository(
+        const AppSettings(currencyCode: 'EUR', monthStartDay: 3),
+      );
+      final container = await loadedContainer(repository);
+
+      await container
+          .read(settingsControllerProvider.notifier)
+          .applySyncedSettings(const SyncedSettings(monthStartDay: 10));
+
+      final state = container.read(settingsControllerProvider);
+      expect(state.currencyCode, 'EUR');
+      expect(state.monthStartDay, 10);
+    });
+  });
 }

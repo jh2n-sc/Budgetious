@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:budgetious/core/csv/csv_schema.dart';
+import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/sync/data/sync_bundle_codec.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -160,6 +161,130 @@ void main() {
     final bytes = _zip({'manifest.json': 'not json'});
 
     expect(() => codec.decode(bytes), throwsA(isA<FormatException>()));
+  });
+
+  group('synced settings', () {
+    test('defaults to no settings on a decoded bundle', () {
+      final bundle = codec.decode(codec.encode(tables: sampleTables()));
+
+      expect(bundle.settings, isNull);
+    });
+
+    test('round-trips settings through the manifest', () {
+      final settings = SyncedSettings(
+        currencyCode: 'PHP',
+        monthStartDay: 20,
+        updatedAt: DateTime.utc(2026, 5, 1, 12, 30),
+      );
+
+      final bytes = codec.encode(tables: sampleTables(), settings: settings);
+      final bundle = codec.decode(bytes);
+
+      expect(bundle.settings, isNotNull);
+      expect(bundle.settings!.currencyCode, 'PHP');
+      expect(bundle.settings!.monthStartDay, 20);
+      expect(bundle.settings!.updatedAt, DateTime.utc(2026, 5, 1, 12, 30));
+      // Settings ride along without disturbing the tables or the version.
+      expect(bundle.bundleVersion, SyncBundleCodec.currentBundleVersion);
+      expect(bundle.rowsFor('budgets.csv').single['name'], 'Groceries');
+    });
+
+    test('writes settings into the manifest map', () {
+      final bytes = codec.encode(
+        tables: sampleTables(),
+        settings: const SyncedSettings(currencyCode: 'EUR', monthStartDay: 15),
+      );
+      final archive = ZipDecoder().decodeBytes(bytes);
+      final manifest = archive.findFile(SyncBundleCodec.manifestFileName)!;
+      final decoded = jsonDecode(utf8.decode(manifest.content as List<int>))
+          as Map<String, dynamic>;
+
+      expect(decoded['settings'], {
+        'currencyCode': 'EUR',
+        'monthStartDay': 15,
+      });
+      expect(decoded['bundleVersion'], SyncBundleCodec.currentBundleVersion);
+    });
+
+    test('omits the settings key for empty settings', () {
+      final bytes = codec.encode(
+        tables: sampleTables(),
+        // A bare timestamp carries no synced value.
+        settings: SyncedSettings(updatedAt: DateTime.utc(2026, 5, 1)),
+      );
+      final archive = ZipDecoder().decodeBytes(bytes);
+      final manifest = archive.findFile(SyncBundleCodec.manifestFileName)!;
+      final decoded = jsonDecode(utf8.decode(manifest.content as List<int>))
+          as Map<String, dynamic>;
+
+      expect(decoded.containsKey('settings'), isFalse);
+      expect(codec.decode(bytes).settings, isNull);
+    });
+
+    test('decodes a legacy manifest without a settings key', () {
+      final manifest = jsonEncode({
+        'bundleVersion': 1,
+        'schemaVersion': CsvSchema.schemaVersion,
+        'exportedAt': DateTime.utc(2026).toIso8601String(),
+        'files': ['budgets.csv'],
+      });
+      final bytes = _zip({
+        'manifest.json': manifest,
+        'budgets.csv': 'id,name\nb1,Food\n',
+      });
+
+      final bundle = codec.decode(bytes);
+
+      expect(bundle.settings, isNull);
+      expect(bundle.rowsFor('budgets.csv').single['name'], 'Food');
+    });
+
+    test('ignores malformed settings in the manifest', () {
+      for (final raw in <Object>[
+        'nonsense',
+        42,
+        <Object>[],
+        <String, Object>{}
+      ]) {
+        final manifest = jsonEncode({
+          'bundleVersion': 1,
+          'schemaVersion': CsvSchema.schemaVersion,
+          'exportedAt': DateTime.utc(2026).toIso8601String(),
+          'files': ['budgets.csv'],
+          'settings': raw,
+        });
+        final bytes = _zip({
+          'manifest.json': manifest,
+          'budgets.csv': 'id,name\nb1,Food\n',
+        });
+
+        expect(
+          codec.decode(bytes).settings,
+          isNull,
+          reason: 'should ignore settings: $raw',
+        );
+      }
+    });
+
+    test('drops an unsupported currency from a decoded manifest', () {
+      final manifest = jsonEncode({
+        'bundleVersion': 1,
+        'schemaVersion': CsvSchema.schemaVersion,
+        'exportedAt': DateTime.utc(2026).toIso8601String(),
+        'files': ['budgets.csv'],
+        'settings': {'currencyCode': 'XYZ', 'monthStartDay': 99},
+      });
+      final bytes = _zip({
+        'manifest.json': manifest,
+        'budgets.csv': 'id,name\nb1,Food\n',
+      });
+
+      final settings = codec.decode(bytes).settings;
+
+      expect(settings, isNotNull);
+      expect(settings!.currencyCode, isNull);
+      expect(settings.monthStartDay, maxMonthStartDay);
+    });
   });
 }
 

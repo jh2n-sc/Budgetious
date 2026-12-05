@@ -69,6 +69,107 @@ const double maxUiScale = 1.5;
 /// Values offered by the zoom controls, in ascending order.
 const List<double> supportedUiScales = [0.9, 1.0, 1.1, 1.25, 1.4, 1.5];
 
+/// The subset of preferences that follows the user across devices through
+/// cloud sync.
+///
+/// Device-local choices (theme, backups, window size, …) stay on the device and
+/// must never be carried in here. [updatedAt] is the last local edit, which
+/// `SyncEngine.mergeSyncedSettings` uses to pick a winner.
+///
+/// [isEmpty] and [hasNonDefaultValues] drive the merge and the snapshot writer:
+/// nothing is written or merged when there is no value worth carrying.
+class SyncedSettings {
+  const SyncedSettings({
+    this.currencyCode,
+    this.monthStartDay,
+    this.updatedAt,
+  });
+
+  final String? currencyCode;
+  final int? monthStartDay;
+
+  /// UTC time of the last edit to a synced field on the device that owns it.
+  final DateTime? updatedAt;
+
+  /// Whether there is no synced value at all (a timestamp alone is empty).
+  bool get isEmpty => currencyCode == null && monthStartDay == null;
+
+  /// Whether any synced value differs from the built-in default.
+  bool get hasNonDefaultValues =>
+      (currencyCode != null && currencyCode != defaultCurrencyCode) ||
+      (monthStartDay != null && monthStartDay != defaultMonthStartDay);
+
+  SyncedSettings copyWith({
+    String? currencyCode,
+    int? monthStartDay,
+    DateTime? updatedAt,
+    bool clearUpdatedAt = false,
+  }) {
+    return SyncedSettings(
+      currencyCode: currencyCode ?? this.currencyCode,
+      monthStartDay: monthStartDay ?? this.monthStartDay,
+      updatedAt: clearUpdatedAt ? null : (updatedAt ?? this.updatedAt),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        if (currencyCode != null) 'currencyCode': currencyCode,
+        if (monthStartDay != null) 'monthStartDay': monthStartDay,
+        if (updatedAt != null)
+          'updatedAt': updatedAt!.toUtc().toIso8601String(),
+      };
+
+  /// Parses a persisted or remote map, returning `null` when nothing usable is
+  /// present. Unknown currencies are dropped and out-of-range month start days
+  /// are clamped, so a manifest written by a newer build cannot corrupt local
+  /// preferences.
+  static SyncedSettings? fromJson(Object? raw) {
+    if (raw is! Map) {
+      return null;
+    }
+    final rawCurrency = raw['currencyCode'];
+    final currencyCode =
+        rawCurrency is String && supportedCurrencyCodes.contains(rawCurrency)
+            ? rawCurrency
+            : null;
+
+    final rawDay = raw['monthStartDay'];
+    final parsedDay = switch (rawDay) {
+      int value => value,
+      num value => value.toInt(),
+      String value => int.tryParse(value),
+      _ => null,
+    };
+    final monthStartDay =
+        parsedDay != null ? clampMonthStartDay(parsedDay) : null;
+
+    final rawUpdatedAt = raw['updatedAt'];
+    final updatedAt = rawUpdatedAt is String
+        ? DateTime.tryParse(rawUpdatedAt)?.toUtc()
+        : null;
+
+    if (currencyCode == null && monthStartDay == null) {
+      return null;
+    }
+    return SyncedSettings(
+      currencyCode: currencyCode,
+      monthStartDay: monthStartDay,
+      updatedAt: updatedAt,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is SyncedSettings &&
+        other.currencyCode == currencyCode &&
+        other.monthStartDay == monthStartDay &&
+        other.updatedAt == updatedAt;
+  }
+
+  @override
+  int get hashCode => Object.hash(currencyCode, monthStartDay, updatedAt);
+}
+
 /// User-controlled, non-secret preferences persisted with shared_preferences.
 class AppSettings {
   const AppSettings({
@@ -83,6 +184,7 @@ class AppSettings {
     this.preferredSyncProviderId,
     this.uiScale = defaultUiScale,
     this.windowSizePreset = defaultWindowSizePreset,
+    this.syncedSettingsUpdatedAt,
   });
 
   final String currencyCode;
@@ -108,6 +210,18 @@ class AppSettings {
   /// Desktop window size restored on launch.
   final DesktopWindowSizePreset windowSizePreset;
 
+  /// UTC time the synced fields ([currencyCode], [monthStartDay]) last changed
+  /// on this device; `null` until they are edited or adopted from a remote
+  /// bundle. Device-local edits never move it.
+  final DateTime? syncedSettingsUpdatedAt;
+
+  /// The synced subset of these settings, ready for a manifest or snapshot.
+  SyncedSettings get syncedSettings => SyncedSettings(
+        currencyCode: currencyCode,
+        monthStartDay: monthStartDay,
+        updatedAt: syncedSettingsUpdatedAt,
+      );
+
   AppSettings copyWith({
     String? currencyCode,
     ThemeMode? themeMode,
@@ -120,6 +234,8 @@ class AppSettings {
     String? preferredSyncProviderId,
     double? uiScale,
     DesktopWindowSizePreset? windowSizePreset,
+    DateTime? syncedSettingsUpdatedAt,
+    bool clearSyncedSettingsUpdatedAt = false,
     bool clearCustomBackupDir = false,
     bool clearLocalSyncFolderPath = false,
     bool clearPreferredSyncProviderId = false,
@@ -142,6 +258,9 @@ class AppSettings {
           : (preferredSyncProviderId ?? this.preferredSyncProviderId),
       uiScale: uiScale ?? this.uiScale,
       windowSizePreset: windowSizePreset ?? this.windowSizePreset,
+      syncedSettingsUpdatedAt: clearSyncedSettingsUpdatedAt
+          ? null
+          : (syncedSettingsUpdatedAt ?? this.syncedSettingsUpdatedAt),
     );
   }
 
@@ -158,7 +277,8 @@ class AppSettings {
         other.localSyncFolderPath == localSyncFolderPath &&
         other.preferredSyncProviderId == preferredSyncProviderId &&
         other.uiScale == uiScale &&
-        other.windowSizePreset == windowSizePreset;
+        other.windowSizePreset == windowSizePreset &&
+        other.syncedSettingsUpdatedAt == syncedSettingsUpdatedAt;
   }
 
   @override
@@ -174,6 +294,7 @@ class AppSettings {
         preferredSyncProviderId,
         uiScale,
         windowSizePreset,
+        syncedSettingsUpdatedAt,
       );
 }
 

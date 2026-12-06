@@ -187,7 +187,7 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
             Divider(
               height: 1,
               thickness: 1,
-              color: scheme.outlineVariant.withValues(alpha: 0.4),
+              color: scheme.outlineVariant.withValues(alpha: 0.45),
             ),
             Expanded(child: body),
           ],
@@ -322,7 +322,7 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
                   : InkWell(
                       key: ValueKey('expense-column-${sortColumn.name}'),
                       onTap: () => _onSort(sortColumn),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(12),
                       child: content,
                     ),
             ),
@@ -408,7 +408,7 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
               margin: const EdgeInsets.symmetric(vertical: 8),
               color: active
                   ? scheme.primary
-                  : scheme.outlineVariant.withValues(alpha: 0.6),
+                  : scheme.outlineVariant.withValues(alpha: 0.45),
             ),
           ),
         ),
@@ -559,7 +559,7 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
         Divider(
           height: 1,
           thickness: 1,
-          color: scheme.outlineVariant.withValues(alpha: 0.4),
+          color: scheme.outlineVariant.withValues(alpha: 0.45),
         ),
         Expanded(
           child: ClipRect(

@@ -145,7 +145,7 @@ void main() {
     expect(border, isA<OutlineInputBorder>());
     expect(
       (border! as OutlineInputBorder).borderRadius,
-      BorderRadius.circular(16),
+      BorderRadius.circular(12),
     );
   });
 }

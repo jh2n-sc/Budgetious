@@ -147,8 +147,9 @@ class DesktopBudgetsScreen extends ConsumerWidget {
     final items = ref.read(budgetSummariesProvider).valueOrNull ?? const [];
     _showBudgetForm(
       context,
-      template: BudgetController.latestBudget(
-          [for (final item in items) item.budget]),
+      template: BudgetController.latestBudget([
+        for (final item in items) item.budget,
+      ]),
     );
   }
 
@@ -308,7 +309,7 @@ class _GoalPillButton extends StatelessWidget {
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
         shape: const StadiumBorder(),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 16, 12),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

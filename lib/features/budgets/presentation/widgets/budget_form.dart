@@ -165,7 +165,7 @@ class _BudgetFormState extends State<BudgetForm> {
           children: [
             Text(
               widget.initial == null ? 'New budget' : 'Edit budget',
-              style: Theme.of(context).textTheme.titleLarge,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 16),
             AppTextField(

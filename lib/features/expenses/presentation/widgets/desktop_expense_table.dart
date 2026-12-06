@@ -5,6 +5,7 @@ import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/domain/category_icons.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:budgetious/core/widgets/desktop/desktop_empty_state.dart';
+import 'package:budgetious/core/widgets/note_preview_text.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -156,11 +157,14 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
             : _defaultTableWidth;
         final availableForColumns = math.max(available - actionsWidth, 0.0);
         final widths = _resolveWidths(storedWidths, availableForColumns);
-        final contentWidth = widths.values.fold<double>(
+        final columnsWidth = widths.values.fold<double>(
           0,
           (sum, width) => sum + width,
         );
-        final hasHorizontalOverflow = contentWidth - availableForColumns > 0.5;
+        // The actions column is part of the scrolled table, so it counts
+        // towards the width the horizontal scrollbar has to cover.
+        final contentWidth = columnsWidth + actionsWidth;
+        final hasHorizontalOverflow = contentWidth - available > 0.5;
 
         final body = Scrollbar(
           controller: _verticalController,
@@ -176,6 +180,7 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
               expense: expenses[index],
               categories: categories,
               dateFormatter: dateFormatter,
+              hasActions: hasActions,
             ),
           ),
         );
@@ -183,7 +188,7 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
         final table = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildHeader(theme: theme, widths: widths),
+            _buildHeader(theme: theme, widths: widths, hasActions: hasActions),
             Divider(
               height: 1,
               thickness: 1,
@@ -208,20 +213,7 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
             ? constraints.maxHeight
             : _fallbackHeight;
 
-        return SizedBox(
-          height: height,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: scrolledTable),
-              if (hasActions)
-                SizedBox(
-                  width: _actionsColumnWidth,
-                  child: _buildActionsColumn(theme: theme, expenses: expenses),
-                ),
-            ],
-          ),
-        );
+        return SizedBox(height: height, child: scrolledTable);
       },
     );
   }
@@ -271,6 +263,7 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
   Widget _buildHeader({
     required ThemeData theme,
     required Map<DesktopExpenseColumn, double> widths,
+    required bool hasActions,
   }) {
     final scheme = theme.colorScheme;
     final labelStyle = theme.textTheme.labelLarge?.copyWith(
@@ -364,6 +357,7 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
             sortColumn: ExpenseSortColumn.amount,
             alignEnd: true,
           ),
+          if (hasActions) const SizedBox(width: _actionsColumnWidth),
         ],
       ),
     );
@@ -422,6 +416,7 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
     required Expense expense,
     required Map<String, Category> categories,
     required DateFormat dateFormatter,
+    required bool hasActions,
   }) {
     final scheme = theme.colorScheme;
 
@@ -495,7 +490,7 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
             cell(
               DesktopExpenseColumn.note,
               Text(
-                _singleLineNotePreview(expense.note),
+                singleLineNotePreview(expense.note),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -508,86 +503,33 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
               ),
               alignEnd: true,
             ),
+            if (hasActions)
+              SizedBox(
+                width: _actionsColumnWidth,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (widget.onRowEdit != null)
+                      IconButton(
+                        tooltip: 'Edit expense',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.edit_outlined, size: 20),
+                        onPressed: () => widget.onRowEdit!(expense),
+                      ),
+                    if (widget.onRowDelete != null)
+                      IconButton(
+                        tooltip: 'Delete expense',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.delete_outline, size: 20),
+                        onPressed: () => widget.onRowDelete!(expense),
+                      ),
+                    const SizedBox(width: 4),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
-    );
-  }
-
-  /// The pinned actions column: a blank header cell above the Edit / Delete
-  /// buttons, vertically synced with the row body so it never scrolls away.
-  Widget _buildActionsColumn({
-    required ThemeData theme,
-    required List<Expense> expenses,
-  }) {
-    final scheme = theme.colorScheme;
-
-    final actionRows = <Widget>[
-      for (final expense in expenses)
-        SizedBox(
-          height: _rowHeight,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (widget.onRowEdit != null)
-                IconButton(
-                  tooltip: 'Edit expense',
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.edit_outlined, size: 20),
-                  onPressed: () => widget.onRowEdit!(expense),
-                ),
-              if (widget.onRowDelete != null)
-                IconButton(
-                  tooltip: 'Delete expense',
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                  onPressed: () => widget.onRowDelete!(expense),
-                ),
-              const SizedBox(width: 4),
-            ],
-          ),
-        ),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          height: _headerRowHeight,
-          color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-        ),
-        Divider(
-          height: 1,
-          thickness: 1,
-          color: scheme.outlineVariant.withValues(alpha: 0.45),
-        ),
-        Expanded(
-          child: ClipRect(
-            child: AnimatedBuilder(
-              animation: _verticalController,
-              builder: (context, child) {
-                final offset = _verticalController.hasClients
-                    ? _verticalController.offset
-                    : 0.0;
-                return Transform.translate(
-                  offset: Offset(0, -offset),
-                  child: child,
-                );
-              },
-              child: OverflowBox(
-                alignment: Alignment.topCenter,
-                minHeight: 0,
-                maxHeight: double.infinity,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: actionRows,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -678,27 +620,4 @@ class _DesktopCategoryCell extends StatelessWidget {
       ],
     );
   }
-}
-
-String _singleLineNotePreview(String? note) {
-  final trimmed = note?.trim();
-  if (trimmed == null || trimmed.isEmpty) {
-    return '—';
-  }
-  final normalized = trimmed.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-  if (!normalized.contains('\n')) {
-    return normalized;
-  }
-  final lines = normalized
-      .split('\n')
-      .map((line) => line.trimRight())
-      .where((line) => line.trim().isNotEmpty)
-      .toList();
-  if (lines.isEmpty) {
-    return '—';
-  }
-  if (lines.length == 1) {
-    return lines.first;
-  }
-  return lines.first.endsWith('…') ? lines.first : '${lines.first}…';
 }

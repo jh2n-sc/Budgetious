@@ -82,6 +82,46 @@ void main() {
     );
   });
 
+  testWidgets('the desktop dialog matches the app dialog theme', (
+    tester,
+  ) async {
+    await _open(tester, const _ModalHost(layoutMode: AppLayoutMode.desktop));
+
+    final dialog = tester.widget<Dialog>(find.byType(Dialog));
+    final shape = dialog.shape! as RoundedRectangleBorder;
+    expect(shape.borderRadius, BorderRadius.circular(24));
+    expect(dialog.elevation, 2);
+    final themedShape =
+        AppTheme.light.dialogTheme.shape! as RoundedRectangleBorder;
+    expect(themedShape.borderRadius, shape.borderRadius);
+    expect(AppTheme.light.dialogTheme.elevation, dialog.elevation);
+  });
+
+  testWidgets('the desktop dialog scrolls with clamped physics',
+      (tester) async {
+    await _open(tester, const _ModalHost(layoutMode: AppLayoutMode.desktop));
+
+    final scroller = tester.widget<SingleChildScrollView>(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(SingleChildScrollView),
+      ),
+    );
+    expect(scroller.physics, isA<ClampingScrollPhysics>());
+  });
+
+  testWidgets('the mobile sheet scrolls with clamped physics', (tester) async {
+    await _open(tester, const _ModalHost(layoutMode: AppLayoutMode.mobile));
+
+    final scroller = tester.widget<SingleChildScrollView>(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(SingleChildScrollView),
+      ),
+    );
+    expect(scroller.physics, isA<ClampingScrollPhysics>());
+  });
+
   testWidgets('Esc dismisses the desktop dialog', (tester) async {
     await _open(tester, const _ModalHost(layoutMode: AppLayoutMode.desktop));
     expect(find.byType(Dialog), findsOneWidget);

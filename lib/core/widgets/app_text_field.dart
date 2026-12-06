@@ -40,21 +40,6 @@ class AppTextField extends StatefulWidget {
 
 class _AppTextFieldState extends State<AppTextField> {
   final _focusNode = FocusNode();
-  bool _focused = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _focusNode.addListener(() {
-      if (!mounted) {
-        return;
-      }
-      final focused = _focusNode.hasFocus;
-      if (focused != _focused) {
-        setState(() => _focused = focused);
-      }
-    });
-  }
 
   @override
   void dispose() {
@@ -64,8 +49,6 @@ class _AppTextFieldState extends State<AppTextField> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
     return TextField(
       controller: widget.controller,
       focusNode: _focusNode,
@@ -83,19 +66,6 @@ class _AppTextFieldState extends State<AppTextField> {
         errorText: widget.errorText,
         prefixIcon: widget.prefixIcon == null ? null : Icon(widget.prefixIcon),
         suffixIcon: widget.suffixIcon,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: scheme.primary, width: 2),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(
-            color: _focused ? scheme.primary : scheme.outline,
-          ),
-        ),
       ),
     );
   }

@@ -23,52 +23,54 @@ class DesktopSideDrawer extends StatelessWidget {
 
     return SizedBox(
       width: width,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerLow,
-          border: BorderDirectional(
-            start: BorderSide(
-              color: scheme.outlineVariant.withValues(alpha: 0.4),
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: BorderDirectional(
+              start: BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.45),
+              ),
             ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: 16,
-                top: 12,
-                end: 8,
-                bottom: 12,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: 16,
+                  top: 12,
+                  end: 8,
+                  bottom: 12,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  if (onClose != null)
-                    IconButton(
-                      tooltip: 'Close panel',
-                      onPressed: onClose,
-                      icon: const Icon(Icons.close),
-                    ),
-                ],
+                    if (onClose != null)
+                      IconButton(
+                        tooltip: 'Close panel',
+                        onPressed: onClose,
+                        icon: const Icon(Icons.close),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            Divider(
-              height: 1,
-              color: scheme.outlineVariant.withValues(alpha: 0.4),
-            ),
-            Expanded(child: child),
-          ],
+              Divider(
+                height: 1,
+                color: scheme.outlineVariant.withValues(alpha: 0.25),
+              ),
+              Expanded(child: child),
+            ],
+          ),
         ),
       ),
     );

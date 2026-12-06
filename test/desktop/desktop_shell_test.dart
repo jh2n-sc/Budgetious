@@ -306,7 +306,7 @@ void main() {
     expect(active.color, tokens.navActiveBackground);
     expect(
       active.borderRadius,
-      const BorderRadiusDirectional.horizontal(end: Radius.circular(28)),
+      const BorderRadiusDirectional.horizontal(end: Radius.circular(24)),
     );
 
     // Flush-left: the highlight starts at the sidebar's left edge, not inset.
@@ -393,7 +393,7 @@ void main() {
     final nav = _navSurface(tester, 0);
     final navRadius = (nav.borderRadius! as BorderRadiusDirectional)
         .resolve(TextDirection.rtl);
-    expect(navRadius.topLeft, const Radius.circular(28));
+    expect(navRadius.topLeft, const Radius.circular(24));
     expect(navRadius.topRight, Radius.zero);
 
     final pill = tester.widget<Material>(

@@ -91,6 +91,7 @@ class _ScrollableIconGridState extends State<_ScrollableIconGrid> {
         child: SingleChildScrollView(
           controller: _controller,
           primary: false,
+          physics: const ClampingScrollPhysics(),
           child: Wrap(
             spacing: 12,
             runSpacing: 12,
@@ -129,27 +130,30 @@ class _IconOption extends StatelessWidget {
       child: Semantics(
         selected: selected,
         label: 'Icon $iconKey',
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: selected
-                  ? scheme.primaryContainer
-                  : scheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: selected ? scheme.primary : scheme.outlineVariant,
-                width: selected ? 2 : 1,
-              ),
+        child: Material(
+          color: selected
+              ? scheme.primaryContainer
+              : scheme.surfaceContainerHighest,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(
+              color: selected ? scheme.primary : scheme.outlineVariant,
+              width: selected ? 2 : 1,
             ),
-            child: Icon(
-              CategoryIcons.iconFor(iconKey),
-              color: selected
-                  ? scheme.onPrimaryContainer
-                  : scheme.onSurfaceVariant,
+          ),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Icon(
+                CategoryIcons.iconFor(iconKey),
+                color: selected
+                    ? scheme.onPrimaryContainer
+                    : scheme.onSurfaceVariant,
+              ),
             ),
           ),
         ),
@@ -177,23 +181,29 @@ class _ColorOption extends StatelessWidget {
     return Semantics(
       selected: selected,
       label: 'Color $value',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(24),
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: selected ? scheme.onSurface : Colors.transparent,
-              width: 2,
-            ),
+      child: Material(
+        color: color,
+        clipBehavior: Clip.antiAlias,
+        shape: CircleBorder(
+          side: BorderSide(
+            color: selected ? scheme.onSurface : Colors.transparent,
+            width: 2,
           ),
-          child: selected
-              ? Icon(Icons.check, size: 18, color: CategoryIcons.onColor(color))
-              : null,
+        ),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: selected
+                ? Icon(
+                    Icons.check,
+                    size: 18,
+                    color: CategoryIcons.onColor(color),
+                  )
+                : null,
+          ),
         ),
       ),
     );

@@ -416,7 +416,7 @@ class _SyncStatusPill extends ConsumerWidget {
             mouseCursor: SystemMouseCursors.click,
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 16, 10),
               child: Row(
                 children: [
                   Icon(icon, size: 20, color: tokens.statusPillForeground),
@@ -537,7 +537,7 @@ class _DesktopNavItem extends StatelessWidget {
           key: ValueKey('desktop-nav-$index'),
           color: selected ? tokens.navActiveBackground : Colors.transparent,
           borderRadius: const BorderRadiusDirectional.horizontal(
-            end: Radius.circular(28),
+            end: Radius.circular(24),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(

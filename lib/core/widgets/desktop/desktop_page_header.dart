@@ -69,7 +69,7 @@ class DesktopPageHeader extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.35),
+            color: scheme.outlineVariant.withValues(alpha: 0.45),
           ),
         ),
       ),
@@ -119,10 +119,7 @@ class DesktopPageHeader extends StatelessWidget {
                 ),
               ),
               if (center != null && !compact)
-                Expanded(
-                  flex: 4,
-                  child: Center(child: center),
-                ),
+                Expanded(flex: 4, child: Center(child: center)),
               Flexible(
                 flex: 5,
                 child: FittedBox(
@@ -136,7 +133,7 @@ class DesktopPageHeader extends StatelessWidget {
                           key: const ValueKey('desktop-header-refresh'),
                           tooltip: 'Refresh',
                           onPressed: onRefresh,
-                          icon: const Icon(Icons.refresh),
+                          icon: const Icon(Icons.refresh, size: 20),
                         ),
                       for (final action in resolved)
                         Padding(
@@ -165,7 +162,7 @@ class DesktopPageHeader extends StatelessWidget {
                                   ),
                                   tooltip: 'Add expense',
                                   onPressed: onAddExpense,
-                                  icon: const Icon(Icons.add),
+                                  icon: const Icon(Icons.add, size: 20),
                                 ),
                         ),
                     ],

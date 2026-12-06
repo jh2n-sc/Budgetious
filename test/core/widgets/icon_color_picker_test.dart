@@ -194,6 +194,64 @@ void main() {
     expect(find.text('Create'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('every option paints its fill from a Material surface', (
+    tester,
+  ) async {
+    useViewport(tester, _mobileSize);
+
+    await withSemantics(tester, () async {
+      final selectedIcon = CategoryIcons.keys.last;
+      final selectedColor = CategoryIcons.colorValues.last;
+      await pumpInBody(
+        tester,
+        buildPicker(
+          selectedIcon: selectedIcon,
+          selectedColorValue: selectedColor,
+        ),
+      );
+
+      final iconSurface = _surfaceOf(
+        tester,
+        find.bySemanticsLabel('Icon $selectedIcon'),
+      );
+      final colorSurface = _surfaceOf(
+        tester,
+        find.bySemanticsLabel('Color $selectedColor'),
+      );
+
+      // A ripple needs a Material of its own whose fill sits under the ink;
+      // without it the splash is painted behind the option and never shows.
+      expect(iconSurface.clipBehavior, Clip.antiAlias);
+      expect(iconSurface.color, AppTheme.light.colorScheme.primaryContainer);
+      expect(colorSurface.clipBehavior, Clip.antiAlias);
+      expect(colorSurface.color, CategoryIcons.colorFor(selectedColor));
+    });
+  });
+
+  testWidgets('the icon grid clamps its scroll instead of chaining it', (
+    tester,
+  ) async {
+    useViewport(tester, _mobileSize);
+    await pumpInBody(tester, buildPicker());
+
+    final grid = tester.widget<SingleChildScrollView>(
+      find
+          .descendant(
+            of: find.byType(Scrollbar),
+            matching: find.byType(SingleChildScrollView),
+          )
+          .first,
+    );
+    expect(grid.physics, isA<ClampingScrollPhysics>());
+  });
+}
+
+/// Nearest [Material] above an option: the surface its [InkWell] paints on.
+Material _surfaceOf(WidgetTester tester, Finder option) {
+  final inkWell = find.descendant(of: option, matching: find.byType(InkWell));
+  final surface = find.ancestor(of: inkWell, matching: find.byType(Material));
+  return tester.widget<Material>(surface.first);
 }
 
 /// The picker tags each option with a semantics label, so matching on the

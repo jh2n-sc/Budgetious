@@ -22,13 +22,13 @@ Future<T?> showAdaptiveFormModal<T>({
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) => Dialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth),
           child: SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
             padding: const EdgeInsets.all(24),
             child: builder(dialogContext),
           ),
@@ -52,7 +52,10 @@ Future<T?> showAdaptiveFormModal<T>({
           16,
           MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
         ),
-        child: SingleChildScrollView(child: builder(sheetContext)),
+        child: SingleChildScrollView(
+          physics: const ClampingScrollPhysics(),
+          child: builder(sheetContext),
+        ),
       ),
     ),
   );

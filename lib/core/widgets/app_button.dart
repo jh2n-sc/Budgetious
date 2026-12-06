@@ -44,17 +44,35 @@ class AppButton extends StatelessWidget {
             ],
           );
 
+    // A leading icon reads as drifting toward its own edge under the default
+    // symmetric padding, so the icon side gets 2px less than the text side.
+    final style = icon == null
+        ? null
+        : switch (variant) {
+            AppButtonVariant.primary ||
+            AppButtonVariant.secondary =>
+              FilledButton.styleFrom(
+                padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 16, 0),
+              ),
+            AppButtonVariant.tertiary => TextButton.styleFrom(
+                padding: const EdgeInsetsDirectional.fromSTEB(10, 0, 12, 0),
+              ),
+          };
+
     final button = switch (variant) {
       AppButtonVariant.primary => FilledButton(
           onPressed: onPressed,
+          style: style,
           child: content,
         ),
       AppButtonVariant.secondary => FilledButton.tonal(
           onPressed: onPressed,
+          style: style,
           child: content,
         ),
       AppButtonVariant.tertiary => TextButton(
           onPressed: onPressed,
+          style: style,
           child: content,
         ),
     };

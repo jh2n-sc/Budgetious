@@ -27,8 +27,8 @@ class DesktopEmptyState extends StatelessWidget {
         children: [
           Icon(
             icon,
-            size: 64,
-            color: scheme.primary.withValues(alpha: 0.65),
+            size: 56,
+            color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
           ),
           const SizedBox(height: 16),
           Text(
@@ -53,10 +53,7 @@ class DesktopEmptyState extends StatelessWidget {
               ),
             ),
           if (action != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 20),
-              child: action,
-            ),
+            Padding(padding: const EdgeInsets.only(top: 20), child: action),
         ],
       ),
     );

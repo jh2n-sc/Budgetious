@@ -2,6 +2,7 @@ import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/platform/app_layout_mode.dart';
 import 'package:budgetious/core/widgets/amount_prompt_form.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -102,10 +103,7 @@ class _ModalHostState extends State<_ModalHost> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Center(
-        child: FilledButton(
-          onPressed: _open,
-          child: const Text('open prompt'),
-        ),
+        child: FilledButton(onPressed: _open, child: const Text('open prompt')),
       ),
     );
   }
@@ -255,6 +253,108 @@ void main() {
     expect(find.text('Clear'), findsNothing);
   });
 
+  testWidgets('stacks its actions at 320px and 200% text scale', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(2),
+            ),
+            child: child!,
+          ),
+          home: _FormHost(onSubmit: (_) {}, onClear: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Zero overflow: the three-action row used to force `Canc…` / `Sav…`.
+    expect(tester.takeException(), isNull);
+
+    // The primary action owns its own full-width line above the row of
+    // dismissive actions, so the row never squeezes three labels together.
+    final addRect = tester.getRect(find.text('Add'));
+    final clearRect = tester.getRect(find.text('Clear'));
+    final cancelRect = tester.getRect(find.text('Cancel'));
+    expect(addRect.bottom, lessThan(clearRect.top));
+    expect(addRect.bottom, lessThan(cancelRect.top));
+
+    // Clear and Cancel share the stacked row.
+    expect(clearRect.top, closeTo(cancelRect.top, 1));
+    expect(clearRect.right, lessThan(cancelRect.left));
+
+    // The primary action is full width, so its label renders in full, and no
+    // action escapes the 320px viewport.
+    expect(_labelFits(tester, 'Add'), isTrue);
+    for (final rect in [addRect, clearRect, cancelRect]) {
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(320));
+    }
+  });
+
+  testWidgets('stacks its actions at 320px without truncating labels', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      app(_FormHost(onSubmit: (_) {}, onClear: () {})),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+
+    // Below 340px the three actions can no longer share a single row, so the
+    // primary button takes its own line and Clear / Cancel keep theirs.
+    final addRect = tester.getRect(find.text('Add'));
+    final clearRect = tester.getRect(find.text('Clear'));
+    final cancelRect = tester.getRect(find.text('Cancel'));
+    expect(addRect.bottom, lessThan(clearRect.top));
+    expect(clearRect.top, closeTo(cancelRect.top, 1));
+
+    for (final label in ['Add', 'Clear', 'Cancel']) {
+      expect(
+        _labelFits(tester, label),
+        isTrue,
+        reason: '$label must not ellipsize once the actions stack',
+      );
+    }
+  });
+
+  testWidgets('keeps the single action row when the width allows it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(480, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      app(_FormHost(onSubmit: (_) {}, onClear: () {})),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+
+    // All three actions sit on one baseline: Clear, Cancel, then Add.
+    final clearRect = tester.getRect(find.text('Clear'));
+    final cancelRect = tester.getRect(find.text('Cancel'));
+    final addRect = tester.getRect(find.text('Add'));
+    expect(cancelRect.top, closeTo(clearRect.top, 1));
+    expect(addRect.top, closeTo(clearRect.top, 1));
+    expect(clearRect.left, lessThan(cancelRect.left));
+    expect(cancelRect.left, lessThan(addRect.left));
+  });
+
   testWidgets('opens as a bottom sheet on mobile', (tester) async {
     await tester.pumpWidget(
       app(const _ModalHost(layoutMode: AppLayoutMode.mobile)),
@@ -346,4 +446,19 @@ void main() {
     expect(host.resolved, isTrue);
     expect(host.result, isNull);
   });
+}
+
+/// Whether [label] renders in full instead of being ellipsized, measured against
+/// the same span, text scaler and direction the paragraph was laid out with.
+bool _labelFits(WidgetTester tester, String label) {
+  final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
+  final painter = TextPainter(
+    text: paragraph.text,
+    textDirection: paragraph.textDirection,
+    textScaler: paragraph.textScaler,
+    maxLines: 1,
+  )..layout();
+  final intrinsicWidth = painter.width;
+  painter.dispose();
+  return paragraph.size.width >= intrinsicWidth - 0.5;
 }

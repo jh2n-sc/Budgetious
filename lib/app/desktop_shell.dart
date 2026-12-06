@@ -175,7 +175,9 @@ class DesktopSidebar extends ConsumerWidget {
       width: collapsed ? kSidebarCollapsedWidth : kSidebarExpandedWidth,
       child: Material(
         color: tokens.sidebarBackground,
-        borderRadius: const BorderRadius.horizontal(right: Radius.circular(16)),
+        borderRadius: const BorderRadiusDirectional.horizontal(
+          end: Radius.circular(16),
+        ),
         clipBehavior: Clip.antiAlias,
         child: ClipRect(
           child: LayoutBuilder(
@@ -400,53 +402,56 @@ class _SyncStatusPill extends ConsumerWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(right: 12),
-      child: Material(
-        key: const ValueKey('desktop-sync-status-pill'),
-        color: tokens.statusPillBackground,
-        borderRadius: const BorderRadius.horizontal(
-          right: Radius.circular(999),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          mouseCursor: SystemMouseCursors.click,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-            child: Row(
-              children: [
-                Icon(icon, size: 20, color: tokens.statusPillForeground),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        providerLabel,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.statusPillForeground,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        statusLabel,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: tokens.statusPillForeground.withValues(
-                            alpha: 0.8,
+      padding: const EdgeInsetsDirectional.only(end: 12),
+      child: Tooltip(
+        message: '$providerLabel — $statusLabel',
+        child: Material(
+          key: const ValueKey('desktop-sync-status-pill'),
+          color: tokens.statusPillBackground,
+          borderRadius: const BorderRadiusDirectional.horizontal(
+            end: Radius.circular(999),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            mouseCursor: SystemMouseCursors.click,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              child: Row(
+                children: [
+                  Icon(icon, size: 20, color: tokens.statusPillForeground),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          providerLabel,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: tokens.statusPillForeground,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                        Text(
+                          statusLabel,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: tokens.statusPillForeground.withValues(
+                              alpha: 0.8,
+                            ),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -523,7 +528,7 @@ class _DesktopNavItem extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(right: 12, bottom: 4),
+      padding: const EdgeInsetsDirectional.only(end: 12, bottom: 4),
       child: Semantics(
         selected: selected,
         button: true,
@@ -531,18 +536,18 @@ class _DesktopNavItem extends StatelessWidget {
         child: Material(
           key: ValueKey('desktop-nav-$index'),
           color: selected ? tokens.navActiveBackground : Colors.transparent,
-          borderRadius: const BorderRadius.horizontal(
-            right: Radius.circular(28),
+          borderRadius: const BorderRadiusDirectional.horizontal(
+            end: Radius.circular(28),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
             hoverColor: tokens.navHoverBackground,
             mouseCursor: SystemMouseCursors.click,
-            child: SizedBox(
-              height: 48,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
-                padding: const EdgeInsets.only(left: 20, right: 12),
+                padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 12, 8),
                 child: Row(
                   children: [
                     Icon(

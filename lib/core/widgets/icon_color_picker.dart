@@ -39,8 +39,8 @@ class IconColorPicker extends StatelessWidget {
         Text('Color', style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: 12,
+          runSpacing: 12,
           children: [
             for (final value in colors)
               _ColorOption(
@@ -92,8 +92,8 @@ class _ScrollableIconGridState extends State<_ScrollableIconGrid> {
           controller: _controller,
           primary: false,
           child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 12,
+            runSpacing: 12,
             children: [
               for (final iconKey in widget.icons)
                 _IconOption(

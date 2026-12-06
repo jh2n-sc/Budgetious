@@ -127,7 +127,7 @@ class DesktopPageHeader extends StatelessWidget {
                 flex: 5,
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerEnd,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -140,12 +140,12 @@ class DesktopPageHeader extends StatelessWidget {
                         ),
                       for (final action in resolved)
                         Padding(
-                          padding: const EdgeInsets.only(left: 8),
+                          padding: const EdgeInsetsDirectional.only(start: 12),
                           child: action,
                         ),
                       if (onAddExpense != null)
                         Padding(
-                          padding: const EdgeInsets.only(left: 8),
+                          padding: const EdgeInsetsDirectional.only(start: 12),
                           child: showAddExpenseLabel
                               ? FilledButton.icon(
                                   key: const ValueKey(

@@ -49,6 +49,9 @@ GoRouter _testRouter() {
 /// The window defaults to 1280x800 with an explicit *expanded* sidebar choice
 /// so these cases keep exercising the full-width rail; pass [collapsedChoice]
 /// as `null` to leave the sidebar following the window width instead.
+///
+/// [textDirection] and [textScale] override the ambient directionality and text
+/// scaler so mirrored and large-text layouts can be exercised.
 Future<void> _pumpShell(
   WidgetTester tester, {
   bool googleDriveConnected = false,
@@ -58,6 +61,8 @@ Future<void> _pumpShell(
   ThemeData? theme,
   Size size = const Size(1280, 800),
   bool? collapsedChoice = false,
+  TextDirection textDirection = TextDirection.ltr,
+  double textScale = 1,
 }) async {
   SharedPreferences.setMockInitialValues(
     collapsedChoice == null
@@ -83,6 +88,15 @@ Future<void> _pumpShell(
       child: MaterialApp.router(
         theme: theme ?? AppTheme.light,
         routerConfig: _testRouter(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+          ),
+          child: Directionality(
+            textDirection: textDirection,
+            child: child!,
+          ),
+        ),
       ),
     ),
   );
@@ -120,7 +134,9 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(
-        find.byKey(const ValueKey('desktop-sync-status-pill')), findsOneWidget);
+      find.byKey(const ValueKey('desktop-sync-status-pill')),
+      findsOneWidget,
+    );
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('body /'), findsOneWidget);
   });
@@ -131,7 +147,9 @@ void main() {
     await _pumpShell(tester);
 
     expect(
-        find.byKey(const ValueKey('desktop-brand-wordmark')), findsOneWidget);
+      find.byKey(const ValueKey('desktop-brand-wordmark')),
+      findsOneWidget,
+    );
     expect(find.text('budgetious'), findsOneWidget);
 
     final pill = find.byKey(const ValueKey('desktop-sync-status-pill'));
@@ -141,10 +159,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: pill,
-        matching: find.text('Offline · Local storage'),
-      ),
+      find.descendant(of: pill, matching: find.text('Offline · Local storage')),
       findsOneWidget,
     );
 
@@ -153,7 +168,7 @@ void main() {
       'Budgets',
       'Expenses',
       'Savings',
-      'Settings'
+      'Settings',
     ]) {
       expect(find.text(label), findsOneWidget);
     }
@@ -191,17 +206,22 @@ void main() {
     );
     expect(
       find.descendant(
-          of: pill, matching: find.byIcon(Icons.folder_copy_outlined)),
+        of: pill,
+        matching: find.byIcon(Icons.folder_copy_outlined),
+      ),
       findsOneWidget,
     );
   });
 
-  testWidgets('both themes register the desktop surface tokens',
-      (tester) async {
+  testWidgets('both themes register the desktop surface tokens', (
+    tester,
+  ) async {
     const light = DesktopSurfaceTokens.light;
     expect(AppTheme.light.extension<DesktopSurfaceTokens>(), light);
-    expect(AppTheme.dark.extension<DesktopSurfaceTokens>(),
-        DesktopSurfaceTokens.dark);
+    expect(
+      AppTheme.dark.extension<DesktopSurfaceTokens>(),
+      DesktopSurfaceTokens.dark,
+    );
     expect(light.canvasBackground, const Color(0xFFF3F6F3));
     expect(DesktopSurfaceTokens.dark.canvasBackground, const Color(0xFF101210));
     expect(light.navHoverBackground, const Color(0x1412341F));
@@ -214,10 +234,11 @@ void main() {
       isNot(DesktopSurfaceTokens.dark.canvasBackground),
     );
     expect(
-        light
-            .copyWith(sidebarBackground: const Color(0xFF000000))
-            .sidebarBackground,
-        const Color(0xFF000000));
+      light
+          .copyWith(sidebarBackground: const Color(0xFF000000))
+          .sidebarBackground,
+      const Color(0xFF000000),
+    );
     expect(light.copyWith().sidebarBackground, light.sidebarBackground);
   });
 
@@ -232,9 +253,10 @@ void main() {
       find.byKey(const ValueKey('desktop-sync-status-pill')),
     );
     expect(pill.color, tokens.statusPillBackground);
+    // Directional radii so the pill's stadium rounds toward the text side.
     expect(
       pill.borderRadius,
-      const BorderRadius.horizontal(right: Radius.circular(999)),
+      const BorderRadiusDirectional.horizontal(end: Radius.circular(999)),
     );
 
     final sidebar = tester.widget<Material>(
@@ -248,7 +270,7 @@ void main() {
     expect(sidebar.color, tokens.sidebarBackground);
     expect(
       sidebar.borderRadius,
-      const BorderRadius.horizontal(right: Radius.circular(16)),
+      const BorderRadiusDirectional.horizontal(end: Radius.circular(16)),
     );
   });
 
@@ -284,12 +306,14 @@ void main() {
     expect(active.color, tokens.navActiveBackground);
     expect(
       active.borderRadius,
-      const BorderRadius.horizontal(right: Radius.circular(28)),
+      const BorderRadiusDirectional.horizontal(end: Radius.circular(28)),
     );
 
     // Flush-left: the highlight starts at the sidebar's left edge, not inset.
     expect(
-        tester.getTopLeft(find.byKey(const ValueKey('desktop-nav-0'))).dx, 0);
+      tester.getTopLeft(find.byKey(const ValueKey('desktop-nav-0'))).dx,
+      0,
+    );
 
     // Inactive rows are transparent and sit inside the same geometry.
     expect(_navSurface(tester, 1).color, Colors.transparent);
@@ -308,8 +332,10 @@ void main() {
     final savings = tester.getTopLeft(find.text('Savings')).dy;
     expect(settings, greaterThan(savings));
     // Pinned near the bottom of the sidebar rather than right under Savings.
-    expect(settings,
-        greaterThan(tester.getSize(find.byType(DesktopSidebar)).height / 2));
+    expect(
+      settings,
+      greaterThan(tester.getSize(find.byType(DesktopSidebar)).height / 2),
+    );
   });
 
   testWidgets('tapping a nav item switches the branch', (tester) async {
@@ -319,8 +345,10 @@ void main() {
     await tester.tap(find.text('Budgets'));
     await tester.pumpAndSettle();
     expect(find.text('body /budgets'), findsOneWidget);
-    expect(_navSurface(tester, 1).color,
-        DesktopSurfaceTokens.light.navActiveBackground);
+    expect(
+      _navSurface(tester, 1).color,
+      DesktopSurfaceTokens.light.navActiveBackground,
+    );
     expect(_navSurface(tester, 0).color, Colors.transparent);
   });
 
@@ -340,6 +368,74 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
     await tester.pumpAndSettle();
     expect(find.text('body /settings'), findsOneWidget);
+  });
+
+  testWidgets('lays out right-to-left with directional surfaces', (
+    tester,
+  ) async {
+    await _pumpShell(tester, textDirection: TextDirection.rtl);
+
+    // The rail mirrors instead of overflowing: every label still renders and
+    // no RenderFlex asserts.
+    expect(tester.takeException(), isNull);
+    for (final label in [
+      'Home',
+      'Budgets',
+      'Expenses',
+      'Savings',
+      'Settings'
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+
+    // Stadium highlight and status pill round toward the end (left) edge once
+    // mirrored, which only directional radii can express.
+    final nav = _navSurface(tester, 0);
+    final navRadius = (nav.borderRadius! as BorderRadiusDirectional)
+        .resolve(TextDirection.rtl);
+    expect(navRadius.topLeft, const Radius.circular(28));
+    expect(navRadius.topRight, Radius.zero);
+
+    final pill = tester.widget<Material>(
+      find.byKey(const ValueKey('desktop-sync-status-pill')),
+    );
+    final pillRadius = (pill.borderRadius! as BorderRadiusDirectional)
+        .resolve(TextDirection.rtl);
+    expect(pillRadius.topLeft, const Radius.circular(999));
+    expect(pillRadius.topRight, Radius.zero);
+
+    // The row inset follows the direction too, so the highlight reaches the
+    // rail's trailing edge rather than keeping a stale right-hand gap.
+    final sidebarRect = tester.getRect(find.byType(DesktopSidebar));
+    final navRect = tester.getRect(find.byKey(const ValueKey('desktop-nav-0')));
+    expect(navRect.right, moreOrLessEquals(sidebarRect.right, epsilon: 0.5));
+    expect(navRect.left, greaterThan(sidebarRect.left));
+  });
+
+  testWidgets('expanded sync pill exposes its full label as a tooltip', (
+    tester,
+  ) async {
+    await _pumpShell(tester, googleDriveConnected: true);
+
+    // The pill ellipsizes in the 240px rail, so the tooltip carries the text.
+    expect(
+      find.byTooltip('Google Drive — Ready to sync'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('nav items grow with the text scale instead of clipping', (
+    tester,
+  ) async {
+    await _pumpShell(tester, textScale: 2);
+
+    expect(tester.takeException(), isNull);
+
+    // A fixed 48px row clipped 200% text; the minimum height lets it grow.
+    final rowHeight =
+        tester.getRect(find.byKey(const ValueKey('desktop-nav-0'))).height;
+    expect(rowHeight, greaterThan(48));
+    expect(find.text('Home'), findsOneWidget);
   });
 
   testWidgets('AdaptiveAppShell renders the mobile shell on mobile', (

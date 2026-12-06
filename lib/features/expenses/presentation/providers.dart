@@ -2,8 +2,6 @@ import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/domain/month_bounds.dart';
 import 'package:budgetious/core/storage/storage_providers.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
-import 'package:budgetious/features/home/presentation/providers.dart';
-import 'package:budgetious/features/savings/presentation/providers.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -58,6 +56,14 @@ final expenseFiltersProvider = StateProvider<ExpenseFilters>((ref) {
   );
 });
 
+/// How many non-search filters are set on top of the default ones.
+final activeExpenseFilterCountProvider = Provider<int>((ref) {
+  final monthStartDay = ref.watch(settingsControllerProvider).monthStartDay;
+  return ref
+      .watch(expenseFiltersProvider)
+      .activeCountComparedTo(defaultExpenseFilters(monthStartDay));
+});
+
 final filteredExpensesProvider = Provider<AsyncValue<List<Expense>>>((ref) {
   final filters = ref.watch(expenseFiltersProvider);
   final categories =
@@ -107,14 +113,7 @@ class ExpenseController {
 final expenseControllerProvider = Provider<ExpenseController>((ref) {
   return ExpenseController(
     repository: ref.watch(expenseRepositoryProvider),
-    onChanged: () {
-      ref.invalidate(expenseListProvider);
-      ref.invalidate(spentByBudgetProvider);
-      ref.invalidate(budgetSummariesProvider);
-      ref.invalidate(availableLeftoverProvider);
-      ref.invalidate(homeDashboardProvider);
-      ref.invalidate(homeMonthBoundsProvider);
-    },
+    onChanged: () => notifyLocalDataChanged(ref),
   );
 });
 
@@ -178,11 +177,7 @@ class CategoryController {
 final categoryControllerProvider = Provider<CategoryController>((ref) {
   return CategoryController(
     repository: ref.watch(categoryRepositoryProvider),
-    onChanged: () {
-      ref.invalidate(expenseCategoriesProvider);
-      ref.invalidate(categoryListProvider);
-      ref.invalidate(homeDashboardProvider);
-    },
+    onChanged: () => notifyLocalDataChanged(ref),
   );
 });
 

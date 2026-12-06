@@ -15,21 +15,65 @@ class ExpenseFilters {
   final DateTime? toDate;
   final String searchQuery;
 
-  ExpenseFilters copyWith({
-    String? categoryId,
-    String? budgetId,
-    DateTime? fromDate,
-    DateTime? toDate,
-    String? searchQuery,
-  }) {
-    return ExpenseFilters(
-      categoryId: categoryId ?? this.categoryId,
-      budgetId: budgetId ?? this.budgetId,
-      fromDate: fromDate ?? this.fromDate,
-      toDate: toDate ?? this.toDate,
-      searchQuery: searchQuery ?? this.searchQuery,
-    );
-  }
+  ExpenseFilters withCategory(String? categoryId) => ExpenseFilters(
+        categoryId: categoryId,
+        budgetId: budgetId,
+        fromDate: fromDate,
+        toDate: toDate,
+        searchQuery: searchQuery,
+      );
+
+  ExpenseFilters clearCategory() => withCategory(null);
+
+  ExpenseFilters withBudget(String? budgetId) => ExpenseFilters(
+        categoryId: categoryId,
+        budgetId: budgetId,
+        fromDate: fromDate,
+        toDate: toDate,
+        searchQuery: searchQuery,
+      );
+
+  ExpenseFilters clearBudget() => withBudget(null);
+
+  /// A `null` bound keeps the current one; use the `clear` methods to drop it.
+  ExpenseFilters withDateRange({DateTime? fromDate, DateTime? toDate}) =>
+      ExpenseFilters(
+        categoryId: categoryId,
+        budgetId: budgetId,
+        fromDate: fromDate ?? this.fromDate,
+        toDate: toDate ?? this.toDate,
+        searchQuery: searchQuery,
+      );
+
+  ExpenseFilters clearDateRange() => ExpenseFilters(
+        categoryId: categoryId,
+        budgetId: budgetId,
+        searchQuery: searchQuery,
+      );
+
+  ExpenseFilters clearFromDate() => ExpenseFilters(
+        categoryId: categoryId,
+        budgetId: budgetId,
+        toDate: toDate,
+        searchQuery: searchQuery,
+      );
+
+  ExpenseFilters clearToDate() => ExpenseFilters(
+        categoryId: categoryId,
+        budgetId: budgetId,
+        fromDate: fromDate,
+        searchQuery: searchQuery,
+      );
+
+  ExpenseFilters withSearchQuery(String searchQuery) => ExpenseFilters(
+        categoryId: categoryId,
+        budgetId: budgetId,
+        fromDate: fromDate,
+        toDate: toDate,
+        searchQuery: searchQuery,
+      );
+
+  ExpenseFilters clearSearchQuery() => withSearchQuery('');
 
   bool get isActive =>
       categoryId != null ||
@@ -37,6 +81,24 @@ class ExpenseFilters {
       fromDate != null ||
       toDate != null ||
       searchQuery.trim().isNotEmpty;
+
+  /// How many non-search filters differ from [defaults], for the filter badge.
+  int activeCountComparedTo(ExpenseFilters defaults) {
+    var count = 0;
+    if (categoryId != defaults.categoryId) {
+      count++;
+    }
+    if (budgetId != defaults.budgetId) {
+      count++;
+    }
+    if (fromDate != defaults.fromDate) {
+      count++;
+    }
+    if (toDate != defaults.toDate) {
+      count++;
+    }
+    return count;
+  }
 
   @override
   bool operator ==(Object other) {

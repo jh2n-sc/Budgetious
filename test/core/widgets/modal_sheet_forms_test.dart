@@ -60,7 +60,7 @@ void main() {
       tester,
       ExpenseForm(
         categories: categories,
-        onSubmit: (_) {},
+        onSubmit: (_, __) {},
         onCancel: () {},
       ),
     );

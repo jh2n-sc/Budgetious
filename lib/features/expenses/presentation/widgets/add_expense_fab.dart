@@ -15,7 +15,14 @@ Future<void> showAddExpenseSheet(
   WidgetRef ref, {
   Expense? initial,
 }) async {
-  final categories = await ref.read(expenseCategoriesProvider.future);
+  final (categories, budgets, savingsPots) = await (
+    ref.read(expenseCategoriesProvider.future),
+    ref.read(expenseBudgetLabelsProvider.future),
+    initial == null
+        ? _readSavingsPots(ref)
+        : Future.value(const <SavingsPot>[]),
+  ).wait;
+
   if (!context.mounted) {
     return;
   }
@@ -28,23 +35,6 @@ Future<void> showAddExpenseSheet(
     return;
   }
 
-  final budgets = await ref.read(expenseBudgetLabelsProvider.future);
-  if (!context.mounted) {
-    return;
-  }
-
-  var savingsPots = const <SavingsPot>[];
-  if (initial == null) {
-    try {
-      savingsPots = await ref.read(savingsPotsProvider.future);
-    } catch (_) {
-      savingsPots = const <SavingsPot>[];
-    }
-    if (!context.mounted) {
-      return;
-    }
-  }
-
   // Mobile keeps the scroll-controlled bottom sheet; desktop opens a centered
   // dialog (`Esc` dismisses it) so the form reads like a web-app modal.
   await showAdaptiveFormModal<void>(
@@ -55,8 +45,7 @@ Future<void> showAddExpenseSheet(
       budgets: budgets,
       savingsPots: savingsPots,
       onCancel: () => Navigator.of(sheetContext).pop(),
-      onSubmit: (_) {},
-      onSubmitWithSavings: (expense, savingsPotId) async {
+      onSubmit: (expense, savingsPotId) async {
         await ref.read(expenseControllerProvider).save(expense);
         if (savingsPotId != null) {
           await ref.read(savingsControllerProvider).withdraw(
@@ -71,6 +60,15 @@ Future<void> showAddExpenseSheet(
       },
     ),
   );
+}
+
+/// Savings are optional on the expense form, so a failed read must not block it.
+Future<List<SavingsPot>> _readSavingsPots(WidgetRef ref) async {
+  try {
+    return await ref.read(savingsPotsProvider.future);
+  } catch (_) {
+    return const <SavingsPot>[];
+  }
 }
 
 /// The global add-expense button, mounted on every screen but Settings.

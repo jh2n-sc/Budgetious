@@ -1,33 +1,14 @@
 import 'package:budgetious/core/domain/category.dart';
-import 'package:budgetious/core/domain/month_bounds.dart';
 import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../domain/expense_filters.dart';
 import '../providers.dart';
 
-/// How many non-search filters are active compared to the default filters.
-int activeFilterCount(ExpenseFilters filters, int monthStartDay) {
-  final defaultFrom = MonthBounds.monthStart(DateTime.now(), monthStartDay);
-  var count = 0;
-  if (filters.categoryId != null) {
-    count++;
-  }
-  if (filters.budgetId != null) {
-    count++;
-  }
-  if (filters.fromDate != defaultFrom) {
-    count++;
-  }
-  if (filters.toDate != null) {
-    count++;
-  }
-  return count;
-}
-
 /// Compact single-row search + filter control bar.
-class ExpenseFiltersBar extends StatefulWidget {
+class ExpenseFiltersBar extends ConsumerStatefulWidget {
   const ExpenseFiltersBar({
     super.key,
     required this.filters,
@@ -44,10 +25,10 @@ class ExpenseFiltersBar extends StatefulWidget {
   final ValueChanged<ExpenseFilters> onChanged;
 
   @override
-  State<ExpenseFiltersBar> createState() => _ExpenseFiltersBarState();
+  ConsumerState<ExpenseFiltersBar> createState() => _ExpenseFiltersBarState();
 }
 
-class _ExpenseFiltersBarState extends State<ExpenseFiltersBar> {
+class _ExpenseFiltersBarState extends ConsumerState<ExpenseFiltersBar> {
   late final TextEditingController _searchController;
 
   @override
@@ -79,7 +60,7 @@ class _ExpenseFiltersBarState extends State<ExpenseFiltersBar> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final filters = widget.filters;
-    final filterCount = activeFilterCount(filters, widget.monthStartDay);
+    final filterCount = ref.watch(activeExpenseFilterCountProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -100,14 +81,7 @@ class _ExpenseFiltersBarState extends State<ExpenseFiltersBar> {
                           icon: const Icon(Icons.clear),
                           onPressed: () {
                             _searchController.clear();
-                            widget.onChanged(
-                              ExpenseFilters(
-                                categoryId: filters.categoryId,
-                                budgetId: filters.budgetId,
-                                fromDate: filters.fromDate,
-                                toDate: filters.toDate,
-                              ),
-                            );
+                            widget.onChanged(filters.clearSearchQuery());
                           },
                         ),
                   isDense: true,
@@ -132,15 +106,8 @@ class _ExpenseFiltersBarState extends State<ExpenseFiltersBar> {
                     borderSide: BorderSide(color: scheme.primary, width: 2),
                   ),
                 ),
-                onChanged: (value) => widget.onChanged(
-                  ExpenseFilters(
-                    categoryId: filters.categoryId,
-                    budgetId: filters.budgetId,
-                    fromDate: filters.fromDate,
-                    toDate: filters.toDate,
-                    searchQuery: value,
-                  ),
-                ),
+                onChanged: (value) =>
+                    widget.onChanged(filters.withSearchQuery(value)),
               ),
             ),
             const SizedBox(width: 8),
@@ -163,7 +130,7 @@ class _ExpenseFiltersBarState extends State<ExpenseFiltersBar> {
             budgets: widget.budgets,
             onChanged: widget.onChanged,
             onClear: () => widget.onChanged(
-              ExpenseFilters(searchQuery: filters.searchQuery),
+              filters.clearCategory().clearBudget().clearDateRange(),
             ),
           ),
         ],
@@ -219,53 +186,25 @@ class _ActiveFilterChips extends StatelessWidget {
       if (filters.categoryId != null)
         InputChip(
           label: Text(categoryName ?? 'Category'),
-          onDeleted: () => onChanged(
-            ExpenseFilters(
-              budgetId: filters.budgetId,
-              fromDate: filters.fromDate,
-              toDate: filters.toDate,
-              searchQuery: filters.searchQuery,
-            ),
-          ),
+          onDeleted: () => onChanged(filters.clearCategory()),
           deleteIcon: const Icon(Icons.close, size: 18),
         ),
       if (filters.budgetId != null)
         InputChip(
           label: Text(budgetName ?? 'Budget'),
-          onDeleted: () => onChanged(
-            ExpenseFilters(
-              categoryId: filters.categoryId,
-              fromDate: filters.fromDate,
-              toDate: filters.toDate,
-              searchQuery: filters.searchQuery,
-            ),
-          ),
+          onDeleted: () => onChanged(filters.clearBudget()),
           deleteIcon: const Icon(Icons.close, size: 18),
         ),
       if (filters.fromDate != null)
         InputChip(
           label: Text('From ${dateFormat.format(filters.fromDate!)}'),
-          onDeleted: () => onChanged(
-            ExpenseFilters(
-              categoryId: filters.categoryId,
-              budgetId: filters.budgetId,
-              toDate: filters.toDate,
-              searchQuery: filters.searchQuery,
-            ),
-          ),
+          onDeleted: () => onChanged(filters.clearFromDate()),
           deleteIcon: const Icon(Icons.close, size: 18),
         ),
       if (filters.toDate != null)
         InputChip(
           label: Text('To ${dateFormat.format(filters.toDate!)}'),
-          onDeleted: () => onChanged(
-            ExpenseFilters(
-              categoryId: filters.categoryId,
-              budgetId: filters.budgetId,
-              fromDate: filters.fromDate,
-              searchQuery: filters.searchQuery,
-            ),
-          ),
+          onDeleted: () => onChanged(filters.clearToDate()),
           deleteIcon: const Icon(Icons.close, size: 18),
         ),
     ];
@@ -308,19 +247,7 @@ class ExpenseFiltersDialog extends StatefulWidget {
 }
 
 class _ExpenseFiltersDialogState extends State<ExpenseFiltersDialog> {
-  late String? _categoryId;
-  late String? _budgetId;
-  late DateTime? _fromDate;
-  late DateTime? _toDate;
-
-  @override
-  void initState() {
-    super.initState();
-    _categoryId = widget.filters.categoryId;
-    _budgetId = widget.filters.budgetId;
-    _fromDate = widget.filters.fromDate;
-    _toDate = widget.filters.toDate;
-  }
+  late ExpenseFilters _draft = widget.filters;
 
   @override
   Widget build(BuildContext context) {
@@ -329,9 +256,9 @@ class _ExpenseFiltersDialogState extends State<ExpenseFiltersDialog> {
     final categoryIds = {for (final category in widget.categories) category.id};
     // Guard against stale ids that would trip DropdownButton's value assert.
     final effectiveCategoryId =
-        categoryIds.contains(_categoryId) ? _categoryId : null;
+        categoryIds.contains(_draft.categoryId) ? _draft.categoryId : null;
     final effectiveBudgetId =
-        widget.budgets.containsKey(_budgetId) ? _budgetId : null;
+        widget.budgets.containsKey(_draft.budgetId) ? _draft.budgetId : null;
 
     return SafeArea(
       child: Padding(
@@ -367,7 +294,8 @@ class _ExpenseFiltersDialogState extends State<ExpenseFiltersDialog> {
                       child: Text(category.name),
                     ),
                 ],
-                onChanged: (value) => setState(() => _categoryId = value),
+                onChanged: (value) =>
+                    setState(() => _draft = _draft.withCategory(value)),
               ),
               if (widget.budgets.isNotEmpty) ...[
                 const SizedBox(height: 12),
@@ -390,26 +318,31 @@ class _ExpenseFiltersDialogState extends State<ExpenseFiltersDialog> {
                         child: Text(entry.value),
                       ),
                   ],
-                  onChanged: (value) => setState(() => _budgetId = value),
+                  onChanged: (value) =>
+                      setState(() => _draft = _draft.withBudget(value)),
                 ),
               ],
               const SizedBox(height: 12),
               _DateField(
                 label: 'From',
-                value: _fromDate == null ? null : dateFormat.format(_fromDate!),
-                onTap: () => _pickDate(isFrom: true),
-                onClear: _fromDate == null
+                value: _draft.fromDate == null
                     ? null
-                    : () => setState(() => _fromDate = null),
+                    : dateFormat.format(_draft.fromDate!),
+                onTap: () => _pickDate(isFrom: true),
+                onClear: _draft.fromDate == null
+                    ? null
+                    : () => setState(() => _draft = _draft.clearFromDate()),
               ),
               const SizedBox(height: 12),
               _DateField(
                 label: 'To',
-                value: _toDate == null ? null : dateFormat.format(_toDate!),
-                onTap: () => _pickDate(isFrom: false),
-                onClear: _toDate == null
+                value: _draft.toDate == null
                     ? null
-                    : () => setState(() => _toDate = null),
+                    : dateFormat.format(_draft.toDate!),
+                onTap: () => _pickDate(isFrom: false),
+                onClear: _draft.toDate == null
+                    ? null
+                    : () => setState(() => _draft = _draft.clearToDate()),
               ),
               const SizedBox(height: 20),
               Row(
@@ -440,7 +373,8 @@ class _ExpenseFiltersDialogState extends State<ExpenseFiltersDialog> {
   }
 
   Future<void> _pickDate({required bool isFrom}) async {
-    final initial = (isFrom ? _fromDate : _toDate) ?? DateTime.now();
+    final initial =
+        (isFrom ? _draft.fromDate : _draft.toDate) ?? DateTime.now();
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
@@ -449,35 +383,22 @@ class _ExpenseFiltersDialogState extends State<ExpenseFiltersDialog> {
     );
     if (picked != null && mounted) {
       setState(() {
-        if (isFrom) {
-          _fromDate = picked;
-        } else {
-          _toDate = picked;
-        }
+        _draft = isFrom
+            ? _draft.withDateRange(fromDate: picked)
+            : _draft.withDateRange(toDate: picked);
       });
     }
   }
 
   void _reset() {
-    final defaultFilters = defaultExpenseFilters(widget.monthStartDay);
     Navigator.of(context).pop(
-      ExpenseFilters(
-        fromDate: defaultFilters.fromDate,
-        searchQuery: widget.filters.searchQuery,
-      ),
+      defaultExpenseFilters(widget.monthStartDay)
+          .withSearchQuery(widget.filters.searchQuery),
     );
   }
 
   void _apply() {
-    Navigator.of(context).pop(
-      ExpenseFilters(
-        categoryId: _categoryId,
-        budgetId: _budgetId,
-        fromDate: _fromDate,
-        toDate: _toDate,
-        searchQuery: widget.filters.searchQuery,
-      ),
-    );
+    Navigator.of(context).pop(_draft);
   }
 }
 

@@ -1,7 +1,6 @@
 import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/features/expenses/domain/expense.dart';
-import 'package:budgetious/features/expenses/domain/expense_filters.dart';
 import 'package:budgetious/features/expenses/presentation/expenses_screen.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
 import 'package:budgetious/features/expenses/presentation/widgets/expense_filters.dart';
@@ -161,25 +160,19 @@ void main() {
   test('counts active filters against the default month start', () {
     final defaultFilters = defaultExpenseFilters(1);
 
-    expect(activeFilterCount(defaultFilters, 1), 0);
+    expect(defaultFilters.activeCountComparedTo(defaultFilters), 0);
     expect(
-      activeFilterCount(
-        ExpenseFilters(
-            categoryId: 'cat-food', fromDate: defaultFilters.fromDate),
-        1,
-      ),
+      defaultFilters
+          .withCategory('cat-food')
+          .activeCountComparedTo(defaultFilters),
       1,
     );
     expect(
-      activeFilterCount(
-        ExpenseFilters(
-          categoryId: 'cat-food',
-          budgetId: 'budget-1',
-          fromDate: defaultFilters.fromDate,
-          toDate: DateTime.now(),
-        ),
-        1,
-      ),
+      defaultFilters
+          .withCategory('cat-food')
+          .withBudget('budget-1')
+          .withDateRange(toDate: DateTime.now())
+          .activeCountComparedTo(defaultFilters),
       3,
     );
   });

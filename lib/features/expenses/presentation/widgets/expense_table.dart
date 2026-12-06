@@ -4,7 +4,6 @@ import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/domain/category_icons.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
-import 'package:budgetious/core/widgets/desktop/desktop_empty_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -18,9 +17,8 @@ enum ExpenseSortColumn { title, category, budget, date, amount }
 /// A web-app style expenses table with a sticky, sortable header bar and a
 /// scrollable row body.
 ///
-/// Mobile keeps the plain table order it always had (no sorting until the user
-/// taps a column header); the desktop workspace starts on the newest-first
-/// date order the providers already produce, matching `DESKTOP.md` section 4.
+/// Rows keep the newest-first order the providers produce until the user taps
+/// a column header.
 class ExpenseTable extends ConsumerStatefulWidget {
   const ExpenseTable({
     super.key,
@@ -31,8 +29,6 @@ class ExpenseTable extends ConsumerStatefulWidget {
     this.onRowTap,
     this.onRowDelete,
     this.onRowEdit,
-    this.useDesktopEmptyState = false,
-    this.hasActiveFilters = false,
   });
 
   final List<Expense> expenses;
@@ -42,13 +38,6 @@ class ExpenseTable extends ConsumerStatefulWidget {
   final ValueChanged<Expense>? onRowTap;
   final ValueChanged<Expense>? onRowDelete;
   final ValueChanged<Expense>? onRowEdit;
-
-  /// Renders [DesktopEmptyState] instead of [AppEmptyState] when empty.
-  final bool useDesktopEmptyState;
-
-  /// Whether any non-search filter is active, so the desktop empty state can
-  /// offer the matching "no matching expenses" wording.
-  final bool hasActiveFilters;
 
   @override
   ConsumerState<ExpenseTable> createState() => _ExpenseTableState();
@@ -62,37 +51,18 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
   static const double _headerRowHeight = 48;
   static const double _actionsColumnWidth = 104;
 
-  /// Keeps the seven desktop columns legible at the 840px minimum window width
-  /// by scrolling horizontally instead of squeezing the cells.
+  /// Keeps the six columns legible at the 840px minimum window width by
+  /// scrolling horizontally instead of squeezing the cells.
   static const double _minTableWidth = 840;
 
   /// Flex weights of Title, Category, Budget, Date, Note and Amount.
   static const List<double> _flexWeights = <double>[24, 17, 14, 15, 19, 13];
-
-  static const Map<ExpenseSortColumn, int> _sortIndexes =
-      <ExpenseSortColumn, int>{
-    ExpenseSortColumn.title: 0,
-    ExpenseSortColumn.category: 1,
-    ExpenseSortColumn.budget: 2,
-    ExpenseSortColumn.date: 3,
-    ExpenseSortColumn.amount: 5,
-  };
 
   final ScrollController _verticalController = ScrollController();
   final ScrollController _horizontalController = ScrollController();
 
   ExpenseSortColumn? _sortColumn;
   bool _sortAscending = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.useDesktopEmptyState) {
-      // The providers already deliver newest-first rows, so the desktop table
-      // opens on the same Date-descending order with the header arrow shown.
-      _sortColumn = ExpenseSortColumn.date;
-    }
-  }
 
   @override
   void dispose() {
@@ -176,33 +146,17 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
   }
 
   Widget _buildEmptyState() {
-    if (!widget.useDesktopEmptyState) {
-      if (widget.hasSearchQuery) {
-        return const AppEmptyState(
-          title: 'No matching expenses',
-          message: 'Try a different search or clear your filters.',
-          icon: Icons.search_off_outlined,
-        );
-      }
+    if (widget.hasSearchQuery) {
       return const AppEmptyState(
-        title: 'No expenses',
-        message: 'Add an expense to see it here.',
-        icon: Icons.receipt_long_outlined,
-      );
-    }
-
-    if (widget.hasSearchQuery || widget.hasActiveFilters) {
-      return const DesktopEmptyState(
-        icon: Icons.search_off_outlined,
         title: 'No matching expenses',
         message: 'Try a different search or clear your filters.',
+        icon: Icons.search_off_outlined,
       );
     }
-    return const DesktopEmptyState(
+    return const AppEmptyState(
+      title: 'No expenses',
+      message: 'Add an expense to see it here.',
       icon: Icons.receipt_long_outlined,
-      title: 'No expenses yet',
-      message: 'Click Add expense or press Ctrl+N to record your first '
-          'expense.',
     );
   }
 
@@ -384,7 +338,6 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
     required bool hasActions,
   }) {
     final scheme = theme.colorScheme;
-    final sortIndex = _sortColumn == null ? null : _sortIndexes[_sortColumn];
 
     Widget cellContent(int index, Widget child, {bool alignEnd = false}) {
       return SizedBox(
@@ -403,8 +356,6 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
       horizontalMargin: 0,
       headingRowHeight: 0,
       showCheckboxColumn: false,
-      sortColumnIndex: sortIndex,
-      sortAscending: _sortAscending,
       columns: [
         for (var index = 0; index < widths.length; index++)
           DataColumn(

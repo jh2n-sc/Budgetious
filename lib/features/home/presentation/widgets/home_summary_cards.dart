@@ -62,7 +62,7 @@ class SpendTrendCard extends StatelessWidget {
             ? scheme.primary
             : scheme.onSurfaceVariant;
     final pillIcon = overBudget
-        ? Icons.warning_amber_rounded
+        ? Icons.warning_amber_outlined
         : Icons.account_balance_wallet_outlined;
 
     return AppCard(

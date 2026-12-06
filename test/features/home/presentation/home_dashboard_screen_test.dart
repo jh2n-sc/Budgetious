@@ -208,7 +208,7 @@ void main() {
 
     expect(find.text('left'), findsOneWidget);
     expect(find.text(r'$0.00'), findsOneWidget);
-    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.warning_amber_outlined), findsOneWidget);
   });
 
   testWidgets('renders the progress graph, pie chart and ranking', (

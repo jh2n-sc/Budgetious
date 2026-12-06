@@ -77,7 +77,12 @@ class CategoryPieChart extends StatelessWidget {
                     painter: _PiePainter(
                       slices: slices,
                       total: total,
-                      holeColor: scheme.surface,
+                      // Match the fill `AppCard` resolves for this brightness,
+                      // so the hole never cuts a different surface out of the
+                      // card in dark mode.
+                      holeColor: scheme.brightness == Brightness.dark
+                          ? scheme.surfaceContainer
+                          : scheme.surface,
                     ),
                   ),
                 );

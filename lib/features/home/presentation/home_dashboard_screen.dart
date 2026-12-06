@@ -102,7 +102,11 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                       const HomeProgressChart(),
                       const SizedBox(height: 24),
                       CategoryPieChart(
-                        slices: _buildSlices(data, categoryIndex),
+                        slices: _buildSlices(
+                          data,
+                          categoryIndex,
+                          Theme.of(context).colorScheme,
+                        ),
                       ),
                       const SizedBox(height: 24),
                       CategoryRanking(
@@ -131,14 +135,18 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
   List<PieSlice> _buildSlices(
     HomeDashboard dashboard,
     Map<String, Category> categories,
+    ColorScheme scheme,
   ) {
+    // A spending row whose category no longer exists still needs a slice
+    // colour that adapts to the brightness.
+    final uncategorizedColor = scheme.onSurfaceVariant.withValues(alpha: 0.55);
     return [
       for (final item in dashboard.categorySpending)
         PieSlice(
           label: categories[item.categoryId]?.name ?? 'Uncategorized',
           value: item.amount,
           color: categories[item.categoryId] == null
-              ? const Color(0xFF8A8F8A)
+              ? uncategorizedColor
               : CategoryIcons.colorFor(categories[item.categoryId]!.colorValue),
         ),
     ];

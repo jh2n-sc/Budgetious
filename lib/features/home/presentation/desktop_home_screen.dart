@@ -344,7 +344,7 @@ class _KpiRow extends StatelessWidget {
         trailing: IconButton(
           tooltip: goalAmount > 0 ? 'Edit goal' : 'Set goal',
           icon: Icon(
-            goalAmount > 0 ? Icons.edit_outlined : Icons.add,
+            goalAmount > 0 ? Icons.edit_outlined : Icons.add_circle_outline,
             size: 18,
           ),
           visualDensity: VisualDensity.compact,
@@ -408,7 +408,7 @@ class _SpendFooter extends StatelessWidget {
             ? scheme.primary
             : scheme.onSurfaceVariant;
     final pillIcon = overBudget
-        ? Icons.warning_amber_rounded
+        ? Icons.warning_amber_outlined
         : Icons.account_balance_wallet_outlined;
 
     return Column(
@@ -490,7 +490,7 @@ class _AnalyticsSplit extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         CategoryPieChart(
-          slices: _buildSlices(dashboard, categories),
+          slices: _buildSlices(dashboard, categories, theme.colorScheme),
           legendLabelStyle: labelStyle,
           legendValueStyle: emphasisStyle,
           chartSize: 180,
@@ -535,14 +535,18 @@ class _AnalyticsSplit extends StatelessWidget {
   List<PieSlice> _buildSlices(
     HomeDashboard dashboard,
     Map<String, Category> categories,
+    ColorScheme scheme,
   ) {
+    // A spending row whose category no longer exists still needs a slice
+    // colour that adapts to the brightness.
+    final uncategorizedColor = scheme.onSurfaceVariant.withValues(alpha: 0.55);
     return [
       for (final item in dashboard.categorySpending)
         PieSlice(
           label: categories[item.categoryId]?.name ?? 'Uncategorized',
           value: item.amount,
           color: categories[item.categoryId] == null
-              ? const Color(0xFF8A8F8A)
+              ? uncategorizedColor
               : CategoryIcons.colorFor(categories[item.categoryId]!.colorValue),
         ),
     ];

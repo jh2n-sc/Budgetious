@@ -108,6 +108,9 @@ class _RankingRow extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 22),
               child: Text(
                 '$rank',
+                // End-align so a one-digit rank sits the same distance from
+                // the avatar as a two-digit one.
+                textAlign: TextAlign.end,
                 style: Theme.of(context)
                     .textTheme
                     .labelLarge

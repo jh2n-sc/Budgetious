@@ -358,4 +358,102 @@ void main() {
     expect(rollover.available, 2450);
     expect(rollover.pool?.lastClosedMonth, DateTime(2026, 3));
   });
+
+  group('v1.1 blocker regressions (B1, B2)', () {
+    test('B1: budget created in March does not retroactively inflate Jan/Feb',
+        () {
+      final rollover = LeftoverCalculator.closeCompletedMonths(
+        budgets: [
+          monthlyBudget(
+            id: 'food',
+            amount: 500,
+            createdAt: DateTime(2026, 1, 1),
+          ),
+          monthlyBudget(
+            id: 'transport',
+            amount: 300,
+            createdAt: DateTime(2026, 3, 1),
+          ),
+        ],
+        expenses: const [],
+        pool: pool(lastClosedMonth: DateTime(2025, 12)),
+        monthStartDay: 1,
+        now: DateTime(2026, 4, 10),
+      );
+
+      // Jan: 500, Feb: 500, Mar: 800 => 1800 (not 3 * 800 = 2400).
+      expect(rollover.available, 1800);
+    });
+
+    test('B1: future-dated budget does not inflate earlier closed months', () {
+      final rollover = LeftoverCalculator.closeCompletedMonths(
+        budgets: [
+          monthlyBudget(
+            id: 'food',
+            amount: 500,
+            createdAt: DateTime(2026, 1, 1),
+          ),
+          Budget(
+            id: 'vacation',
+            name: 'Vacation',
+            categoryId: 'cat-food',
+            amount: 4000,
+            periodStart: DateTime(2026, 6, 1),
+            periodEnd: DateTime(2026, 6, 30),
+            createdAt: DateTime(2026, 3, 1),
+            updatedAt: DateTime(2026, 3, 1),
+            type: BudgetType.monthly,
+          ),
+        ],
+        expenses: const [],
+        pool: pool(lastClosedMonth: DateTime(2025, 12)),
+        monthStartDay: 1,
+        now: DateTime(2026, 4, 10),
+      );
+
+      // Jan..Mar each only had the 500 budget => 1500 (not 13500).
+      expect(rollover.available, 1500);
+    });
+
+    test(
+      'B2: credit created mid-period with monthStartDay=25 counts in that period',
+      () {
+        final periodStart = DateTime(2026, 2, 25);
+        final periodEnd = DateTime(2026, 3, 24);
+        final rollover = LeftoverCalculator.closeCompletedMonths(
+          budgets: [
+            Budget(
+              id: 'food',
+              name: 'Food',
+              categoryId: 'cat-food',
+              amount: 1000,
+              periodStart: periodStart,
+              periodEnd: periodEnd,
+              createdAt: periodStart,
+              updatedAt: periodStart,
+              type: BudgetType.monthly,
+            ),
+          ],
+          expenses: [
+            expense('mar-spend', 900, DateTime(2026, 3, 5), budgetId: 'food'),
+          ],
+          credits: [
+            BudgetCredit(
+              id: 'cred-1',
+              budgetId: 'food',
+              month: DateTime(2026, 3, 1),
+              amount: 200,
+              createdAt: DateTime(2026, 3, 1),
+            ),
+          ],
+          pool: pool(lastClosedMonth: DateTime(2026, 1)),
+          monthStartDay: 25,
+          now: DateTime(2026, 3, 26),
+        );
+
+        // 1000 ceiling + 200 credit - 900 spend = 300 leftover.
+        expect(rollover.available, 300);
+      },
+    );
+  });
 }

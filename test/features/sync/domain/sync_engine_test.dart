@@ -452,4 +452,18 @@ void main() {
       expect(merged, local);
     });
   });
+
+  group('v1.1 blocker regressions (B3)', () {
+    test('B3: mergeRows throws when id column is missing across all rows', () {
+      final bomCorruptedLocal = [
+        {'\uFEFFid': 'a', 'name': 'Food', 'updatedAt': '2026-01-01T00:00:00Z'},
+        {'\uFEFFid': 'b', 'name': 'Rent', 'updatedAt': '2026-01-01T00:00:00Z'},
+      ];
+
+      expect(
+        () => engine.mergeRows(bomCorruptedLocal, const [], 'id'),
+        throwsA(isA<FormatException>()),
+      );
+    });
+  });
 }

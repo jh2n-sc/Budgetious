@@ -3,6 +3,8 @@ import 'package:budgetious/core/widgets/currency_text.dart';
 import 'package:budgetious/features/expenses/domain/expense.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
 import 'package:budgetious/features/expenses/presentation/widgets/expense_list_item.dart';
+import 'package:flutter/foundation.dart'
+    show FlutterMemoryAllocations, ObjectCreated, ObjectDisposed, ObjectEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -185,6 +187,40 @@ void main() {
       await pumpItem(tester, note: '$firstLine\nAlso picked up charcoal');
 
       expect(find.text('$firstLine…'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'B6: multiline note preview disposes every TextPainter it allocates',
+    (tester) async {
+      final livePainters = <TextPainter>{};
+      void listener(ObjectEvent event) {
+        final object = event.object;
+        if (object is! TextPainter) {
+          return;
+        }
+        if (event is ObjectCreated) {
+          livePainters.add(object);
+        } else if (event is ObjectDisposed) {
+          livePainters.remove(object);
+        }
+      }
+
+      FlutterMemoryAllocations.instance.addListener(listener);
+      addTearDown(
+        () => FlutterMemoryAllocations.instance.removeListener(listener),
+      );
+
+      await pumpItem(tester, note: 'Milk\nEggs\nBread');
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      expect(
+        livePainters,
+        isEmpty,
+        reason:
+            'Every TextPainter created for note preview must be disposed when '
+            'the widget unmounts',
+      );
     },
   );
 }

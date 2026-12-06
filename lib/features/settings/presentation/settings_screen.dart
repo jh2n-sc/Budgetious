@@ -190,7 +190,7 @@ class SettingsScreen extends ConsumerWidget {
             _MonthStartDayCard(settings: settings),
             const SizedBox(height: 24),
             Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              padding: const EdgeInsetsDirectional.only(bottom: 8),
               child: Text('Sync', style: theme.textTheme.titleLarge),
             ),
             const SyncSection(),

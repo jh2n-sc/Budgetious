@@ -413,7 +413,7 @@ class _TotalSavingsCard extends StatelessWidget {
           const SizedBox(height: 12),
           FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: CurrencyText(
               amount: total,
               style: theme.textTheme.headlineMedium?.copyWith(
@@ -493,7 +493,7 @@ class _AvailableLeftoverCard extends StatelessWidget {
           if (stackAction) ...[
             FittedBox(
               fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: amount,
             ),
             const SizedBox(height: 8),
@@ -504,7 +504,7 @@ class _AvailableLeftoverCard extends StatelessWidget {
                 Expanded(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: amount,
                   ),
                 ),
@@ -664,13 +664,26 @@ class _HistoryTile extends StatelessWidget {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       leading: const Icon(Icons.savings_outlined),
-      title: Text(potName, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        transaction.note.isEmpty
-            ? timestamp
-            : '${transaction.note} · $timestamp',
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
+      isThreeLine: true,
+      title: Tooltip(
+        message: potName,
+        child: Text(potName, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (transaction.note.isNotEmpty)
+            Tooltip(
+              message: transaction.note,
+              child: Text(
+                transaction.note,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          Text(timestamp, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ],
       ),
       trailing: CurrencyText(
         amount: transaction.amount,

@@ -124,7 +124,10 @@ class _MoveFromPotFormState extends State<MoveFromPotForm> {
           style: theme.textTheme.titleMedium,
         ),
         const SizedBox(height: 6),
-        Row(
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text('Available: ', style: theme.textTheme.bodyMedium),
             CurrencyText(
@@ -136,26 +139,41 @@ class _MoveFromPotFormState extends State<MoveFromPotForm> {
           ],
         ),
         const SizedBox(height: 16),
-        SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment<bool>(
-              value: false,
-              icon: Icon(Icons.remove_circle_outline, size: 18),
-              label: Text('Deduct'),
-            ),
-            ButtonSegment<bool>(
-              value: true,
-              icon: Icon(Icons.account_balance_wallet_outlined, size: 18),
-              label: Text('To budget'),
-            ),
-          ],
-          selected: {_transferToBudget},
-          onSelectionChanged: _busy
-              ? null
-              : (selection) => setState(() {
-                    _transferToBudget = selection.first;
-                    _error = null;
-                  }),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            // Narrow widths drop the per-segment icons so the labels keep
+            // their full width instead of clipping at 320px / 200% text.
+            final showIcons = constraints.maxWidth >= 340;
+            return SegmentedButton<bool>(
+              segments: [
+                ButtonSegment<bool>(
+                  value: false,
+                  icon: showIcons
+                      ? const Icon(Icons.remove_circle_outline, size: 18)
+                      : null,
+                  label: const Text('Deduct'),
+                ),
+                ButtonSegment<bool>(
+                  value: true,
+                  icon: showIcons
+                      ? const Icon(
+                          Icons.account_balance_wallet_outlined,
+                          size: 18,
+                        )
+                      : null,
+                  label: const Text('To budget'),
+                ),
+              ],
+              showSelectedIcon: constraints.maxWidth >= 300,
+              selected: {_transferToBudget},
+              onSelectionChanged: _busy
+                  ? null
+                  : (selection) => setState(() {
+                      _transferToBudget = selection.first;
+                      _error = null;
+                    }),
+            );
+          },
         ),
         const SizedBox(height: 16),
         AppTextField(

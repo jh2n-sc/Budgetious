@@ -469,13 +469,26 @@ class _TransactionTile extends StatelessWidget {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.savings_outlined),
-      title: Text(potName, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        transaction.note.isEmpty
-            ? timestamp
-            : '${transaction.note} · $timestamp',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+      isThreeLine: true,
+      title: Tooltip(
+        message: potName,
+        child: Text(potName, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (transaction.note.isNotEmpty)
+            Tooltip(
+              message: transaction.note,
+              child: Text(
+                transaction.note,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          Text(timestamp, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ],
       ),
       trailing: CurrencyText(
         amount: transaction.amount,

@@ -140,7 +140,10 @@ class _MoveLeftoverSheetState extends ConsumerState<MoveLeftoverSheet> {
         children: [
           Text('Move leftover', style: theme.textTheme.titleMedium),
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('Available: ', style: theme.textTheme.bodyMedium),
               CurrencyText(
@@ -276,7 +279,7 @@ class _AllocationRowEditor extends StatelessWidget {
             },
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 12),
         Expanded(
           child: AppTextField(
             label: 'Amount',

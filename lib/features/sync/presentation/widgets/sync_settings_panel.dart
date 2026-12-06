@@ -6,6 +6,8 @@ import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../settings/presentation/settings_screen.dart'
+    show SettingsCardTitle;
 import '../../domain/cloud_provider.dart';
 import '../providers.dart';
 
@@ -23,6 +25,7 @@ class SyncSettingsPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
     final isDesktop = ref.watch(appLayoutModeProvider).isDesktop;
     final selected = ref.watch(selectedCloudProviderProvider);
     final controller = ref.read(syncControllerProvider.notifier);
@@ -45,17 +48,19 @@ class SyncSettingsPanel extends ConsumerWidget {
             ),
             const Divider(height: 32),
           ],
-          Text(
-            'Cloud accounts',
-            style: Theme.of(context).textTheme.titleMedium,
+          SettingsCardTitle(
+            icon: Icons.cloud_outlined,
+            title: 'Cloud accounts',
+            background: theme.colorScheme.tertiaryContainer,
+            foreground: theme.colorScheme.onTertiaryContainer,
           ),
           const SizedBox(height: 8),
           Text(
             'Sync is optional and only runs when you start it. '
             'Your data stays on this device otherwise.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 12),
           for (final provider in oauthProviders)
@@ -107,7 +112,12 @@ class _LocalFolderSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Local folder sync', style: theme.textTheme.titleMedium),
+        SettingsCardTitle(
+          icon: Icons.folder_open_outlined,
+          title: 'Local folder sync',
+          background: theme.colorScheme.secondaryContainer,
+          foreground: theme.colorScheme.onSecondaryContainer,
+        ),
         const SizedBox(height: 8),
         Text(
           'Already syncing with the Dropbox, Google Drive, OneDrive or '
@@ -122,6 +132,7 @@ class _LocalFolderSection extends ConsumerWidget {
           children: [
             Icon(
               Icons.folder_open_outlined,
+              size: 18,
               color: theme.colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: 12),
@@ -235,7 +246,7 @@ class _ProviderTile extends StatelessWidget {
       },
       leading: Icon(
         provider == CloudProvider.googleDrive
-            ? Icons.add_to_drive
+            ? Icons.cloud_queue_outlined
             : Icons.cloud_outlined,
       ),
       onTap: allowSelect && isConnected && !selected ? onSelect : null,

@@ -22,7 +22,7 @@ void main() {
   testWidgets('syncing badge renders Syncing', (tester) async {
     await pumpBadge(tester, SyncStatus.syncing);
     expect(find.text('Syncing'), findsOneWidget);
-    expect(find.byIcon(Icons.sync), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_sync_outlined), findsOneWidget);
   });
 
   testWidgets('synced badge renders Synced', (tester) async {

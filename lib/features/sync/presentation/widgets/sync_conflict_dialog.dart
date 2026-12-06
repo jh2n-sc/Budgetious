@@ -7,7 +7,7 @@ import '../../domain/sync_engine.dart';
 ///
 /// The merge already resolves conflicts by last-write-wins; this dialog lets
 /// the user review which side won and acknowledge the result.
-class SyncConflictDialog extends StatelessWidget {
+class SyncConflictDialog extends StatefulWidget {
   const SyncConflictDialog({
     super.key,
     required this.conflicts,
@@ -16,6 +16,19 @@ class SyncConflictDialog extends StatelessWidget {
 
   final List<SyncConflict> conflicts;
   final VoidCallback? onAcknowledge;
+
+  @override
+  State<SyncConflictDialog> createState() => _SyncConflictDialogState();
+}
+
+class _SyncConflictDialogState extends State<SyncConflictDialog> {
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,46 +53,53 @@ class SyncConflictDialog extends StatelessWidget {
             const SizedBox(height: 12),
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 320),
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: conflicts.length,
-                separatorBuilder: (context, index) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final conflict = conflicts[index];
-                  final winnerLabel =
-                      conflict.winner == ConflictResolution.keepRemote
-                          ? 'remote'
-                          : 'local';
+              child: Scrollbar(
+                controller: _scrollController,
+                thumbVisibility: true,
+                child: ListView.separated(
+                  controller: _scrollController,
+                  shrinkWrap: true,
+                  physics: const ClampingScrollPhysics(),
+                  itemCount: widget.conflicts.length,
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final conflict = widget.conflicts[index];
+                    final winnerLabel =
+                        conflict.winner == ConflictResolution.keepRemote
+                            ? 'remote'
+                            : 'local';
 
-                  return Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          conflict.id.isEmpty ? 'Unnamed row' : conflict.id,
-                          style: theme.textTheme.titleSmall,
-                        ),
-                        if (conflict.fileName.isNotEmpty)
+                    return Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            conflict.fileName,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+                            conflict.id.isEmpty ? 'Unnamed row' : conflict.id,
+                            style: theme.textTheme.titleSmall,
                           ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Kept the $winnerLabel version.',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  );
-                },
+                          if (conflict.fileName.isNotEmpty)
+                            Text(
+                              conflict.fileName,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Kept the $winnerLabel version.',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ],
@@ -89,7 +109,7 @@ class SyncConflictDialog extends StatelessWidget {
         AppButton(
           label: 'Got it',
           onPressed: () {
-            onAcknowledge?.call();
+            widget.onAcknowledge?.call();
             Navigator.of(context).pop();
           },
         ),

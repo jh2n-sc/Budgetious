@@ -8,6 +8,7 @@ import 'package:budgetious/core/platform/directory_picker.dart';
 import 'package:budgetious/core/secure_storage/secure_token_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
 import 'package:budgetious/core/storage/storage_providers.dart';
+import 'package:budgetious/core/storage/table_registry.dart';
 import 'package:budgetious/features/budgets/data/budget_repository.dart';
 import 'package:budgetious/features/budgets/domain/budget.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart'
@@ -35,7 +36,6 @@ import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:budgetious/features/sync/data/remote_csv_store.dart';
 import 'package:budgetious/features/sync/data/sync_bundle_codec.dart';
-import 'package:budgetious/features/sync/data/sync_tables.dart';
 import 'package:budgetious/features/sync/domain/cloud_provider.dart';
 import 'package:budgetious/features/sync/domain/sync_status.dart';
 import 'package:budgetious/features/sync/presentation/providers.dart';
@@ -125,8 +125,6 @@ void main() {
           File('/tmp/${invocation.positionalArguments.first as String}'),
     );
     when(() => remoteStore.download(any())).thenAnswer((_) async => const []);
-    when(() => remoteStore.upload(any(), any(), any()))
-        .thenAnswer((_) async {});
     // Default: no remote bundle yet, so the legacy per-file fallback runs.
     when(() => remoteStore.downloadBundle(any())).thenAnswer((_) async => null);
     // Default: the remote never matches the bundle this device uploaded.
@@ -422,7 +420,7 @@ void main() {
 
     await container.read(syncControllerProvider.notifier).syncOnStartup();
 
-    verifyNever(() => remoteStore.upload(any(), any(), any()));
+    verifyNever(() => remoteStore.uploadBundle(any(), any()));
     expect(container.read(syncControllerProvider).status, SyncStatus.idle);
     expect(
       container.read(selectedCloudProviderProvider),

@@ -6,10 +6,10 @@ import 'package:archive/archive.dart';
 import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/core/storage/table_registry.dart';
 import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/sync/data/remote_csv_store.dart';
 import 'package:budgetious/features/sync/data/sync_bundle_codec.dart';
-import 'package:budgetious/features/sync/data/sync_tables.dart';
 import 'package:budgetious/features/sync/domain/sync_engine.dart';
 import 'package:budgetious/features/sync/domain/sync_orchestrator.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,15 +75,6 @@ class _FakeRemoteStore implements RemoteCsvStore {
   Future<List<Map<String, String>>> download(String fileName) async {
     legacyDownloads.add(fileName);
     return legacyFiles[fileName] ?? const <Map<String, String>>[];
-  }
-
-  @override
-  Future<void> upload(
-    String fileName,
-    List<String> headers,
-    List<Map<String, String>> rows,
-  ) async {
-    legacyFiles[fileName] = rows;
   }
 
   @override
@@ -217,7 +208,8 @@ void main() {
         ),
       });
 
-      final result = await buildOrchestrator().syncWith(remote);
+      final result = await buildOrchestrator()
+          .syncWith(remote, localSettings: const SyncedSettings());
 
       expect(await readTable('budgets.csv'), isEmpty);
       expect(await readTable('expenses.csv'), isEmpty);
@@ -258,12 +250,13 @@ void main() {
     });
 
     final orchestrator = buildOrchestrator();
-    await orchestrator.syncWith(remote);
+    await orchestrator.syncWith(remote, localSettings: const SyncedSettings());
     expect(remote.bundleDownloads, 1);
 
     remote.bundleDownloads = 0;
     remote.metadataFetches = 0;
-    final result = await orchestrator.syncWith(remote);
+    final result = await orchestrator.syncWith(remote,
+        localSettings: const SyncedSettings());
 
     expect(remote.metadataFetches, 1, reason: 'metadata is checked first');
     expect(remote.bundleDownloads, 0, reason: 'our own bundle is not fetched');
@@ -306,7 +299,8 @@ void main() {
       ),
     });
 
-    final result = await buildOrchestrator().syncWith(remote);
+    final result = await buildOrchestrator()
+        .syncWith(remote, localSettings: const SyncedSettings());
 
     expect(result.conflicts, hasLength(1));
     final conflict = result.conflicts.single;
@@ -345,20 +339,21 @@ void main() {
       },
     ]);
 
-    final result = await buildOrchestrator().syncWith(remote);
+    final result = await buildOrchestrator()
+        .syncWith(remote, localSettings: const SyncedSettings());
 
     // Every table is pulled once from the old layout...
     expect(
       remote.legacyDownloads,
-      containsAll(syncedTables.map((table) => table.fileName)),
+      containsAll(appDataTables.map((table) => table.fileName)),
     );
-    expect(remote.legacyDownloads, hasLength(syncedTables.length));
+    expect(remote.legacyDownloads, hasLength(appDataTables.length));
     // ...and the merged result is written back as a single bundle.
     expect(remote.bundle, isNotNull, reason: 'one bundle replaces them');
     expect(result.mergedRows['budgets.csv'], 2);
     expect(
       remote.uploadedTables.keys,
-      containsAll(syncedTables.map((table) => table.fileName)),
+      containsAll(appDataTables.map((table) => table.fileName)),
     );
     expect(
       remote.uploadedTables['budgets.csv']!.map((row) => row['id']),
@@ -391,6 +386,7 @@ void main() {
     final backupSaw = <String>[];
     final result = await buildOrchestrator().syncWith(
       remote,
+      localSettings: const SyncedSettings(),
       backup: () async {
         backupSaw.add(fileFor('budgets.csv').readAsStringSync());
         return null;
@@ -424,6 +420,7 @@ void main() {
 
     final result = await buildOrchestrator().syncWith(
       remote,
+      localSettings: const SyncedSettings(),
       backup: () async => 'Local backup failed: disk full.',
     );
 
@@ -480,18 +477,18 @@ void main() {
         updatedAt: DateTime.utc(2026, 1, 1),
       );
 
-      final merged = <SyncedSettings>[];
       final result = await buildOrchestrator().syncWith(
         remote,
         localSettings: localSettings,
-        onSettingsMerged: (settings) async => merged.add(settings),
       );
 
-      expect(merged, hasLength(1), reason: 'the caller adopts the merge');
-      expect(merged.single.currencyCode, 'PHP');
-      expect(merged.single.monthStartDay, 15);
-      expect(result.mergedSettings?.currencyCode, 'PHP');
-      expect(result.mergedSettings?.monthStartDay, 15);
+      expect(result.mergedSettings.currencyCode, 'PHP');
+      expect(result.mergedSettings.monthStartDay, 15);
+      expect(
+        result.mergedSettings,
+        isNot(localSettings),
+        reason: 'the caller adopts the merge after the upload',
+      );
       expect(remote.uploadedSettings?.currencyCode, 'PHP');
       expect(
         remote.uploadedManifest['settings']['currencyCode'],
@@ -515,14 +512,11 @@ void main() {
         updatedAt: DateTime.utc(2026, 3, 1),
       );
 
-      var merges = 0;
       final result = await buildOrchestrator().syncWith(
         remote,
         localSettings: localSettings,
-        onSettingsMerged: (_) async => merges++,
       );
 
-      expect(merges, 0);
       expect(result.mergedSettings, localSettings);
       expect(remote.uploadedSettings, localSettings);
     });
@@ -536,14 +530,11 @@ void main() {
         updatedAt: DateTime.utc(2026, 1, 1),
       );
 
-      var merges = 0;
       final result = await buildOrchestrator().syncWith(
         remote,
         localSettings: localSettings,
-        onSettingsMerged: (_) async => merges++,
       );
 
-      expect(merges, 0);
       expect(result.mergedSettings, localSettings);
       expect(remote.uploadedSettings, localSettings);
     });

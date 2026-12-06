@@ -87,23 +87,22 @@ class SettingsController extends Notifier<AppSettings> {
 
   /// Adopts the synced fields from a remote bundle.
   ///
-  /// Unknown currencies and out-of-range month start days are dropped rather
-  /// than trusted, and a missing remote timestamp keeps the local one so a
-  /// stale manifest cannot rewind this device's merge position.
+  /// The incoming values are sanitized once, in the domain, so an unknown
+  /// currency is dropped rather than trusted. A missing remote timestamp keeps
+  /// the local one so a stale manifest cannot rewind this device's merge
+  /// position.
   Future<void> applySyncedSettings(SyncedSettings incoming) {
-    final currency = incoming.currencyCode != null &&
-            supportedCurrencyCodes.contains(incoming.currencyCode)
-        ? incoming.currencyCode
-        : null;
-    final startDay = incoming.monthStartDay != null
-        ? clampMonthStartDay(incoming.monthStartDay!)
-        : null;
+    final synced = SyncedSettings.sanitized(
+      currencyCode: incoming.currencyCode,
+      monthStartDay: incoming.monthStartDay,
+      updatedAt: incoming.updatedAt,
+    );
     return _update(
       state.copyWith(
-        currencyCode: currency,
-        monthStartDay: startDay,
+        currencyCode: synced.currencyCode,
+        monthStartDay: synced.monthStartDay,
         syncedSettingsUpdatedAt:
-            incoming.updatedAt ?? state.syncedSettingsUpdatedAt,
+            synced.updatedAt ?? state.syncedSettingsUpdatedAt,
       ),
     );
   }

@@ -69,10 +69,6 @@ void main() {
             store.download('budgets.csv'),
             throwsA(isA<OfflineException>()),
           );
-          await expectLater(
-            store.upload('budgets.csv', const ['id'], const []),
-            throwsA(isA<OfflineException>()),
-          );
         },
       );
     }
@@ -181,65 +177,35 @@ void main() {
   });
 
   group('legacy per-file CSV', () {
+    File budgetsFile() =>
+        File('${syncFolder.path}${Platform.pathSeparator}budgets.csv');
+
     test('download returns an empty list when the CSV is missing', () async {
       final store = storeFor(syncFolder.path);
 
       expect(await store.download('budgets.csv'), isEmpty);
-      expect(
-        await File('${syncFolder.path}${Platform.pathSeparator}budgets.csv')
-            .exists(),
-        isFalse,
-      );
+      expect(await budgetsFile().exists(), isFalse);
     });
 
     test('download returns an empty list for an empty CSV file', () async {
       final store = storeFor(syncFolder.path);
-      await File('${syncFolder.path}${Platform.pathSeparator}budgets.csv')
-          .writeAsString('', flush: true);
+      await budgetsFile().writeAsString('', flush: true);
 
       expect(await store.download('budgets.csv'), isEmpty);
     });
 
-    test('upload then download round-trips rows', () async {
+    test('download decodes a CSV the old per-file layout left behind',
+        () async {
       final store = storeFor(syncFolder.path);
-      const headers = ['id', 'name', 'amount'];
-      final rows = <Map<String, String>>[
+      await budgetsFile().writeAsString(
+        'id,name,amount\nb1,Groceries,250.00\nb2,Rent,900.00',
+        flush: true,
+      );
+
+      expect(await store.download('budgets.csv'), [
         {'id': 'b1', 'name': 'Groceries', 'amount': '250.00'},
         {'id': 'b2', 'name': 'Rent', 'amount': '900.00'},
-      ];
-
-      await store.upload('budgets.csv', headers, rows);
-
-      expect(
-        await File('${syncFolder.path}${Platform.pathSeparator}budgets.csv')
-            .exists(),
-        isTrue,
-      );
-      expect(await store.download('budgets.csv'), rows);
-      expect(
-        await File(
-          '${syncFolder.path}${Platform.pathSeparator}.budgets.csv.tmp',
-        ).exists(),
-        isFalse,
-      );
-    });
-
-    test('upload overwrites an existing CSV repeatedly', () async {
-      final store = storeFor(syncFolder.path);
-      const headers = ['id', 'name'];
-      final first = <Map<String, String>>[
-        {'id': 'b1', 'name': 'Groceries'},
-      ];
-      final second = <Map<String, String>>[
-        {'id': 'b1', 'name': 'Food'},
-        {'id': 'b2', 'name': 'Rent'},
-      ];
-
-      await store.upload('budgets.csv', headers, first);
-      await store.upload('budgets.csv', headers, second);
-
-      expect(await store.download('budgets.csv'), second);
-      expect(fileNames(), ['budgets.csv']);
+      ]);
     });
   });
 

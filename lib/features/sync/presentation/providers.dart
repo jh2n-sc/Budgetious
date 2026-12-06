@@ -2,6 +2,7 @@ import 'package:budgetious/core/platform/directory_picker.dart';
 import 'package:budgetious/core/secure_storage/secure_token_store.dart';
 import 'package:budgetious/core/storage/storage_providers.dart';
 import 'package:budgetious/features/settings/data/backup_service.dart';
+import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -65,20 +66,36 @@ final backupServiceProvider = Provider<BackupService>((ref) {
   );
 });
 
+/// The synced preferences behind [settingsControllerProvider], as the archive
+/// service consumes them.
+///
+/// Reads wait for the persisted values to finish restoring, so an export never
+/// writes the defaults a not-yet-loaded controller is showing.
+class SettingsControllerSyncedSettingsStore implements SyncedSettingsStore {
+  const SettingsControllerSyncedSettingsStore(this._ref);
+
+  final Ref _ref;
+
+  @override
+  Future<SyncedSettings> read() async {
+    await _ref.read(settingsControllerProvider.notifier).ensureLoaded();
+    return _ref.read(settingsControllerProvider).syncedSettings;
+  }
+
+  @override
+  Future<void> write(SyncedSettings settings) => _ref
+      .read(settingsControllerProvider.notifier)
+      .applySyncedSettings(settings);
+}
+
 final appDataArchiveServiceProvider = Provider<AppDataArchiveService>((ref) {
   return AppDataArchiveService(
     paths: ref.watch(storagePathsProvider),
     store: ref.watch(csvStoreProvider),
+    settingsStore: SettingsControllerSyncedSettingsStore(ref),
     codec: ref.watch(syncBundleCodecProvider),
     engine: ref.watch(syncEngineProvider),
     backupService: ref.watch(backupServiceProvider),
-    readSettings: () async {
-      await ref.read(settingsControllerProvider.notifier).ensureLoaded();
-      return ref.read(settingsControllerProvider).syncedSettings;
-    },
-    writeSettings: (settings) => ref
-        .read(settingsControllerProvider.notifier)
-        .applySyncedSettings(settings),
   );
 });
 
@@ -330,12 +347,15 @@ class SyncController extends Notifier<SyncState> {
             targetKey: provider.id,
             backup: _backupBeforeSync,
             localSettings: localSettings,
-            // Only called when the merge actually changed something, so a
-            // repeat sync writes no preferences.
-            onSettingsMerged: (merged) => ref
-                .read(settingsControllerProvider.notifier)
-                .applySyncedSettings(merged),
           );
+
+      // The merge is committed only now that the bundle carrying it is on the
+      // remote, so a failed upload never rewrites local preferences.
+      if (result.mergedSettings != localSettings) {
+        await ref
+            .read(settingsControllerProvider.notifier)
+            .applySyncedSettings(result.mergedSettings);
+      }
 
       // Merged rows were written back into the local CSVs; one revision bump
       // re-reads every CSV-backed provider so no view is left stale.

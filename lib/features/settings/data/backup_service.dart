@@ -157,10 +157,6 @@ class BackupService {
     return snapshots;
   }
 
-  /// Counts the `.csv` files stored inside [snapshot]'s folder.
-  Future<int> countSnapshotFiles(BackupSnapshot snapshot) =>
-      countCsvFiles(snapshot.directory);
-
   /// Counts the `.csv` files inside [directory].
   ///
   /// Read-only and tolerant: a missing or unreadable folder counts as `0` so

@@ -54,14 +54,6 @@ abstract class DelegatingSyncTarget implements SyncTarget {
       remote.download(fileName);
 
   @override
-  Future<void> upload(
-    String fileName,
-    List<String> headers,
-    List<Map<String, String>> rows,
-  ) =>
-      remote.upload(fileName, headers, rows);
-
-  @override
   Future<RemoteBundleMetadata?> fetchBundleMetadata(String fileName) =>
       remote.fetchBundleMetadata(fileName);
 

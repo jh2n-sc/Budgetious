@@ -37,19 +37,6 @@ class LocalFolderSyncStore implements RemoteCsvStore {
   }
 
   @override
-  Future<void> upload(
-    String fileName,
-    List<String> headers,
-    List<Map<String, String>> rows,
-  ) async {
-    final dir = await _requireFolder();
-    final bytes = Uint8List.fromList(
-      utf8.encode(RemoteCsvCodec.encode(headers, rows)),
-    );
-    await _writeAtomically(dir, fileName, bytes);
-  }
-
-  @override
   Future<RemoteBundleMetadata?> fetchBundleMetadata(String fileName) async {
     final dir = await _requireFolder();
     final file = _fileIn(dir, fileName);

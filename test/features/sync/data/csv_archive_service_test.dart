@@ -6,11 +6,11 @@ import 'package:archive/archive.dart';
 import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/core/storage/table_registry.dart';
 import 'package:budgetious/features/settings/data/backup_service.dart';
 import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:budgetious/features/sync/data/csv_archive_service.dart';
 import 'package:budgetious/features/sync/data/sync_bundle_codec.dart';
-import 'package:budgetious/features/sync/data/sync_tables.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -54,6 +54,23 @@ class _FakeBundlePicker implements BundleArchivePicker {
   }
 }
 
+/// In-memory [SyncedSettingsStore] that records every write.
+class _FakeSettingsStore implements SyncedSettingsStore {
+  _FakeSettingsStore([this.current = const SyncedSettings()]);
+
+  SyncedSettings current;
+  final List<SyncedSettings> written = <SyncedSettings>[];
+
+  @override
+  Future<SyncedSettings> read() async => current;
+
+  @override
+  Future<void> write(SyncedSettings settings) async {
+    current = settings;
+    written.add(settings);
+  }
+}
+
 void main() {
   late MockStoragePaths paths;
   late Directory tempDir;
@@ -87,16 +104,14 @@ void main() {
 
   AppDataArchiveService buildService(
     BundleArchivePicker picker, {
-    Future<SyncedSettings?> Function()? readSettings,
-    Future<void> Function(SyncedSettings settings)? writeSettings,
+    SyncedSettingsStore? settingsStore,
   }) {
     return AppDataArchiveService(
       paths: paths,
       store: store,
+      settingsStore: settingsStore ?? _FakeSettingsStore(),
       picker: picker,
       clock: () => DateTime.utc(2026, 5, 1),
-      readSettings: readSettings,
-      writeSettings: writeSettings,
     );
   }
 
@@ -185,7 +200,7 @@ void main() {
         updatedAt: DateTime.utc(2026, 4, 30),
       );
 
-      await buildService(picker, readSettings: () async => settings)
+      await buildService(picker, settingsStore: _FakeSettingsStore(settings))
           .exportBundle();
 
       final manifest = manifestOf(picker.savedBytes!);
@@ -197,10 +212,10 @@ void main() {
       expect(codec.decode(picker.savedBytes!).settings, settings);
     });
 
-    test('omits settings from the manifest when none are readable', () async {
+    test('omits settings from the manifest when none are set', () async {
       final picker = _FakeBundlePicker();
 
-      await buildService(picker, readSettings: () async => null).exportBundle();
+      await buildService(picker).exportBundle();
 
       expect(manifestOf(picker.savedBytes!).containsKey('settings'), isFalse);
       expect(codec.decode(picker.savedBytes!).settings, isNull);
@@ -270,7 +285,7 @@ void main() {
       expect(bundle.rowsFor('expenses.csv'), isEmpty);
       expect(
         bundle.tables.keys,
-        containsAll(syncedTables.map((table) => table.fileName)),
+        containsAll(appDataTables.map((table) => table.fileName)),
       );
       expect(
         await store.readAll(fileFor('budgets.csv')),
@@ -603,132 +618,106 @@ void main() {
   group('applyImportedBundle settings', () {
     test('replace applies the bundle settings even when local is newer',
         () async {
-      final local = SyncedSettings(
-        currencyCode: 'GBP',
-        monthStartDay: 3,
-        updatedAt: DateTime.utc(2026, 5, 9),
+      final store = _FakeSettingsStore(
+        SyncedSettings(
+          currencyCode: 'GBP',
+          monthStartDay: 3,
+          updatedAt: DateTime.utc(2026, 5, 9),
+        ),
       );
       final incoming = SyncedSettings(
         currencyCode: 'EUR',
         monthStartDay: 10,
         updatedAt: DateTime.utc(2026, 5, 1),
       );
-      final written = <SyncedSettings>[];
-      final service = buildService(
-        _FakeBundlePicker(),
-        readSettings: () async => local,
-        writeSettings: (settings) async => written.add(settings),
-      );
 
-      final summary = await service.applyImportedBundle(
+      final summary = await buildService(
+        _FakeBundlePicker(),
+        settingsStore: store,
+      ).applyImportedBundle(
         bundleWithSettings(incoming),
         replaceExisting: true,
       );
 
       expect(summary.settingsApplied, isTrue);
-      expect(written.single, incoming);
+      expect(store.written.single, incoming);
     });
 
     test('replace stamps the bundle export time when the incoming has none',
         () async {
-      final written = <SyncedSettings>[];
-      final service = buildService(
-        _FakeBundlePicker(),
-        readSettings: () async => const SyncedSettings(),
-        writeSettings: (settings) async => written.add(settings),
-      );
+      final store = _FakeSettingsStore();
 
-      await service.applyImportedBundle(
+      await buildService(
+        _FakeBundlePicker(),
+        settingsStore: store,
+      ).applyImportedBundle(
         bundleWithSettings(const SyncedSettings(currencyCode: 'JPY')),
         replaceExisting: true,
       );
 
-      expect(written.single.currencyCode, 'JPY');
-      expect(written.single.updatedAt, DateTime.utc(2026, 5, 1));
+      expect(store.written.single.currencyCode, 'JPY');
+      expect(store.written.single.updatedAt, DateTime.utc(2026, 5, 1));
     });
 
     test('merge adopts newer remote settings on a fresh device', () async {
+      final store = _FakeSettingsStore();
       final remote = SyncedSettings(
         currencyCode: 'EUR',
         monthStartDay: 15,
         updatedAt: DateTime.utc(2026, 5, 1),
       );
-      final written = <SyncedSettings>[];
-      final service = buildService(
-        _FakeBundlePicker(),
-        readSettings: () async => const SyncedSettings(),
-        writeSettings: (settings) async => written.add(settings),
-      );
 
-      final summary = await service.applyImportedBundle(
-        bundleWithSettings(remote),
-      );
+      final summary = await buildService(
+        _FakeBundlePicker(),
+        settingsStore: store,
+      ).applyImportedBundle(bundleWithSettings(remote));
 
       expect(summary.settingsApplied, isTrue);
-      expect(written.single, remote);
+      expect(store.written.single, remote);
     });
 
     test('merge keeps newer local settings and reports nothing applied',
         () async {
-      final local = SyncedSettings(
-        currencyCode: 'GBP',
-        monthStartDay: 3,
-        updatedAt: DateTime.utc(2026, 5, 9),
+      final store = _FakeSettingsStore(
+        SyncedSettings(
+          currencyCode: 'GBP',
+          monthStartDay: 3,
+          updatedAt: DateTime.utc(2026, 5, 9),
+        ),
       );
       final remote = SyncedSettings(
         currencyCode: 'EUR',
         monthStartDay: 15,
         updatedAt: DateTime.utc(2026, 5, 1),
       );
-      final written = <SyncedSettings>[];
-      final service = buildService(
-        _FakeBundlePicker(),
-        readSettings: () async => local,
-        writeSettings: (settings) async => written.add(settings),
-      );
 
-      final summary = await service.applyImportedBundle(
-        bundleWithSettings(remote),
-      );
+      final summary = await buildService(
+        _FakeBundlePicker(),
+        settingsStore: store,
+      ).applyImportedBundle(bundleWithSettings(remote));
 
       expect(summary.settingsApplied, isFalse);
-      expect(written, isEmpty);
+      expect(store.written, isEmpty);
     });
 
     test('a legacy ZIP without settings leaves local settings untouched',
         () async {
-      final local = SyncedSettings(
-        currencyCode: 'GBP',
-        monthStartDay: 3,
-        updatedAt: DateTime.utc(2026, 5, 9),
+      final store = _FakeSettingsStore(
+        SyncedSettings(
+          currencyCode: 'GBP',
+          monthStartDay: 3,
+          updatedAt: DateTime.utc(2026, 5, 9),
+        ),
       );
-      final written = <SyncedSettings>[];
-      final service = buildService(
+
+      final summary = await buildService(
         _FakeBundlePicker(),
-        readSettings: () async => local,
-        writeSettings: (settings) async => written.add(settings),
-      );
-
-      final summary =
-          await service.applyImportedBundle(bundleWithSettings(null));
-
-      expect(bundleWithSettings(null).settings, isNull);
-      expect(summary.settingsApplied, isFalse);
-      expect(written, isEmpty);
-    });
-
-    test('nothing is applied when no writeSettings callback is wired',
-        () async {
-      final service = buildService(
-        _FakeBundlePicker(),
-        readSettings: () async => const SyncedSettings(),
-      );
-
-      final summary = await service.applyImportedBundle(
-        bundleWithSettings(const SyncedSettings(currencyCode: 'EUR')),
-      );
+        settingsStore: store,
+      ).applyImportedBundle(bundleWithSettings(null));
 
       expect(summary.settingsApplied, isFalse);
+      expect(store.written, isEmpty);
+      expect(store.current.currencyCode, 'GBP');
     });
   });
 
@@ -747,10 +736,10 @@ void main() {
       final service = AppDataArchiveService(
         paths: paths,
         store: store,
+        settingsStore: _FakeSettingsStore(settings),
         picker: _FakeBundlePicker(),
         clock: () => DateTime.utc(2026, 5, 1),
         backupService: backup,
-        readSettings: () async => settings,
       );
 
       await service.applyImportedBundle(bundleWithSettings(null));

@@ -33,19 +33,6 @@ void main() {
     );
   });
 
-  test('upload forwards headers and rows', () async {
-    const headers = ['id', 'updatedAt'];
-    final rows = [
-      {'id': 'a', 'updatedAt': '2024-01-01T00:00:00Z'},
-    ];
-    when(() => store.upload('expenses.csv', headers, rows))
-        .thenAnswer((_) async {});
-
-    await store.upload('expenses.csv', headers, rows);
-
-    verify(() => store.upload('expenses.csv', headers, rows)).called(1);
-  });
-
   test('fetchBundleMetadata returns null when the bundle is absent', () async {
     when(() => store.fetchBundleMetadata('budgetious_sync.zip'))
         .thenAnswer((_) async => null);

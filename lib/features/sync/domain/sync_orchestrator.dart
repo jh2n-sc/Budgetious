@@ -1,10 +1,10 @@
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/core/storage/table_registry.dart';
 import 'package:budgetious/features/settings/domain/app_settings.dart';
 
 import '../data/remote_csv_store.dart';
 import '../data/sync_bundle_codec.dart';
-import '../data/sync_tables.dart';
 import 'sync_engine.dart';
 
 /// Headers plus rows for one CSV table, as the bundle codec expects them.
@@ -22,8 +22,8 @@ class SyncRunResult {
     required this.mergedRows,
     required this.conflicts,
     required this.remoteUnchanged,
+    required this.mergedSettings,
     this.backupWarning,
-    this.mergedSettings,
   });
 
   /// Resulting local row count per CSV file name.
@@ -39,9 +39,10 @@ class SyncRunResult {
   /// Set when the pre-sync snapshot failed; the sync still ran.
   final String? backupWarning;
 
-  /// The synced preferences the bundle ended up carrying, or `null` when the
-  /// caller passed no local settings.
-  final SyncedSettings? mergedSettings;
+  /// The synced preferences the uploaded bundle carries. The caller adopts them
+  /// only after the upload succeeded, so a failed sync never changes local
+  /// preferences.
+  final SyncedSettings mergedSettings;
 
   int get totalRows => mergedRows.values.fold(0, (sum, rows) => sum + rows);
 }
@@ -91,8 +92,6 @@ class SyncFingerprint {
     }
     _lastWritten[targetKey] = metadata;
   }
-
-  void forget(String targetKey) => _lastWritten.remove(targetKey);
 }
 
 /// The single multi-table, tombstone-first merge protocol for every path that
@@ -139,16 +138,16 @@ class SyncOrchestrator {
   ///
   /// [localSettings] is merged with the settings the remote manifest carries
   /// and the winner is written back into the uploaded manifest, so synced
-  /// preferences follow the same last-write-wins rule as the rows.
-  /// [onSettingsMerged] is called only when that merge changed something, so a
-  /// caller can persist the adopted values without a write on every sync.
+  /// preferences follow the same last-write-wins rule as the rows. It is
+  /// required, so no caller can upload a bundle without them and erase the
+  /// preferences another device stored. The caller persists
+  /// [SyncRunResult.mergedSettings] only after this returns.
   Future<SyncRunResult> syncWith(
     RemoteCsvStore remote, {
+    required SyncedSettings localSettings,
     String targetKey = '',
     PreSyncBackup? backup,
     String bundleFileName = SyncBundleCodec.bundleFileName,
-    SyncedSettings? localSettings,
-    Future<void> Function(SyncedSettings settings)? onSettingsMerged,
   }) async {
     final backupWarning = await backup?.call();
 
@@ -176,20 +175,14 @@ class SyncOrchestrator {
 
     final merged = await _mergeTables(
       incoming: remoteTables,
-      tables: syncedTables,
+      tables: appDataTables,
       conflicts: conflicts,
     );
 
-    SyncedSettings? mergedSettings;
-    if (localSettings != null) {
-      mergedSettings = _engine.mergeSyncedSettings(
-        local: localSettings,
-        remote: remoteSettings,
-      );
-      if (mergedSettings != localSettings) {
-        await onSettingsMerged?.call(mergedSettings);
-      }
-    }
+    final mergedSettings = _engine.mergeSyncedSettings(
+      local: localSettings,
+      remote: remoteSettings,
+    );
 
     final metadata = await remote.uploadBundle(
       bundleFileName,
@@ -224,7 +217,7 @@ class SyncOrchestrator {
 
     final merged = await _mergeTables(
       incoming: bundle.tables,
-      tables: syncedTables.where(
+      tables: appDataTables.where(
         (table) => bundle.tables.containsKey(table.fileName),
       ),
       replaceExisting: replaceExisting,
@@ -268,7 +261,7 @@ class SyncOrchestrator {
     RemoteCsvStore remote,
   ) async {
     final tables = <String, List<Map<String, String>>>{};
-    for (final table in syncedTables) {
+    for (final table in appDataTables) {
       tables[table.fileName] = await remote.download(table.fileName);
     }
     return tables;
@@ -281,7 +274,7 @@ class SyncOrchestrator {
   /// deleted row out of the local CSVs and strips it from the merged bundle.
   Future<Map<String, CsvTable>> _mergeTables({
     required Map<String, List<Map<String, String>>> incoming,
-    required Iterable<SyncTable> tables,
+    required Iterable<DataTableSpec> tables,
     List<SyncConflict>? conflicts,
     bool replaceExisting = false,
   }) async {
@@ -289,9 +282,7 @@ class SyncOrchestrator {
     final merged = <String, CsvTable>{};
 
     final tombstoneTable = _tombstoneTable;
-    final persistTombstones = selected.any(
-      (table) => table.fileName == deletedRecordsFileName,
-    );
+    final persistTombstones = selected.any((table) => table.isTombstone);
     final tombstones = await _mergeTombstones(
       tombstoneTable,
       incoming[deletedRecordsFileName] ?? const <Map<String, String>>[],
@@ -300,7 +291,7 @@ class SyncOrchestrator {
     );
 
     for (final table in selected) {
-      if (table.fileName == deletedRecordsFileName) {
+      if (table.isTombstone) {
         merged[deletedRecordsFileName] = (
           headers: tombstoneTable.headers,
           rows: tombstones,
@@ -350,7 +341,7 @@ class SyncOrchestrator {
   /// that carries no tombstone table must honour the deletes this device
   /// already knows about.
   Future<List<Map<String, String>>> _mergeTombstones(
-    SyncTable table,
+    DataTableSpec table,
     List<Map<String, String>> incoming, {
     required bool replaceExisting,
     required bool persist,
@@ -369,7 +360,6 @@ class SyncOrchestrator {
     return rows;
   }
 
-  SyncTable get _tombstoneTable => syncedTables.firstWhere(
-        (table) => table.fileName == deletedRecordsFileName,
-      );
+  DataTableSpec get _tombstoneTable =>
+      appDataTables.firstWhere((table) => table.isTombstone);
 }

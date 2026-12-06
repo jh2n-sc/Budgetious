@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
+import 'package:budgetious/core/storage/table_registry.dart';
 import 'package:budgetious/features/settings/data/backup_service.dart';
 import 'package:budgetious/features/settings/domain/app_settings.dart';
 import 'package:file_picker/file_picker.dart';
@@ -11,7 +12,16 @@ import 'package:file_picker/file_picker.dart';
 import '../domain/sync_engine.dart';
 import '../domain/sync_orchestrator.dart';
 import 'sync_bundle_codec.dart';
-import 'sync_tables.dart';
+
+/// Reads and writes the synced preferences that travel inside a bundle.
+///
+/// A required dependency of [AppDataArchiveService], so an archive export or
+/// import can never silently drop the preferences it carries.
+abstract interface class SyncedSettingsStore {
+  Future<SyncedSettings> read();
+
+  Future<void> write(SyncedSettings settings);
+}
 
 /// Native open/save dialogs used by the whole-app archive.
 ///
@@ -121,22 +131,20 @@ class AppDataArchiveService {
   AppDataArchiveService({
     required StoragePaths paths,
     required CsvStore store,
+    required SyncedSettingsStore settingsStore,
     BundleArchivePicker? picker,
     SyncBundleCodec? codec,
     SyncEngine? engine,
     BackupService? backupService,
     DateTime Function()? clock,
-    Future<SyncedSettings?> Function()? readSettings,
-    Future<void> Function(SyncedSettings settings)? writeSettings,
   })  : _paths = paths,
         _store = store,
+        _settingsStore = settingsStore,
         _picker = picker ?? const FilePickerBundleArchivePicker(),
         _codec = codec ?? const SyncBundleCodec(),
         _engine = engine ?? const SyncEngine(),
         _backupService = backupService,
-        _clock = clock ?? DateTime.now,
-        _readSettings = readSettings,
-        _writeSettings = writeSettings {
+        _clock = clock ?? DateTime.now {
     _orchestrator = SyncOrchestrator(
       paths: paths,
       store: store,
@@ -147,19 +155,13 @@ class AppDataArchiveService {
 
   final StoragePaths _paths;
   final CsvStore _store;
+  final SyncedSettingsStore _settingsStore;
   final BundleArchivePicker _picker;
   final SyncBundleCodec _codec;
   final SyncEngine _engine;
   late final SyncOrchestrator _orchestrator;
   final BackupService? _backupService;
   final DateTime Function() _clock;
-
-  /// Reads the device's current synced preferences, or `null` when settings
-  /// are not wired (the ZIP then carries no preferences).
-  final Future<SyncedSettings?> Function()? _readSettings;
-
-  /// Persists merged or replaced synced preferences after an import.
-  final Future<void> Function(SyncedSettings settings)? _writeSettings;
 
   /// Packs every existing local synced CSV into one `.zip` and saves it via a
   /// single native dialog as `budgetious-backup-YYYY-MM-DD.zip`.
@@ -168,17 +170,16 @@ class AppDataArchiveService {
   Future<String?> exportBundle() async {
     final tables =
         <String, ({List<String> headers, List<Map<String, String>> rows})>{};
-    for (final table in syncedTables) {
+    for (final table in appDataTables) {
       final file = await table.resolve(_paths);
       final rows = await _store.readAll(file);
       tables[table.fileName] = (headers: table.headers, rows: rows);
     }
 
-    final settings = await _readSettings?.call();
     final bytes = _codec.encode(
       tables: tables,
       exportedAt: _clock(),
-      settings: settings,
+      settings: await _settingsStore.read(),
     );
     return _picker.saveBundle(
       fileName: _backupFileName(_clock()),
@@ -199,7 +200,7 @@ class AppDataArchiveService {
   Future<String?> exportSnapshot(BackupSnapshot snapshot) async {
     final tables =
         <String, ({List<String> headers, List<Map<String, String>> rows})>{};
-    for (final table in syncedTables) {
+    for (final table in appDataTables) {
       final file = File(
         '${snapshot.directory.path}${Platform.pathSeparator}'
         '${table.fileName}',
@@ -296,26 +297,25 @@ class AppDataArchiveService {
     SyncBundle bundle, {
     required bool replaceExisting,
   }) async {
-    final writeSettings = _writeSettings;
     final incoming = bundle.settings;
-    if (incoming == null || writeSettings == null) {
+    if (incoming == null) {
       return false;
     }
 
+    final SyncedSettings toApply;
     if (replaceExisting) {
-      final toApply = incoming.updatedAt != null
+      toApply = incoming.updatedAt != null
           ? incoming
           : incoming.copyWith(updatedAt: bundle.exportedAt);
-      await writeSettings(toApply);
-      return true;
+    } else {
+      final local = await _settingsStore.read();
+      toApply = _engine.mergeSyncedSettings(local: local, remote: incoming);
+      if (toApply == local) {
+        return false;
+      }
     }
 
-    final local = await _readSettings?.call() ?? const SyncedSettings();
-    final merged = _engine.mergeSyncedSettings(local: local, remote: incoming);
-    if (merged == local) {
-      return false;
-    }
-    await writeSettings(merged);
+    await _settingsStore.write(toApply);
     return true;
   }
 
@@ -328,7 +328,7 @@ class AppDataArchiveService {
       await service.createSnapshot(
         strategy: BackupStrategy.timestamped,
         maxCount: defaultBackupCount,
-        settings: await _readSettings?.call(),
+        settings: await _settingsStore.read(),
       );
     } catch (_) {
       // A missing snapshot must never block an import.

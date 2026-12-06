@@ -318,6 +318,28 @@ void main() {
       expect(SyncedSettings.fromJson(original.toJson()), original);
     });
 
+    test('sanitized drops an unsupported currency and clamps the day', () {
+      final sanitized = SyncedSettings.sanitized(
+        currencyCode: 'XYZ',
+        monthStartDay: 99,
+        updatedAt: DateTime.utc(2026, 5, 1, 8),
+      );
+
+      expect(sanitized.currencyCode, isNull);
+      expect(sanitized.monthStartDay, maxMonthStartDay);
+      expect(sanitized.updatedAt, DateTime.utc(2026, 5, 1, 8));
+    });
+
+    test('sanitized keeps supported values unchanged', () {
+      final sanitized = SyncedSettings.sanitized(
+        currencyCode: 'GBP',
+        monthStartDay: 5,
+      );
+
+      expect(sanitized,
+          const SyncedSettings(currencyCode: 'GBP', monthStartDay: 5));
+    });
+
     test('fromJson rejects values that are not a map', () {
       expect(SyncedSettings.fromJson(null), isNull);
       expect(SyncedSettings.fromJson('string'), isNull);
@@ -490,7 +512,7 @@ void main() {
       expect(synced.hasNonDefaultValues, isFalse);
     });
 
-    test('copyWith sets and clears the sync timestamp', () {
+    test('copyWith stamps the sync timestamp and keeps it when omitted', () {
       const settings = AppSettings();
       final timestamp = DateTime.utc(2026, 5, 1);
 
@@ -500,12 +522,6 @@ void main() {
       // Omitting the field keeps the stored value.
       expect(stamped.copyWith(currencyCode: 'EUR').syncedSettingsUpdatedAt,
           timestamp);
-
-      expect(
-          stamped
-              .copyWith(clearSyncedSettingsUpdatedAt: true)
-              .syncedSettingsUpdatedAt,
-          isNull);
     });
 
     test('values compare by content including the sync timestamp', () {

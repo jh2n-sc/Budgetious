@@ -177,38 +177,52 @@ class SyncEngine {
 
   /// Picks the synced settings to keep after a sync.
   ///
-  /// Last write wins on [SyncedSettings.updatedAt]; a side with a timestamp
-  /// always beats one without. When neither side has ever recorded an edit
-  /// (a fresh install merging with a pre-upgrade device) the remote values are
-  /// adopted only if local is still at untouched defaults, so an existing local
-  /// customization is never silently replaced.
+  /// Both sides are sanitized first, so the merge itself enforces the domain
+  /// invariant whatever a remote manifest carried. Last write wins on
+  /// [SyncedSettings.updatedAt]; a side with a timestamp always beats one
+  /// without. When neither side has ever recorded an edit (a fresh install
+  /// merging with a pre-upgrade device) the remote values are adopted only if
+  /// local is still at untouched defaults, so an existing local customization
+  /// is never silently replaced.
   SyncedSettings mergeSyncedSettings({
     required SyncedSettings local,
     required SyncedSettings? remote,
   }) {
-    if (remote == null || remote.isEmpty) {
-      return local;
+    final current = SyncedSettings.sanitized(
+      currencyCode: local.currencyCode,
+      monthStartDay: local.monthStartDay,
+      updatedAt: local.updatedAt,
+    );
+    final incoming = remote == null
+        ? null
+        : SyncedSettings.sanitized(
+            currencyCode: remote.currencyCode,
+            monthStartDay: remote.monthStartDay,
+            updatedAt: remote.updatedAt,
+          );
+    if (incoming == null || incoming.isEmpty) {
+      return current;
     }
 
     final epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
-    final localTime = local.updatedAt?.toUtc() ?? epoch;
-    final remoteTime = remote.updatedAt?.toUtc() ?? epoch;
+    final localTime = current.updatedAt ?? epoch;
+    final remoteTime = incoming.updatedAt ?? epoch;
 
     final bool remoteWins;
-    if (remote.updatedAt != null || local.updatedAt != null) {
+    if (incoming.updatedAt != null || current.updatedAt != null) {
       remoteWins = remoteTime.isAfter(localTime);
     } else {
-      remoteWins = !local.hasNonDefaultValues && remote.hasNonDefaultValues;
+      remoteWins = !current.hasNonDefaultValues && incoming.hasNonDefaultValues;
     }
 
     if (remoteWins) {
       return SyncedSettings(
-        currencyCode: remote.currencyCode ?? local.currencyCode,
-        monthStartDay: remote.monthStartDay ?? local.monthStartDay,
-        updatedAt: remote.updatedAt?.toUtc() ?? local.updatedAt?.toUtc(),
+        currencyCode: incoming.currencyCode ?? current.currencyCode,
+        monthStartDay: incoming.monthStartDay ?? current.monthStartDay,
+        updatedAt: incoming.updatedAt ?? current.updatedAt,
       );
     }
-    return local;
+    return current;
   }
 
   /// Whether [row] is not suppressed by the tombstone matching its id.

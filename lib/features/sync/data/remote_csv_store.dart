@@ -31,17 +31,11 @@ class RemoteBundleDownload {
 /// interchangeable implementations so the UI and providers never depend on a
 /// specific cloud vendor.
 ///
-/// The per-file [download]/[upload] methods remain for the one-time legacy
-/// migration fallback; new syncs use the single [uploadBundle] /
-/// [downloadBundle] `.zip` pair.
+/// The per-file [download] method remains for the one-time legacy migration
+/// fallback; new syncs use the single [uploadBundle] / [downloadBundle] `.zip`
+/// pair.
 abstract interface class RemoteCsvStore {
   Future<List<Map<String, String>>> download(String fileName);
-
-  Future<void> upload(
-    String fileName,
-    List<String> headers,
-    List<Map<String, String>> rows,
-  );
 
   /// Metadata for `fileName` as a bundle, or `null` when it does not exist yet.
   Future<RemoteBundleMetadata?> fetchBundleMetadata(String fileName);

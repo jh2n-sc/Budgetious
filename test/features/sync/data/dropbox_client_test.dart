@@ -45,29 +45,6 @@ void main() {
     ]);
   });
 
-  test('upload ensures the folder and writes CSV content', () async {
-    final requests = <http.Request>[];
-    final client = DropboxClient(
-      session: const _FakeTokens(),
-      httpClient: MockClient((request) async {
-        requests.add(request);
-        if (request.url.path.endsWith('create_folder_v2')) {
-          return http.Response('', 409);
-        }
-        return http.Response('{}', 200);
-      }),
-    );
-
-    await client.upload('budgets.csv', headers, rows);
-
-    expect(requests, hasLength(2));
-    final upload = requests.last;
-    final arg = jsonDecode(upload.headers['Dropbox-API-Arg']!) as Map;
-    expect(arg['path'], '/budgetious/budgets.csv');
-    expect(arg['mode'], 'overwrite');
-    expect(utf8.decode(upload.bodyBytes), 'id,name\n1,Food');
-  });
-
   test('rejected tokens surface a reconnect message', () async {
     final client = DropboxClient(
       session: const _FakeTokens(),

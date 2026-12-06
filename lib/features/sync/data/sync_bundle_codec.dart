@@ -133,6 +133,11 @@ class SyncBundleCodec {
         );
       }
       schemaVersion = _readInt(manifest['schemaVersion']) ?? schemaVersion;
+      if (schemaVersion > CsvSchema.schemaVersion) {
+        throw FormatException(
+          'Unsupported sync bundle schema version: $schemaVersion',
+        );
+      }
       exportedAt = _readDate(manifest['exportedAt']) ?? exportedAt;
       settings = SyncedSettings.fromJson(manifest['settings']);
     } else if (tables.isEmpty) {

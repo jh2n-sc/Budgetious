@@ -55,32 +55,6 @@ class DropboxClient implements RemoteCsvStore {
   }
 
   @override
-  Future<void> upload(
-    String fileName,
-    List<String> headers,
-    List<Map<String, String>> rows,
-  ) async {
-    final token = await _session.accessToken();
-    await _ensureFolder(token);
-
-    final content = utf8.encode(RemoteCsvCodec.encode(headers, rows));
-    final response = await _httpClient.post(
-      Uri.parse(uploadEndpoint),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Dropbox-API-Arg': jsonEncode({
-          'path': _pathFor(fileName),
-          'mode': 'overwrite',
-          'mute': true,
-        }),
-        'Content-Type': 'application/octet-stream',
-      },
-      body: content,
-    );
-    _check(response, 'upload "$fileName"');
-  }
-
-  @override
   Future<RemoteBundleMetadata?> fetchBundleMetadata(String fileName) async {
     final token = await _session.accessToken();
     final response = await _httpClient.post(

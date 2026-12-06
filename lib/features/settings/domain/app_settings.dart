@@ -85,6 +85,25 @@ class SyncedSettings {
     this.updatedAt,
   });
 
+  /// Builds a value the app can hold, whatever the caller passed.
+  ///
+  /// An unknown currency is dropped and [monthStartDay] is clamped into the
+  /// supported range, so a manifest written by a newer build cannot corrupt
+  /// local preferences. [updatedAt] is normalised to UTC.
+  factory SyncedSettings.sanitized({
+    String? currencyCode,
+    int? monthStartDay,
+    DateTime? updatedAt,
+  }) {
+    return SyncedSettings(
+      currencyCode:
+          supportedCurrencyCodes.contains(currencyCode) ? currencyCode : null,
+      monthStartDay:
+          monthStartDay == null ? null : clampMonthStartDay(monthStartDay),
+      updatedAt: updatedAt?.toUtc(),
+    );
+  }
+
   final String? currencyCode;
   final int? monthStartDay;
 
@@ -120,42 +139,27 @@ class SyncedSettings {
       };
 
   /// Parses a persisted or remote map, returning `null` when nothing usable is
-  /// present. Unknown currencies are dropped and out-of-range month start days
-  /// are clamped, so a manifest written by a newer build cannot corrupt local
-  /// preferences.
+  /// present.
   static SyncedSettings? fromJson(Object? raw) {
     if (raw is! Map) {
       return null;
     }
     final rawCurrency = raw['currencyCode'];
-    final currencyCode =
-        rawCurrency is String && supportedCurrencyCodes.contains(rawCurrency)
-            ? rawCurrency
-            : null;
-
     final rawDay = raw['monthStartDay'];
-    final parsedDay = switch (rawDay) {
-      int value => value,
-      num value => value.toInt(),
-      String value => int.tryParse(value),
-      _ => null,
-    };
-    final monthStartDay =
-        parsedDay != null ? clampMonthStartDay(parsedDay) : null;
-
     final rawUpdatedAt = raw['updatedAt'];
-    final updatedAt = rawUpdatedAt is String
-        ? DateTime.tryParse(rawUpdatedAt)?.toUtc()
-        : null;
 
-    if (currencyCode == null && monthStartDay == null) {
-      return null;
-    }
-    return SyncedSettings(
-      currencyCode: currencyCode,
-      monthStartDay: monthStartDay,
-      updatedAt: updatedAt,
+    final settings = SyncedSettings.sanitized(
+      currencyCode: rawCurrency is String ? rawCurrency : null,
+      monthStartDay: switch (rawDay) {
+        int value => value,
+        num value => value.toInt(),
+        String value => int.tryParse(value),
+        _ => null,
+      },
+      updatedAt:
+          rawUpdatedAt is String ? DateTime.tryParse(rawUpdatedAt) : null,
     );
+    return settings.isEmpty ? null : settings;
   }
 
   @override
@@ -235,7 +239,6 @@ class AppSettings {
     double? uiScale,
     DesktopWindowSizePreset? windowSizePreset,
     DateTime? syncedSettingsUpdatedAt,
-    bool clearSyncedSettingsUpdatedAt = false,
     bool clearCustomBackupDir = false,
     bool clearLocalSyncFolderPath = false,
     bool clearPreferredSyncProviderId = false,
@@ -258,9 +261,8 @@ class AppSettings {
           : (preferredSyncProviderId ?? this.preferredSyncProviderId),
       uiScale: uiScale ?? this.uiScale,
       windowSizePreset: windowSizePreset ?? this.windowSizePreset,
-      syncedSettingsUpdatedAt: clearSyncedSettingsUpdatedAt
-          ? null
-          : (syncedSettingsUpdatedAt ?? this.syncedSettingsUpdatedAt),
+      syncedSettingsUpdatedAt:
+          syncedSettingsUpdatedAt ?? this.syncedSettingsUpdatedAt,
     );
   }
 

@@ -60,34 +60,6 @@ void main() {
     ]);
   });
 
-  test('upload creates the file and writes its content', () async {
-    final requests = <http.Request>[];
-    final client = GoogleDriveClient(
-      session: const _FakeTokens(),
-      httpClient: MockClient((request) async {
-        requests.add(request);
-        if (request.method == 'GET') {
-          return http.Response(jsonEncode({'files': <dynamic>[]}), 200);
-        }
-        if (request.method == 'POST') {
-          final body = jsonDecode(request.body) as Map<String, dynamic>;
-          expect(body['parents'], ['appDataFolder']);
-          return http.Response(jsonEncode({'id': 'new-file'}), 200);
-        }
-        expect(request.method, 'PATCH');
-        expect(request.url.path, contains('/upload/drive/v3/files/new-file'));
-        return http.Response('{}', 200);
-      }),
-    );
-
-    await client.upload('budgets.csv', headers, rows);
-
-    expect(requests, hasLength(3));
-    final upload = requests.last;
-    expect(upload.headers['Authorization'], 'Bearer access-token');
-    expect(utf8.decode(upload.bodyBytes), 'id,name\n1,Food');
-  });
-
   test('rejected tokens surface a reconnect message', () async {
     final client = GoogleDriveClient(
       session: const _FakeTokens(),

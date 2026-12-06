@@ -49,36 +49,6 @@ class GoogleDriveClient implements RemoteCsvStore {
   }
 
   @override
-  Future<void> upload(
-    String fileName,
-    List<String> headers,
-    List<Map<String, String>> rows,
-  ) async {
-    final token = await _session.accessToken();
-    final content = utf8.encode(RemoteCsvCodec.encode(headers, rows));
-    final fileId = await _findFileId(token, fileName);
-
-    if (fileId == null) {
-      final createdId = await _createFile(token, fileName);
-      await _writeContent(
-        token,
-        createdId,
-        content,
-        fileName,
-        contentType: 'text/csv; charset=UTF-8',
-      );
-    } else {
-      await _writeContent(
-        token,
-        fileId,
-        content,
-        fileName,
-        contentType: 'text/csv; charset=UTF-8',
-      );
-    }
-  }
-
-  @override
   Future<RemoteBundleMetadata?> fetchBundleMetadata(String fileName) async {
     final token = await _session.accessToken();
     final file = await _findFile(token, fileName);

@@ -142,6 +142,30 @@ void main() {
     );
   });
 
+  test('rejects a bundle written by a newer schema', () {
+    final manifest = jsonEncode({
+      'bundleVersion': SyncBundleCodec.currentBundleVersion,
+      'schemaVersion': CsvSchema.schemaVersion + 1,
+      'exportedAt': DateTime.utc(2026).toIso8601String(),
+      'files': ['budgets.csv'],
+    });
+    final bytes = _zip({
+      'manifest.json': manifest,
+      'budgets.csv': 'id,name\nb1,Food\n',
+    });
+
+    expect(
+      () => codec.decode(bytes),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('Unsupported sync bundle schema version'),
+        ),
+      ),
+    );
+  });
+
   test('tolerates a missing manifest when known CSV entries exist', () {
     final bytes = _zip({'budgets.csv': 'id,name\nb1,Food\n'});
 

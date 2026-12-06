@@ -114,10 +114,8 @@ void main() {
     );
 
     expect(created, isNotNull);
-    // The folder really holds one CSV, and both the fresh result and the
-    // re-listed snapshot report it.
+    // Both the fresh result and the re-listed snapshot report the one CSV.
     expect(created!.fileCount, 1);
-    expect(await service.countSnapshotFiles(created), 1);
     expect((await service.listSnapshots()).single.fileCount, 1);
     // The constructor default keeps hand-built snapshots valid.
     expect(
@@ -422,7 +420,6 @@ void main() {
       );
       // The JSON file does not inflate the CSV file count.
       expect(snapshot.fileCount, 1);
-      expect(await service.countSnapshotFiles(snapshot), 1);
       expect((await service.listSnapshots()).single.fileCount, 1);
     });
 

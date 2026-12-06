@@ -231,7 +231,7 @@ class DesktopSavingsScreen extends ConsumerWidget {
       label: 'Amount',
       submitLabel: 'Add',
     );
-    if (amount == null || amount <= 0) {
+    if (amount == null) {
       return;
     }
     await ref.read(savingsControllerProvider).addMoney(pot.id, amount);

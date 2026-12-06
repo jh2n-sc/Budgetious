@@ -26,7 +26,9 @@ class LeftoverRollover {
 /// decides when the returned pool is persisted.
 abstract final class LeftoverCalculator {
   /// Rolls [pool] forward through every completed budget month before the one
-  /// containing [now].
+  /// containing [now], starting after `pool.lastClosedMonth` (or at the earliest
+  /// monthly budget's month when no pool exists yet) so each month is closed
+  /// exactly once.
   ///
   /// [budgets] are the current budgets; only [BudgetType.monthly] ones count
   /// toward the ceiling, and expenses booked against an off-budget budget are
@@ -75,19 +77,22 @@ abstract final class LeftoverCalculator {
     final currentMonth = MonthBounds.monthStart(now, monthStartDay);
     final previousMonth =
         MonthBounds.previousMonthStart(currentMonth, monthStartDay);
-    final seedMonth = MonthBounds.previousMonthStart(startMonth, monthStartDay);
 
-    // `leftovers.csv` stores only YYYY-MM, so a persisted month comes back on
-    // day 1; snap it back onto the configured start day before rolling on.
+    // A rollover starts at the first month the pool has not closed yet: the
+    // earliest budget month when nothing was ever closed, otherwise the month
+    // after the stored watermark. `leftovers.csv` stores only YYYY-MM, so a
+    // persisted month comes back on day 1; snap it back onto the start day.
     var month = pool == null
-        ? seedMonth
-        : MonthBounds.monthStart(
+        ? startMonth
+        : MonthBounds.nextMonthStart(
             _snapToStartDay(pool.lastClosedMonth, monthStartDay),
             monthStartDay,
           );
     var available = pool?.available ?? 0.0;
+    DateTime? lastClosed;
 
-    while (month.isBefore(previousMonth)) {
+    while (!month.isAfter(previousMonth)) {
+      lastClosed = month;
       final nextMonth = MonthBounds.nextMonthStart(month, monthStartDay);
       var spent = 0.0;
       for (final expense in expenses) {
@@ -107,15 +112,8 @@ abstract final class LeftoverCalculator {
       month = nextMonth;
     }
 
-    final lastClosed = pool == null
-        ? null
-        : MonthBounds.monthStart(
-            _snapToStartDay(pool.lastClosedMonth, monthStartDay),
-            monthStartDay,
-          );
-    if (pool != null &&
-        pool.available == available &&
-        lastClosed == previousMonth) {
+    // Nothing was closed, so the stored pool already holds this result.
+    if (lastClosed == null) {
       return LeftoverRollover(available: available);
     }
 
@@ -123,7 +121,7 @@ abstract final class LeftoverCalculator {
       available: available,
       pool: LeftoverPool(
         id: pool?.id ?? 'leftover-${now.microsecondsSinceEpoch}',
-        lastClosedMonth: previousMonth,
+        lastClosedMonth: lastClosed,
         available: available,
         createdAt: pool?.createdAt ?? now,
         updatedAt: now,

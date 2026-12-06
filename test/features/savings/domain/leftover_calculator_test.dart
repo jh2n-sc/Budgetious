@@ -72,12 +72,13 @@ void main() {
       now: now,
     );
 
-    // December keeps its whole ceiling, January keeps 750 and February 100.
-    expect(rollover.available, 1750);
+    // Only the months after the stored watermark are closed: January keeps 750
+    // and February 100.
+    expect(rollover.available, 850);
     final saved = rollover.pool;
     expect(saved, isNotNull);
     expect(saved!.lastClosedMonth, DateTime(2026, 2));
-    expect(saved.available, 1750);
+    expect(saved.available, 850);
     expect(saved.id, 'pool');
     expect(saved.createdAt, timestamp);
     expect(saved.updatedAt, now);
@@ -231,27 +232,33 @@ void main() {
     final currentMonth = MonthBounds.monthStart(now, startDay);
     final previousMonth =
         MonthBounds.previousMonthStart(currentMonth, startDay);
-    final seedMonth = MonthBounds.previousMonthStart(previousMonth, startDay);
+    final inside = DateTime(
+      previousMonth.year,
+      previousMonth.month,
+      previousMonth.day + 1,
+    );
 
     final rollover = LeftoverCalculator.closeCompletedMonths(
       budgets: [monthlyBudget()],
       expenses: [
+        expense('inside', 100, inside),
+        // Same instant as the exclusive end of the closed month: excluded.
         expense(
-          'inside-december',
-          100,
-          DateTime(
-            seedMonth.year,
-            seedMonth.month,
-            MonthBounds.daysInMonth(seedMonth.year, seedMonth.month),
-          ),
+          'edge',
+          5000,
+          MonthBounds.nextMonthStart(previousMonth, startDay),
         ),
       ],
-      pool: pool(lastClosedMonth: seedMonth),
+      pool: pool(
+        lastClosedMonth:
+            MonthBounds.previousMonthStart(previousMonth, startDay),
+      ),
       monthStartDay: startDay,
       now: now,
     );
 
-    // Only December is completed; its 1000 ceiling keeps 900 after 100 spent.
+    // Only the month starting on the 25th is completed; its 1000 ceiling keeps
+    // 900 after 100 spent.
     expect(rollover.available, 900);
     expect(rollover.pool?.lastClosedMonth, previousMonth);
   });
@@ -276,5 +283,79 @@ void main() {
 
     expect(rollover.available, 250);
     expect(rollover.pool, isNull);
+  });
+
+  test('no pool in the creation month closes nothing', () {
+    final rollover = LeftoverCalculator.closeCompletedMonths(
+      budgets: [monthlyBudget(createdAt: DateTime(2026, 1, 5))],
+      expenses: [
+        expense('jan', 200, DateTime(2026, 1, 12), budgetId: 'food'),
+      ],
+      pool: null,
+      monthStartDay: 1,
+      now: DateTime(2026, 1, 20),
+    );
+
+    expect(rollover.available, 0);
+    expect(rollover.pool, isNull);
+  });
+
+  test('the first rollover closes the creation month, not the month before it',
+      () {
+    final rollover = LeftoverCalculator.closeCompletedMonths(
+      budgets: [monthlyBudget(createdAt: DateTime(2026, 1, 5))],
+      expenses: [
+        expense('jan', 250, DateTime(2026, 1, 12), budgetId: 'food'),
+      ],
+      credits: [
+        BudgetCredit(
+          id: 'credit-jan',
+          budgetId: 'food',
+          month: DateTime(2026, 1),
+          amount: 100,
+          createdAt: timestamp,
+        ),
+      ],
+      pool: null,
+      monthStartDay: 1,
+      now: DateTime(2026, 2, 10),
+    );
+
+    // January only: 1000 ceiling + 100 credit - 250 spent.
+    expect(rollover.available, 850);
+    expect(rollover.pool?.lastClosedMonth, DateTime(2026, 1));
+  });
+
+  test('a later rollover closes only the months after the watermark', () {
+    final rollover = LeftoverCalculator.closeCompletedMonths(
+      budgets: [monthlyBudget(createdAt: DateTime(2026, 1, 5))],
+      expenses: [
+        expense('jan', 250, DateTime(2026, 1, 12), budgetId: 'food'),
+        expense('feb', 400, DateTime(2026, 2, 12), budgetId: 'food'),
+      ],
+      pool: pool(lastClosedMonth: DateTime(2026, 1), available: 850),
+      monthStartDay: 1,
+      now: DateTime(2026, 3, 15),
+    );
+
+    // January stays closed at 850; February adds its 600.
+    expect(rollover.available, 1450);
+    expect(rollover.pool?.lastClosedMonth, DateTime(2026, 2));
+  });
+
+  test('a multi-month gap closes every month in between', () {
+    final rollover = LeftoverCalculator.closeCompletedMonths(
+      budgets: [monthlyBudget(createdAt: DateTime(2026, 1, 5))],
+      expenses: [
+        expense('feb', 400, DateTime(2026, 2, 12), budgetId: 'food'),
+      ],
+      pool: pool(lastClosedMonth: DateTime(2026, 1), available: 850),
+      monthStartDay: 1,
+      now: DateTime(2026, 4, 3),
+    );
+
+    // February keeps 600 and March its full 1000.
+    expect(rollover.available, 2450);
+    expect(rollover.pool?.lastClosedMonth, DateTime(2026, 3));
   });
 }

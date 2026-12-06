@@ -102,18 +102,20 @@ void main() {
     final currentMonth = MonthBounds.monthStart(DateTime.now(), startDay);
     final previousMonth =
         MonthBounds.previousMonthStart(currentMonth, startDay);
-    final seedMonth = MonthBounds.previousMonthStart(previousMonth, startDay);
 
     final inside = DateTime(
       previousMonth.year,
       previousMonth.month,
-      previousMonth.day - 5,
+      previousMonth.day + 5,
     );
 
     when(() => repository.fetch()).thenAnswer(
       (_) async => LeftoverPool(
         id: 'pool',
-        lastClosedMonth: seedMonth,
+        lastClosedMonth: MonthBounds.previousMonthStart(
+          previousMonth,
+          startDay,
+        ),
         available: 0,
         createdAt: timestamp,
         updatedAt: timestamp,
@@ -128,7 +130,11 @@ void main() {
       expenses: [
         expense('inside', 200, inside),
         // Same instant as the exclusive end of the closed month: excluded.
-        expense('edge', 999, previousMonth),
+        expense(
+          'edge',
+          999,
+          MonthBounds.nextMonthStart(previousMonth, startDay),
+        ),
       ],
     );
 
@@ -179,12 +185,11 @@ void main() {
     final now = DateTime.now();
     final currentMonth = MonthBounds.monthStart(now, 1);
     final previousMonth = MonthBounds.previousMonthStart(currentMonth, 1);
-    final seedMonth = MonthBounds.previousMonthStart(previousMonth, 1);
 
     when(() => repository.fetch()).thenAnswer(
       (_) async => LeftoverPool(
         id: 'pool',
-        lastClosedMonth: seedMonth,
+        lastClosedMonth: MonthBounds.previousMonthStart(previousMonth, 1),
         available: 0,
         createdAt: timestamp,
         updatedAt: timestamp,
@@ -200,9 +205,9 @@ void main() {
         expense(
           'inside',
           300,
-          DateTime(seedMonth.year, seedMonth.month, seedMonth.day + 6),
+          DateTime(previousMonth.year, previousMonth.month, 7),
         ),
-        expense('outside', 900, previousMonth),
+        expense('outside', 900, MonthBounds.nextMonthStart(previousMonth, 1)),
       ],
     );
 

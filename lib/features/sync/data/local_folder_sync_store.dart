@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:budgetious/core/storage/atomic_file_writer.dart';
 import 'package:crypto/crypto.dart';
 
 import 'remote_csv_codec.dart';
@@ -81,7 +82,7 @@ class LocalFolderSyncStore implements RemoteCsvStore {
     Uint8List bytes,
   ) async {
     final dir = await _requireFolder();
-    final file = await _writeAtomically(dir, fileName, bytes);
+    final file = await atomicWriteBytes(_fileIn(dir, fileName), bytes);
 
     final stat = await file.stat();
     final modifiedAt = stat.modified.toUtc();
@@ -139,37 +140,5 @@ class LocalFolderSyncStore implements RemoteCsvStore {
       throw ArgumentError.value(fileName, 'fileName', 'Must name a file.');
     }
     return name;
-  }
-
-  /// Writes [bytes] to [fileName] through a sibling temp file so a reader (or a
-  /// crash) never observes a half-written bundle.
-  Future<File> _writeAtomically(
-    Directory dir,
-    String fileName,
-    Uint8List bytes,
-  ) async {
-    final name = _basename(fileName);
-    final separator = Platform.pathSeparator;
-    final target = File('${dir.path}$separator$name');
-    final tmpFile = File('${dir.path}$separator.$name.tmp');
-
-    try {
-      await tmpFile.writeAsBytes(bytes, flush: true);
-      try {
-        return await tmpFile.rename(target.path);
-      } on FileSystemException {
-        // Windows refuses to rename onto an existing file on some filesystems,
-        // so drop the old bundle and retry once before giving up.
-        if (await target.exists()) {
-          await target.delete();
-        }
-        return await tmpFile.rename(target.path);
-      }
-    } catch (_) {
-      if (await tmpFile.exists()) {
-        await tmpFile.delete();
-      }
-      rethrow;
-    }
   }
 }

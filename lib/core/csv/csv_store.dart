@@ -1,6 +1,25 @@
 import 'dart:io';
 
+import 'package:budgetious/core/storage/atomic_file_writer.dart';
 import 'package:csv/csv.dart';
+
+/// Normalizes CSV text read from disk or from a cloud drive so the parser only
+/// ever sees LF line endings and no byte order mark.
+///
+/// A UTF-8 BOM survives into the first header cell as `\uFEFF`, which silently
+/// renames the `id` column and breaks every merge keyed on it. CRLF and lone CR
+/// line endings make the parser fold whole rows into one cell. Both are fixed
+/// here, at the read boundary, instead of in each caller.
+String normalizeCsvText(String content) {
+  var text = content;
+  if (text.startsWith('\uFEFF')) {
+    text = text.substring(1);
+  }
+  if (text.contains('\r')) {
+    text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  }
+  return text;
+}
 
 class CsvStore {
   CsvStore({CsvToListConverter? reader, ListToCsvConverter? writer})
@@ -16,7 +35,7 @@ class CsvStore {
       return const [];
     }
 
-    final content = await file.readAsString();
+    final content = normalizeCsvText(await file.readAsString());
     final rows = _reader.convert(content);
     if (rows.isEmpty) {
       return const [];
@@ -42,19 +61,11 @@ class CsvStore {
     List<String> headers,
     List<Map<String, String>> rows,
   ) async {
-    await file.parent.create(recursive: true);
-
     final data = <List<dynamic>>[headers];
     for (final row in rows) {
       data.add(headers.map((header) => row[header] ?? '').toList());
     }
 
-    final csv = _writer.convert(data);
-    final tempFile = File('${file.path}.tmp');
-    await tempFile.writeAsString(csv, flush: true);
-    if (await file.exists()) {
-      await file.delete();
-    }
-    await tempFile.rename(file.path);
+    await atomicWriteString(file, _writer.convert(data));
   }
 }

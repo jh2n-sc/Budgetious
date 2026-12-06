@@ -26,8 +26,9 @@ class SyncConflict {
 /// Pure merge rules for remote CSV rows.
 ///
 /// Conflict policy is last-write-wins keyed by each row's `updatedAt`
-/// timestamp. Rows are identified by [idColumn]; rows without an id are
-/// ignored because they cannot be merged safely.
+/// timestamp. Rows are identified by [idColumn]; a handful of rows without an
+/// id are skipped because they cannot be merged safely, but a file where no row
+/// has an id at all is corrupt (a BOM renames the column) and fails loudly.
 class SyncEngine {
   const SyncEngine();
 
@@ -56,6 +57,10 @@ class SyncEngine {
     }
     for (final row in remote) {
       consider(row);
+    }
+
+    if (merged.isEmpty && (local.isNotEmpty || remote.isNotEmpty)) {
+      throw FormatException('Missing required "$idColumn" column in CSV rows');
     }
 
     return merged;

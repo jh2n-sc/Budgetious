@@ -1,3 +1,4 @@
+import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:csv/csv.dart';
 
 /// Converts CSV rows to and from the text stored in a cloud drive.
@@ -23,7 +24,7 @@ abstract final class RemoteCsvCodec {
       return const [];
     }
 
-    final rows = _reader.convert(content.replaceAll('\r\n', '\n'));
+    final rows = _reader.convert(normalizeCsvText(content));
     if (rows.isEmpty) {
       return const [];
     }

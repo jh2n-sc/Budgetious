@@ -142,6 +142,28 @@ void main() {
     verifyNever(() => store.writeAll(file, any(), any()));
   });
 
+  test('loadCurrentBudgets rolls onto the configured start day', () async {
+    final past = buildBudget();
+    when(() => store.readAll(file)).thenAnswer((_) async => [rowFor(past)]);
+    when(() => store.writeAll(file, any(), any())).thenAnswer((_) async {});
+
+    final result = await repository.loadCurrentBudgets(
+      now: DateTime(2026, 3, 15),
+      monthStartDay: 25,
+    );
+
+    // The month containing March 15 started on February 25 and ends the day
+    // before the next start day.
+    expect(result.single.periodStart, DateTime(2026, 2, 25));
+    expect(result.single.periodEnd, DateTime(2026, 3, 24));
+
+    final captured = verify(
+      () => store.writeAll(file, captureAny(), captureAny()),
+    ).captured;
+    final rows = captured[1] as List<Map<String, String>>;
+    expect(rows.single['periodEnd'], DateTime(2026, 3, 24).toIso8601String());
+  });
+
   test('importBudgets upserts by id and returns all budgets', () async {
     final keep = buildBudget(id: 'keep', name: 'Keep');
     final imported = buildBudget(id: 'keep', name: 'Imported');

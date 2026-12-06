@@ -110,12 +110,12 @@ void main() {
     final currentMonth = MonthBounds.monthStart(DateTime.now(), startDay);
     final previousMonth =
         MonthBounds.previousMonthStart(currentMonth, startDay);
-    final seedMonth = MonthBounds.previousMonthStart(previousMonth, startDay);
 
     when(() => repository.fetch()).thenAnswer(
       (_) async => LeftoverPool(
         id: 'pool',
-        lastClosedMonth: seedMonth,
+        lastClosedMonth:
+            MonthBounds.previousMonthStart(previousMonth, startDay),
         available: 0,
         createdAt: timestamp,
         updatedAt: timestamp,
@@ -137,13 +137,13 @@ void main() {
         expense(
           'inside',
           300,
-          DateTime(seedMonth.year, seedMonth.month, seedMonth.day + 6),
+          DateTime(previousMonth.year, previousMonth.month, 7),
         ),
         // Booked against the off-budget budget: outside this month's ceiling.
         expense(
           'off-budget',
           200,
-          DateTime(seedMonth.year, seedMonth.month, seedMonth.day + 7),
+          DateTime(previousMonth.year, previousMonth.month, 8),
           budgetId: 'set-aside',
         ),
       ],

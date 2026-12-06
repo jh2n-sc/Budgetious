@@ -1,8 +1,7 @@
 import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/storage/storage_providers.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
-import 'package:budgetious/features/home/presentation/providers.dart';
-import 'package:budgetious/features/savings/presentation/providers.dart';
+import 'package:budgetious/features/settings/presentation/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/budget_credit_repository.dart';
@@ -35,29 +34,30 @@ final budgetCreditsProvider = FutureProvider<List<BudgetCredit>>((ref) {
 
 final budgetListProvider = FutureProvider<List<Budget>>((ref) {
   ref.watch(dataRevisionProvider);
-  return ref.watch(budgetRepositoryProvider).loadCurrentBudgets();
+  final startDay =
+      ref.watch(settingsControllerProvider.select((s) => s.monthStartDay));
+  return ref.watch(budgetRepositoryProvider).loadCurrentBudgets(
+        monthStartDay: startDay,
+      );
 });
 
 /// Period-filtered spend per budget, derived in-process from the already loaded
 /// budgets and expenses so nothing is re-read from disk.
 final spentByBudgetProvider = FutureProvider<Map<String, double>>((ref) async {
-  final budgets = await ref.watch(budgetListProvider.future);
-  final expenses = await ref.watch(expenseListProvider.future);
+  final (budgets, expenses) = await (
+    ref.watch(budgetListProvider.future),
+    ref.watch(expenseListProvider.future),
+  ).wait;
   return computeSpentByBudget(budgets, expenses);
 });
 
-final totalSpentProvider = FutureProvider.family<double, String>(
-  (ref, budgetId) async {
-    final spent = await ref.watch(spentByBudgetProvider.future);
-    return spent[budgetId] ?? 0.0;
-  },
-);
-
 final budgetSummariesProvider =
     FutureProvider<List<BudgetSummary>>((ref) async {
-  final budgets = await ref.watch(budgetListProvider.future);
-  final spent = await ref.watch(spentByBudgetProvider.future);
-  final credits = await ref.watch(budgetCreditsProvider.future);
+  final (budgets, spent, credits) = await (
+    ref.watch(budgetListProvider.future),
+    ref.watch(spentByBudgetProvider.future),
+    ref.watch(budgetCreditsProvider.future),
+  ).wait;
 
   final budgetsById = {for (final budget in budgets) budget.id: budget};
   final creditsByBudget = <String, double>{};
@@ -124,10 +124,7 @@ class BudgetCreditController {
 final budgetCreditControllerProvider = Provider<BudgetCreditController>((ref) {
   return BudgetCreditController(
     repository: ref.watch(budgetCreditRepositoryProvider),
-    onChanged: () {
-      ref.invalidate(budgetCreditsProvider);
-      ref.invalidate(budgetSummariesProvider);
-    },
+    onChanged: () => notifyLocalDataChanged(ref),
   );
 });
 
@@ -210,16 +207,6 @@ class BudgetController {
 final budgetControllerProvider = Provider<BudgetController>((ref) {
   return BudgetController(
     repository: ref.watch(budgetRepositoryProvider),
-    onChanged: () {
-      ref
-        ..invalidate(budgetListProvider)
-        ..invalidate(spentByBudgetProvider)
-        ..invalidate(budgetSummariesProvider)
-        ..invalidate(categoryListProvider)
-        ..invalidate(expenseBudgetLabelsProvider)
-        ..invalidate(availableLeftoverProvider)
-        ..invalidate(homeDashboardProvider)
-        ..invalidate(homeMonthBoundsProvider);
-    },
+    onChanged: () => notifyLocalDataChanged(ref),
   );
 });

@@ -54,15 +54,17 @@ final leftoverRepositoryProvider = Provider<LeftoverRepository>((ref) {
 /// inputs and persists a pool the calculator reports as changed.
 final availableLeftoverProvider = FutureProvider<double>((ref) async {
   ref.watch(dataRevisionProvider);
-  final budgets = await ref.watch(budgetListProvider.future);
-  final expenses = await ref.watch(expenseListProvider.future);
-  final credits = await ref.watch(budgetCreditsProvider.future);
   final repository = ref.watch(leftoverRepositoryProvider);
   // Budget months follow the configured starting day of the month, so leftover
   // must be closed over calendar months only when that day is 1.
   final startDay =
       ref.watch(settingsControllerProvider.select((s) => s.monthStartDay));
-  final pool = await repository.fetch();
+  final (budgets, expenses, credits, pool) = await (
+    ref.watch(budgetListProvider.future),
+    ref.watch(expenseListProvider.future),
+    ref.watch(budgetCreditsProvider.future),
+    repository.fetch(),
+  ).wait;
 
   final rollover = LeftoverCalculator.closeCompletedMonths(
     budgets: budgets,
@@ -85,7 +87,7 @@ class SavingsController {
   const SavingsController({
     required SavingsRepository repository,
     required SavingsTransactionRepository transactions,
-    BudgetCreditController? budgetCredits,
+    required BudgetCreditController budgetCredits,
     required void Function() onChanged,
   })  : _repository = repository,
         _transactions = transactions,
@@ -94,7 +96,7 @@ class SavingsController {
 
   final SavingsRepository _repository;
   final SavingsTransactionRepository _transactions;
-  final BudgetCreditController? _budgetCredits;
+  final BudgetCreditController _budgetCredits;
   final void Function() _onChanged;
 
   Future<SavingsPot> create({
@@ -181,10 +183,6 @@ class SavingsController {
     if (amount <= 0) {
       throw ArgumentError.value(amount, 'amount', 'Must be greater than zero');
     }
-    final budgetCredits = _budgetCredits;
-    if (budgetCredits == null) {
-      throw StateError('Budget credit controller is not configured.');
-    }
 
     await _deductFromPot(potId, amount);
     final timestamp = now ?? DateTime.now();
@@ -200,7 +198,7 @@ class SavingsController {
         createdAt: timestamp,
       ),
     );
-    await budgetCredits.addCredit(
+    await _budgetCredits.addCredit(
       budgetId: budgetId,
       month: timestamp,
       amount: amount,
@@ -238,11 +236,7 @@ final savingsControllerProvider = Provider<SavingsController>((ref) {
     repository: ref.watch(savingsRepositoryProvider),
     transactions: ref.watch(savingsTransactionRepositoryProvider),
     budgetCredits: ref.watch(budgetCreditControllerProvider),
-    onChanged: () {
-      ref.invalidate(savingsPotsProvider);
-      ref.invalidate(savingsTransactionsProvider);
-      ref.invalidate(availableLeftoverProvider);
-    },
+    onChanged: () => notifyLocalDataChanged(ref),
   );
 });
 
@@ -263,28 +257,32 @@ class LeftoverController {
   final void Function() _onChanged;
 
   Future<void> moveLeftover(List<LeftoverAllocation> allocations) async {
-    if (allocations.isEmpty) {
+    final applied = allocations
+        .where((allocation) => allocation.amount > 0)
+        .toList(growable: false);
+    if (applied.isEmpty) {
       return;
     }
 
+    final total = applied.fold<double>(
+      0,
+      (sum, allocation) => sum + allocation.amount,
+    );
     final pool = await _repository.fetch();
     if (pool == null) {
       return;
     }
-
-    final total = allocations.fold<double>(
-      0,
-      (sum, allocation) => sum + allocation.amount,
-    );
     if (total > pool.available) {
       throw StateError('Not enough leftover available.');
     }
 
     final now = DateTime.now();
-    for (final allocation in allocations) {
-      if (allocation.amount <= 0) {
-        continue;
-      }
+    // Debit the pool before crediting the targets so a failed target can never
+    // spend the same leftover twice.
+    await _repository.save(
+      pool.copyWith(available: pool.available - total, updatedAt: now),
+    );
+    for (final allocation in applied) {
       switch (allocation.targetType) {
         case LeftoverTargetType.pot:
           await _savings.addMoney(
@@ -301,9 +299,6 @@ class LeftoverController {
       }
     }
 
-    await _repository.save(
-      pool.copyWith(available: pool.available - total, updatedAt: now),
-    );
     _onChanged();
   }
 }
@@ -313,12 +308,6 @@ final leftoverControllerProvider = Provider<LeftoverController>((ref) {
     repository: ref.watch(leftoverRepositoryProvider),
     savings: ref.watch(savingsControllerProvider),
     budgetCredits: ref.watch(budgetCreditControllerProvider),
-    onChanged: () {
-      ref.invalidate(availableLeftoverProvider);
-      ref.invalidate(savingsPotsProvider);
-      ref.invalidate(savingsTransactionsProvider);
-      ref.invalidate(budgetCreditsProvider);
-      ref.invalidate(budgetSummariesProvider);
-    },
+    onChanged: () => notifyLocalDataChanged(ref),
   );
 });

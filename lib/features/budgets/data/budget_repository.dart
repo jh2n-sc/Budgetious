@@ -1,6 +1,7 @@
 import 'package:budgetious/core/csv/csv_schema.dart';
 import 'package:budgetious/core/csv/csv_store.dart';
 import 'package:budgetious/core/csv/deletion_tracker.dart';
+import 'package:budgetious/core/domain/month_bounds.dart';
 import 'package:budgetious/core/storage/storage_paths.dart';
 
 import '../domain/budget.dart';
@@ -30,15 +31,27 @@ class BudgetRepository {
   /// This is what makes budgets recurring: the user configures a budget once
   /// and it keeps applying until they edit or delete it. Rolling reuses the
   /// row's id so historical expenses stay linked to the budget label.
-  Future<List<Budget>> loadCurrentBudgets({DateTime? now}) async {
+  ///
+  /// The current month is derived from [monthStartDay], so a budget month that
+  /// starts on the 25th runs from the 25th to the 24th. [Budget.periodEnd] is
+  /// the inclusive last day, one calendar day before the next month start.
+  Future<List<Budget>> loadCurrentBudgets({
+    DateTime? now,
+    int monthStartDay = 1,
+  }) async {
     final current = now ?? DateTime.now();
     final budgets = await fetchBudgets();
     if (budgets.isEmpty) {
       return budgets;
     }
 
-    final periodStart = DateTime(current.year, current.month);
-    final periodEnd = DateTime(current.year, current.month + 1, 0);
+    final periodStart = MonthBounds.monthStart(current, monthStartDay);
+    final nextStart = MonthBounds.monthEnd(periodStart, monthStartDay);
+    final periodEnd = DateTime(
+      nextStart.year,
+      nextStart.month,
+      nextStart.day - 1,
+    );
     var changed = false;
 
     final rolled = <Budget>[];

@@ -94,12 +94,13 @@ void main() {
     required List<Expense> expenses,
     required DateTime today,
     MonthlyGoal? monthGoal,
+    List<Category>? categoryList,
   }) {
     return ProviderContainer(
       overrides: [
         budgetListProvider.overrideWith((ref) => budgets),
         expenseListProvider.overrideWith((ref) => expenses),
-        categoryListProvider.overrideWith((ref) => categories),
+        categoryListProvider.overrideWith((ref) => categoryList ?? categories),
         homeNowProvider.overrideWithValue(today),
         goalForMonthProvider.overrideWith((ref, month) async => monthGoal),
       ],
@@ -424,5 +425,59 @@ void main() {
       findsOneWidget,
     );
     expect(pillIcon(tester).color, AppTheme.light.colorScheme.error);
+  });
+
+  testWidgets(
+      'a long category name does not overflow at 320px and 200% text scale', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final longName = Category(
+      id: 'cat-food',
+      name: 'Groceries, household supplies and everything else for the family',
+      colorValue: 0xFF2A6E47,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      icon: 'groceries',
+    );
+    final container = containerWith(
+      budgets: [budget(id: 'food', categoryId: 'cat-food', amount: 1000)],
+      expenses: [expense('cat-food', 400, DateTime(2026, 3, 10))],
+      today: now,
+      categoryList: [longName],
+    );
+    addTearDown(container.dispose);
+    // Select the long category so the control itself shows the worst case.
+    container.read(homeCategoryFilterProvider.notifier).state = longName.id;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: const Scaffold(
+                body: SingleChildScrollView(child: HomeProgressChart()),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The selector drops below the title at this width instead of overflowing.
+    final titleBottom = tester.getBottomLeft(find.text('Budget progress')).dy;
+    final selectorTop =
+        tester.getTopLeft(find.byType(DropdownButton<String?>)).dy;
+    expect(selectorTop, greaterThanOrEqualTo(titleBottom));
+    expect(find.text(longName.name), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

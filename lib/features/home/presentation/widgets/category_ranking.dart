@@ -102,8 +102,10 @@ class _RankingRow extends StatelessWidget {
       children: [
         Row(
           children: [
-            SizedBox(
-              width: 22,
+            // A floor, not a fixed width: two-digit ranks at a large text
+            // scale grow instead of clipping into the avatar.
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 22),
               child: Text(
                 '$rank',
                 style: Theme.of(context)
@@ -112,6 +114,7 @@ class _RankingRow extends StatelessWidget {
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
+            const SizedBox(width: 4),
             CircleAvatar(
               radius: 14,
               backgroundColor: color,
@@ -137,9 +140,17 @@ class _RankingRow extends StatelessWidget {
                   ?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(width: 12),
-            CurrencyText(
-              amount: item.amount,
-              style: amountStyle ?? Theme.of(context).textTheme.labelLarge,
+            // Scale the amount down instead of overflowing the row when the
+            // workspace is narrow and the text scale is large.
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerEnd,
+                child: CurrencyText(
+                  amount: item.amount,
+                  style: amountStyle ?? Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
             ),
           ],
         ),

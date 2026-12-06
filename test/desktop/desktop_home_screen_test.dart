@@ -407,6 +407,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('keeps the month stepper reachable at a compact width', (
+    tester,
+  ) async {
+    // 680px is below DesktopPageHeader's 720px compact breakpoint, so the
+    // header drops its center slot.
+    tester.view.physicalSize = const Size(680, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final container = containerWith();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(wrap(container));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('desktop-home-compact-stepper')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Previous month'), findsOneWidget);
+    expect(find.byTooltip('Next month'), findsOneWidget);
+    expect(find.text('March 2026'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // ...and it sits directly under the header rather than inside it.
+    final headerBottom =
+        tester.getBottomLeft(find.byType(DesktopPageHeader)).dy;
+    final barTop = tester
+        .getTopLeft(find.byKey(const ValueKey('desktop-home-compact-stepper')))
+        .dy;
+    expect(barTop, closeTo(headerBottom, 0.01));
+    expect(
+      tester.getTopLeft(find.byTooltip('Previous month')).dy,
+      greaterThanOrEqualTo(headerBottom),
+    );
+
+    await tester.tap(find.byTooltip('Previous month'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('February 2026'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('desktop-home-today-button')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('stacks the KPI cards and analytics on a narrow workspace', (
     tester,
   ) async {

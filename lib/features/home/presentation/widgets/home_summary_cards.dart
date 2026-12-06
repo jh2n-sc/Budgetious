@@ -170,12 +170,16 @@ class _Label extends StatelessWidget {
           child: Icon(icon, size: 16, color: foreground),
         ),
         const SizedBox(width: 8),
-        Text(
-          text,
-          style: Theme.of(context)
-              .textTheme
-              .labelMedium
-              ?.copyWith(color: labelColor),
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context)
+                .textTheme
+                .labelMedium
+                ?.copyWith(color: labelColor),
+          ),
         ),
       ],
     );

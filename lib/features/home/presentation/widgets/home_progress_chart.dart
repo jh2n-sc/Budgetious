@@ -16,6 +16,10 @@ import '../../../budgets/presentation/providers.dart';
 import '../../domain/home_dashboard.dart';
 import '../providers.dart';
 
+/// Below this card width the category selector drops to its own row under the
+/// `Budget progress` title.
+const double _stackedHeaderBreakpoint = 320;
+
 /// Line graph of cumulative spending for the budget month.
 ///
 /// Draws the budget ceiling, the monthly goal, this month's spend up to today,
@@ -47,33 +51,41 @@ class HomeProgressChart extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Budget progress',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              DropdownButton<String?>(
-                value: filter,
-                underline: const SizedBox.shrink(),
-                isDense: true,
-                items: [
-                  const DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text('All categories'),
-                  ),
-                  for (final category in categories)
-                    DropdownMenuItem<String?>(
-                      value: category.id,
-                      child: Text(category.name),
-                    ),
-                ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final title = Text(
+                'Budget progress',
+                style: Theme.of(context).textTheme.titleMedium,
+              );
+              final selector = _CategorySelector(
+                categories: categories,
+                selected: filter,
                 onChanged: (value) =>
                     ref.read(homeCategoryFilterProvider.notifier).state = value,
-              ),
-            ],
+              );
+
+              // A long category name plus a large text scale can leave the
+              // selector no room beside the title; stack it instead of
+              // squeezing both.
+              if (constraints.maxWidth < _stackedHeaderBreakpoint) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    title,
+                    const SizedBox(height: 8),
+                    selector,
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: title),
+                  const SizedBox(width: 8),
+                  Flexible(child: selector),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 16),
           progress.when(
@@ -215,7 +227,7 @@ class _ProjectionStatus extends StatelessWidget {
           ' · ${_formatAmount(series.dailyPace, currencyCode)}/day';
 
       return Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: Container(
           key: const ValueKey('home-progress-projection-pill'),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -354,10 +366,14 @@ class ProgressChartPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Mirror the value-axis gutter: in RTL the labels sit on the right.
+    final isRtl = textDirection == TextDirection.rtl;
+    final leftPad = isRtl ? _rightPadding : _leftPadding;
+    final rightPad = isRtl ? _leftPadding : _rightPadding;
     final plot = Rect.fromLTRB(
-      _leftPadding,
+      leftPad,
       _topPadding,
-      size.width - _rightPadding,
+      size.width - rightPad,
       size.height - _bottomPadding,
     );
     if (plot.width <= 0 || plot.height <= 0) {
@@ -380,8 +396,8 @@ class ProgressChartPainter extends CustomPainter {
           symbol: currencySymbol(currencyCode),
           decimalDigits: 0,
         ).format(maxValue * fraction),
-        Offset(plot.left - 6, y),
-        alignRight: true,
+        Offset(isRtl ? plot.right + 6 : plot.left - 6, y),
+        alignRight: !isRtl,
       );
     }
 
@@ -639,7 +655,74 @@ class ProgressChartPainter extends CustomPainter {
         oldDelegate.projectionColor != projectionColor ||
         oldDelegate.gridColor != gridColor ||
         oldDelegate.labelColor != labelColor ||
-        oldDelegate.surfaceColor != surfaceColor;
+        oldDelegate.surfaceColor != surfaceColor ||
+        oldDelegate.textDirection != textDirection;
+  }
+}
+
+/// Category filter control: a bordered, tinted pill so it reads as an
+/// interactive control next to the static `Budget progress` title.
+///
+/// The selected label ellipsizes inside a bounded width, so a long category
+/// name can never overflow the card.
+class _CategorySelector extends StatelessWidget {
+  const _CategorySelector({
+    required this.categories,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<Category> categories;
+  final String? selected;
+  final ValueChanged<String?> onChanged;
+
+  /// Upper bound for the control so it never crowds out the title.
+  static const double _maxWidth = 220;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        border: Border.all(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _maxWidth),
+          child: DropdownButton<String?>(
+            value: selected,
+            underline: const SizedBox.shrink(),
+            isDense: true,
+            isExpanded: true,
+            borderRadius: BorderRadius.circular(8),
+            items: [
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text(
+                  'All categories',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              for (final category in categories)
+                DropdownMenuItem<String?>(
+                  value: category.id,
+                  child: Text(
+                    category.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: onChanged,
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -682,7 +765,11 @@ class _LegendItem extends StatelessWidget {
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
         const SizedBox(width: 6),
-        Text(label, style: Theme.of(context).textTheme.labelSmall),
+        // Flexible so a large text scale wraps the label instead of
+        // overflowing its legend slot.
+        Flexible(
+          child: Text(label, style: Theme.of(context).textTheme.labelSmall),
+        ),
       ],
     );
   }

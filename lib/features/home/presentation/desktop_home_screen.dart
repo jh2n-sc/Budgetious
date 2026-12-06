@@ -39,6 +39,10 @@ class DesktopHomeScreen extends ConsumerWidget {
   /// Below this workspace width the analytics split stacks vertically.
   static const _analyticsSplitBreakpoint = 860.0;
 
+  /// Horizontal padding `DesktopPageHeader` applies around its content, which
+  /// the compact-stepper decision has to account for.
+  static const _headerHorizontalPadding = 24.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dashboard = ref.watch(homeDashboardProvider);
@@ -66,55 +70,75 @@ class DesktopHomeScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: DesktopSurfaceTokens.of(context).canvasBackground,
       body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DesktopPageHeader(
-              title: 'Home',
-              center: const _DesktopMonthStepper(),
-              onRefresh: () => _refresh(ref),
-              onAddExpense: () => showAddExpenseSheet(context, ref),
-            ),
-            Expanded(
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1280),
-                  child: dashboard.when(
-                    loading: () => const AppLoadingIndicator(fullScreen: true),
-                    error: (error, __) => DesktopEmptyState(
-                      icon: Icons.error_outline,
-                      title: 'Could not load your dashboard',
-                      message: error.toString(),
-                      action: FilledButton(
-                        onPressed: () => _refresh(ref),
-                        child: const Text('Retry'),
-                      ),
-                    ),
-                    data: (data) => SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _KpiRow(
-                            dashboard: data,
-                            goalAmount: goalAmount,
-                            onEditGoal: () =>
-                                _editGoal(context, ref, month, goalAmount),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // `DesktopPageHeader` drops its `center` widget once its inner
+            // width falls under its compact breakpoint, which would otherwise
+            // hide the month stepper entirely. Reserve a compact sub-header bar
+            // for it so the stepper stays reachable at every desktop width.
+            final headerInnerWidth =
+                constraints.maxWidth - _headerHorizontalPadding * 2;
+            final useCompactStepper =
+                headerInnerWidth < DesktopPageHeader.compactBreakpoint;
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DesktopPageHeader(
+                  title: 'Home',
+                  center:
+                      useCompactStepper ? null : const _DesktopMonthStepper(),
+                  onRefresh: () => _refresh(ref),
+                  onAddExpense: () => showAddExpenseSheet(context, ref),
+                ),
+                if (useCompactStepper) const _CompactMonthStepperBar(),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1280),
+                      child: dashboard.when(
+                        loading: () =>
+                            const AppLoadingIndicator(fullScreen: true),
+                        error: (error, __) => DesktopEmptyState(
+                          icon: Icons.error_outline,
+                          title: 'Could not load your dashboard',
+                          message: error.toString(),
+                          action: FilledButton(
+                            onPressed: () => _refresh(ref),
+                            child: const Text('Retry'),
                           ),
-                          const SizedBox(height: 20),
-                          _AnalyticsSplit(
-                            dashboard: data,
-                            categories: categoryIndex,
+                        ),
+                        data: (data) => SingleChildScrollView(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _KpiRow(
+                                dashboard: data,
+                                goalAmount: goalAmount,
+                                onEditGoal: () => _editGoal(
+                                  context,
+                                  ref,
+                                  month,
+                                  goalAmount,
+                                ),
+                              ),
+                              const SizedBox(height: 24),
+                              _AnalyticsSplit(
+                                dashboard: data,
+                                categories: categoryIndex,
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     );
@@ -186,13 +210,16 @@ class _DesktopMonthStepper extends ConsumerWidget {
           onPressed: canGoPrevious ? controller.previous : null,
         ),
         Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
+          child: Tooltip(
+            message: label,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ),
@@ -203,7 +230,7 @@ class _DesktopMonthStepper extends ConsumerWidget {
         ),
         if (!isCurrentMonth)
           Padding(
-            padding: const EdgeInsets.only(left: 4),
+            padding: const EdgeInsetsDirectional.only(start: 4),
             child: TextButton(
               key: const ValueKey('desktop-home-today-button'),
               onPressed: () => ref.invalidate(homeSelectedMonthProvider),
@@ -211,6 +238,35 @@ class _DesktopMonthStepper extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Compact-width home of the month stepper.
+///
+/// [DesktopPageHeader] hides its `center` widget below its compact breakpoint,
+/// so narrow workspaces render the stepper here instead: a slim strip directly
+/// under the header, closed off by the same hairline the header uses.
+class _CompactMonthStepperBar extends StatelessWidget {
+  const _CompactMonthStepperBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('desktop-home-compact-stepper'),
+      alignment: AlignmentDirectional.centerStart,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: Theme.of(context)
+                .colorScheme
+                .outlineVariant
+                .withValues(alpha: 0.35),
+          ),
+        ),
+      ),
+      child: const _DesktopMonthStepper(),
     );
   }
 }
@@ -359,7 +415,7 @@ class _SpendFooter extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(

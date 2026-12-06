@@ -89,7 +89,7 @@ class DesktopKpiCard extends StatelessWidget {
             maxLines: 1,
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: value,
             ),
           ),

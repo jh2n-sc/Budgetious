@@ -33,7 +33,7 @@ class MonthlyGoalCard extends StatelessWidget {
 
     return AppCard(
       accent: highlighted ? scheme.primary : null,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [
           Container(

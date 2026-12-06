@@ -1,9 +1,11 @@
 import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/core/domain/category.dart';
+import 'package:budgetious/core/domain/category_icons.dart';
 import 'package:budgetious/features/budgets/domain/budget.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/expenses/domain/expense.dart';
 import 'package:budgetious/features/expenses/presentation/providers.dart';
+import 'package:budgetious/features/home/domain/home_dashboard.dart';
 import 'package:budgetious/features/home/presentation/home_dashboard_screen.dart';
 import 'package:budgetious/features/home/presentation/providers.dart';
 import 'package:budgetious/features/home/presentation/widgets/category_pie_chart.dart';
@@ -343,5 +345,94 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Off-budget'), findsWidgets);
+  });
+
+  testWidgets('pie chart and ranking survive 320px at 200% text scale', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final container = containerWith(currentExpenses());
+    addTearDown(container.dispose);
+
+    // Eleven categories so the ranking shows a two-digit rank.
+    final categoryList = [
+      for (var i = 1; i <= 11; i++)
+        Category(
+          id: 'cat-$i',
+          name: 'Category $i with a fairly long display name',
+          colorValue: 0xFF223300 + i * 0x000A0A,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          icon: 'groceries',
+        ),
+    ];
+    final index = {for (final category in categoryList) category.id: category};
+    final spending = [
+      for (var i = 0; i < categoryList.length; i++)
+        HomeCategorySpend(
+          categoryId: categoryList[i].id,
+          amount: 1000 - i * 40,
+        ),
+    ];
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      CategoryPieChart(
+                        slices: [
+                          for (final item in spending)
+                            PieSlice(
+                              label: index[item.categoryId]!.name,
+                              value: item.amount,
+                              color: CategoryIcons.colorFor(
+                                index[item.categoryId]!.colorValue,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      CategoryRanking(spending: spending, categories: index),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The donut stacks above its legend...
+    expect(find.byKey(const ValueKey('home-category-pie')), findsOneWidget);
+    expect(
+      tester.getBottomLeft(find.byKey(const ValueKey('home-category-pie'))).dy,
+      lessThanOrEqualTo(
+        tester.getTopLeft(find.text(categoryList.first.name).first).dy,
+      ),
+    );
+
+    // ...and the two-digit rank grows instead of clipping into its avatar.
+    expect(find.text('11'), findsOneWidget);
+    expect(
+      tester.getTopRight(find.text('11')).dx,
+      lessThanOrEqualTo(tester.getTopLeft(find.byType(CircleAvatar).last).dx),
+    );
+    expect(tester.takeException(), isNull);
   });
 }

@@ -16,6 +16,9 @@ class PieSlice {
   final Color color;
 }
 
+/// Below this card width the donut stacks above its legend.
+const double _stackedLayoutBreakpoint = 320;
+
 /// Pie chart of current-month spending grouped by category.
 class CategoryPieChart extends StatelessWidget {
   const CategoryPieChart({
@@ -64,10 +67,9 @@ class CategoryPieChart extends StatelessWidget {
                   ?.copyWith(color: scheme.onSurfaceVariant),
             )
           else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                SizedBox(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final donut = SizedBox(
                   width: chartSize,
                   height: chartSize,
                   child: CustomPaint(
@@ -78,48 +80,69 @@ class CategoryPieChart extends StatelessWidget {
                       holeColor: scheme.surface,
                     ),
                   ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final slice in slices)
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: legendRowPadding,
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 10,
-                                height: 10,
-                                decoration: BoxDecoration(
-                                  color: slice.color,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  slice.label,
-                                  style: legendLabelStyle ??
-                                      Theme.of(context).textTheme.bodySmall,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              CurrencyText(
-                                amount: slice.value,
-                                style: legendValueStyle ??
-                                    Theme.of(context).textTheme.labelSmall,
-                              ),
-                            ],
-                          ),
+                );
+                final legend = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final slice in slices)
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: legendRowPadding,
                         ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 10,
+                              height: 10,
+                              decoration: BoxDecoration(
+                                color: slice.color,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                slice.label,
+                                style: legendLabelStyle ??
+                                    Theme.of(context).textTheme.bodySmall,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            // Keep a long label off its amount.
+                            const SizedBox(width: 8),
+                            CurrencyText(
+                              amount: slice.value,
+                              style: legendValueStyle ??
+                                  Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                );
+
+                // Too narrow for a donut beside its legend: stack them so
+                // neither is squeezed below a readable width.
+                if (constraints.maxWidth < _stackedLayoutBreakpoint) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(child: donut),
+                      const SizedBox(height: 16),
+                      legend,
                     ],
-                  ),
-                ),
-              ],
+                  );
+                }
+
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    donut,
+                    const SizedBox(width: 16),
+                    Expanded(child: legend),
+                  ],
+                );
+              },
             ),
         ],
       ),

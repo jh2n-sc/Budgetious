@@ -96,15 +96,15 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 88),
                     children: [
                       _SummaryCards(dashboard: data),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 24),
                       const _GoalCard(),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 24),
                       const HomeProgressChart(),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 24),
                       CategoryPieChart(
                         slices: _buildSlices(data, categoryIndex),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 24),
                       CategoryRanking(
                         spending: data.categorySpending,
                         categories: categoryIndex,

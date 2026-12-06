@@ -412,6 +412,7 @@ class _BudgetCardGrid extends StatelessWidget {
             icon: const Icon(Icons.add_circle_outline),
             onPressed: () => onAddMoney(budget),
           ),
+          const SizedBox(width: 4),
           IconButton(
             tooltip: 'Edit budget',
             iconSize: 20,
@@ -419,6 +420,7 @@ class _BudgetCardGrid extends StatelessWidget {
             icon: const Icon(Icons.edit_outlined),
             onPressed: () => onTap(budget),
           ),
+          const SizedBox(width: 4),
           IconButton(
             tooltip: 'Delete budget',
             iconSize: 20,

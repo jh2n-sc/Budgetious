@@ -50,7 +50,8 @@ class BudgetList extends StatelessWidget {
                         icon: const Icon(Icons.add_circle_outline),
                         onPressed: () => addMoney(budget),
                       ),
-                    if (remove != null)
+                    if (remove != null) ...[
+                      const SizedBox(width: 4),
                       IconButton(
                         tooltip: 'Delete budget',
                         iconSize: 20,
@@ -58,6 +59,7 @@ class BudgetList extends StatelessWidget {
                         icon: const Icon(Icons.delete_outline),
                         onPressed: () => remove(budget),
                       ),
+                    ],
                   ],
                 ),
         );

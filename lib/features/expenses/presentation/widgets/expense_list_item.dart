@@ -10,11 +10,11 @@ import '../providers.dart';
 
 /// Distance from a row card's trailing edge to the right edge of its amount:
 /// the tile's right padding (8) plus the compact delete action (40) and the
-/// gap before it (4).
+/// gap before it (8).
 ///
 /// Summary cards above the list reserve the same width so every amount lines
 /// up in one column.
-const double expenseAmountColumnInset = 52;
+const double expenseAmountColumnInset = 56;
 
 class ExpenseListItem extends ConsumerWidget {
   const ExpenseListItem({
@@ -60,7 +60,12 @@ class ExpenseListItem extends ConsumerWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        padding: const EdgeInsetsDirectional.only(
+          start: 16,
+          top: 12,
+          end: 8,
+          bottom: 12,
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -93,7 +98,7 @@ class ExpenseListItem extends ConsumerWidget {
                       const SizedBox(width: 8),
                       CurrencyText(amount: expense.amount),
                       if (onDelete != null) ...[
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 8),
                         IconButton(
                           tooltip: 'Delete expense',
                           icon: const Icon(Icons.delete_outline),

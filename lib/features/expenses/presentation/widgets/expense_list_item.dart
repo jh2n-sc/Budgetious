@@ -123,7 +123,10 @@ class ExpenseListItem extends ConsumerWidget {
                   ),
                   if (hasNote) ...[
                     const SizedBox(height: 2),
-                    Text(note, style: theme.textTheme.bodyMedium),
+                    _NotePreviewText(
+                      note: note,
+                      style: theme.textTheme.bodyMedium,
+                    ),
                   ],
                 ],
               ),
@@ -145,5 +148,77 @@ class ExpenseListItem extends ConsumerWidget {
       }
     }
     return null;
+  }
+}
+
+/// Renders a two-line note preview that always shows an ellipsis (`…`) when
+/// content is truncated—including when truncation happens at an explicit
+/// newline, where Flutter's `TextOverflow.ellipsis` otherwise omits it.
+class _NotePreviewText extends StatelessWidget {
+  const _NotePreviewText({required this.note, required this.style});
+
+  final String note;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = note.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    if (!normalized.contains('\n')) {
+      return Text(
+        normalized,
+        style: style,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+
+    final lines = normalized
+        .split('\n')
+        .map((line) => line.trimRight())
+        .where((line) => line.trim().isNotEmpty)
+        .toList();
+    if (lines.length <= 1) {
+      return Text(
+        lines.isEmpty ? normalized : lines.first,
+        style: style,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final effectiveStyle = DefaultTextStyle.of(context).style.merge(style);
+        final firstLinePainter = TextPainter(
+          text: TextSpan(text: lines.first, style: effectiveStyle),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 2,
+        )..layout(maxWidth: constraints.maxWidth);
+
+        final String displayText;
+        if (firstLinePainter.didExceedMaxLines) {
+          displayText = lines.first;
+        } else if (firstLinePainter.computeLineMetrics().length >= 2) {
+          displayText = _appendEllipsis(lines.first);
+        } else if (lines.length > 2) {
+          displayText = '${lines[0]}\n${_appendEllipsis(lines[1])}';
+        } else {
+          displayText = '${lines[0]}\n${lines[1]}';
+        }
+
+        return Text(
+          displayText,
+          style: style,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        );
+      },
+    );
+  }
+
+  static String _appendEllipsis(String value) {
+    final trimmed = value.trimRight();
+    return trimmed.endsWith('…') ? trimmed : '$trimmed…';
   }
 }

@@ -143,4 +143,48 @@ void main() {
     expect(metaRect.left, closeTo(titleRect.left, 0.5));
     expect(noteRect.left, closeTo(titleRect.left, 0.5));
   });
+
+  testWidgets('truncates long notes to two lines with ellipsis', (
+    tester,
+  ) async {
+    const longNote = 'Line one of a very long expense note that keeps going '
+        'onto a second line and then well past a third line so it must clamp.';
+    await pumpItem(tester, note: longNote);
+
+    final noteText = tester.widget<Text>(find.text(longNote));
+    expect(noteText.maxLines, 2);
+    expect(noteText.overflow, TextOverflow.ellipsis);
+  });
+
+  testWidgets('appends ellipsis when a multiline note has more than two lines',
+      (tester) async {
+    await pumpItem(tester, note: 'Milk\nEggs\nBread');
+
+    expect(find.text('Milk\nEggs…'), findsOneWidget);
+    final noteText = tester.widget<Text>(find.text('Milk\nEggs…'));
+    expect(noteText.maxLines, 2);
+    expect(noteText.overflow, TextOverflow.ellipsis);
+  });
+
+  testWidgets('keeps two short lines without adding an ellipsis', (
+    tester,
+  ) async {
+    await pumpItem(tester, note: 'Milk\nEggs');
+
+    expect(find.text('Milk\nEggs'), findsOneWidget);
+  });
+
+  testWidgets(
+    'appends ellipsis when first line wraps to two lines before a second line',
+    (tester) async {
+      tester.view.physicalSize = const Size(320 * 3, 640 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+
+      const firstLine = 'Bought weekend groceries';
+      await pumpItem(tester, note: '$firstLine\nAlso picked up charcoal');
+
+      expect(find.text('$firstLine…'), findsOneWidget);
+    },
+  );
 }

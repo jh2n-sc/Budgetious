@@ -58,11 +58,6 @@ abstract final class LeftoverCalculator {
       for (final budget in monthlyBudgets) budget.id,
     };
 
-    final ceiling = monthlyBudgets.fold<double>(
-      0,
-      (total, budget) => total + budget.amount,
-    );
-
     var startMonth = MonthBounds.monthStart(
       monthlyBudgets.first.createdAt,
       monthStartDay,
@@ -94,6 +89,7 @@ abstract final class LeftoverCalculator {
     while (!month.isAfter(previousMonth)) {
       lastClosed = month;
       final nextMonth = MonthBounds.nextMonthStart(month, monthStartDay);
+      final ceiling = _ceilingFor(monthlyBudgets, nextMonth, now);
       var spent = 0.0;
       for (final expense in expenses) {
         if (expense.spentAt.isBefore(month) ||
@@ -106,7 +102,8 @@ abstract final class LeftoverCalculator {
         }
         spent += expense.amount;
       }
-      final credited = _creditsFor(credits, month, monthlyBudgetIds);
+      final credited =
+          _creditsFor(credits, month, monthlyBudgetIds, monthStartDay);
       final unspent = ceiling + credited - spent;
       available += unspent < 0 ? 0 : unspent;
       month = nextMonth;
@@ -129,20 +126,62 @@ abstract final class LeftoverCalculator {
     );
   }
 
+  /// Ceiling of the budget month ending at [nextMonthStart]: only the monthly
+  /// budgets that already applied to that month contribute, so a budget added
+  /// later cannot retroactively inflate an earlier closed month.
+  static double _ceilingFor(
+    List<Budget> monthlyBudgets,
+    DateTime nextMonthStart,
+    DateTime now,
+  ) {
+    var ceiling = 0.0;
+    for (final budget in monthlyBudgets) {
+      if (_appliesTo(budget, nextMonthStart, now)) {
+        ceiling += budget.amount;
+      }
+    }
+    return ceiling;
+  }
+
+  /// Whether [budget]'s amount covered the budget month ending at
+  /// [nextMonthStart].
+  static bool _appliesTo(Budget budget, DateTime nextMonthStart, DateTime now) {
+    // A budget only counts from the month it was created in onwards.
+    if (!budget.createdAt.isBefore(nextMonthStart)) {
+      return false;
+    }
+    // Monthly budgets recur, so a period that already started keeps counting
+    // for every later month.
+    if (budget.periodStart.isBefore(nextMonthStart)) {
+      return true;
+    }
+    // The period starts after this month ends. A recurring budget that the
+    // repository rolled forward into the current month still covers the months
+    // it already ran through; a period dated ahead of today (and of its last
+    // edit) has not started yet.
+    return !budget.periodStart.isAfter(now) &&
+        !budget.periodStart.isAfter(budget.updatedAt);
+  }
+
   /// Sum of the credits booked into [month] for the budgets still counted in
   /// the ceiling.
   static double _creditsFor(
     List<BudgetCredit> credits,
     DateTime month,
     Set<String> monthlyBudgetIds,
+    int monthStartDay,
   ) {
-    final monthKey = BudgetCredit.monthKey(month);
     var total = 0.0;
     for (final credit in credits) {
       if (!monthlyBudgetIds.contains(credit.budgetId)) {
         continue;
       }
-      if (BudgetCredit.monthKey(credit.month) != monthKey) {
+      // `credit.month` is the first of a calendar month (also after a CSV round
+      // trip), so shift it onto the budget month that contains it before
+      // comparing: with `monthStartDay = 25` a March 1 credit belongs to the
+      // period that began on February 25.
+      final creditMonth = MonthBounds.monthStart(credit.month, monthStartDay);
+      if (!creditMonth.isAtSameMomentAs(month)) {
         continue;
       }
       total += credit.amount;

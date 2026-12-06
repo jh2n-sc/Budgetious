@@ -51,6 +51,27 @@ final spentByBudgetProvider = FutureProvider<Map<String, double>>((ref) async {
   return computeSpentByBudget(budgets, expenses);
 });
 
+/// Whether [date] falls on one of the days covered by [budget]'s period.
+///
+/// Budget periods start on the configured day of the month (February 25 to
+/// March 24, for example) while `BudgetCredit.month` is the first of a calendar
+/// month (also after a CSV round trip), so the credit is matched against the
+/// period bounds rather than the period's month key.
+bool _fallsInsidePeriod(DateTime date, Budget budget) {
+  final day = DateTime(date.year, date.month, date.day);
+  final start = DateTime(
+    budget.periodStart.year,
+    budget.periodStart.month,
+    budget.periodStart.day,
+  );
+  final end = DateTime(
+    budget.periodEnd.year,
+    budget.periodEnd.month,
+    budget.periodEnd.day,
+  );
+  return !day.isBefore(start) && !day.isAfter(end);
+}
+
 final budgetSummariesProvider =
     FutureProvider<List<BudgetSummary>>((ref) async {
   final (budgets, spent, credits) = await (
@@ -66,11 +87,11 @@ final budgetSummariesProvider =
     if (budget == null) {
       continue;
     }
-    final budgetMonth = BudgetCredit.normalizeMonth(budget.periodStart);
-    if (credit.month == budgetMonth) {
-      creditsByBudget[credit.budgetId] =
-          (creditsByBudget[credit.budgetId] ?? 0.0) + credit.amount;
+    if (!_fallsInsidePeriod(credit.month, budget)) {
+      continue;
     }
+    creditsByBudget[credit.budgetId] =
+        (creditsByBudget[credit.budgetId] ?? 0.0) + credit.amount;
   }
 
   return [

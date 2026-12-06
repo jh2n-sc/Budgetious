@@ -12,14 +12,21 @@
 .swiftpm/
 migrate_working_dir/
 
-# IntelliJ related
+# IDE / Editor leftovers
 *.iml
 *.ipr
 *.iws
 .idea/
-
-# VS Code related
 .vscode/
+*.code-workspace
+.vs/
+*.suo
+*.user
+*.sln.docstates
+.fleet/
+.zed/
+*.swo
+*~
 
 # Flutter/Dart/Pub related
 **/doc/api/

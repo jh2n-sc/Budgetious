@@ -274,7 +274,7 @@ jobs:
           cp -R build/linux/x64/release/bundle/. "$AppDir/usr/bin/"
           # linuxdeploy rejects icons larger than 512x512 ("invalid x
           # resolution"), so the AppImage icon comes from the committed 512
-          # derivative rather than the 1024 logo.png.
+          # derivative rather than the 1024 tool/branding/logo.png.
           cp tool/branding/logo-512.png "$AppDir/budgetious.png"
           cp tool/branding/logo-512.png "$AppDir/usr/share/icons/hicolor/512x512/apps/budgetious.png"
           cat > "$AppDir/budgetious.desktop" <<'EOF'

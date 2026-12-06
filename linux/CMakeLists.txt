@@ -110,7 +110,7 @@ install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
 # Bundle the app icon next to the Flutter assets so the runner can set the
 # window icon at runtime (bundle/data/logo.png), and ship the .desktop launcher
 # entry for desktop environments that associate windows with launcher items.
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../logo.png"
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../tool/branding/logo.png"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   COMPONENT Runtime)
 

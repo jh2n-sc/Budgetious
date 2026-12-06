@@ -68,7 +68,7 @@ jobs:
 
       - name: Apply app logo (iOS icon)
         run: |
-          # The committed AppIcon.appiconset is generated from budgetious.ico.
+          # The committed AppIcon.appiconset is generated from windows/runner/resources/app_icon.ico.
           rm -rf ios/Runner/Assets.xcassets/AppIcon.appiconset
           cp -R tool/branding/ios/AppIcon.appiconset ios/Runner/Assets.xcassets/
 

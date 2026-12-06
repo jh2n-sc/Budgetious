@@ -80,7 +80,7 @@ dart run tool/seed_test_data.dart  # optional: fill with sample data
 ```sh
 flutter analyze                   # 0 errors / 0 warnings expected
 dart format --set-exit-if-changed lib test
-flutter test                      # 527 tests (unit + widget + 10 desktop suites)
+flutter test                      # unit + widget + desktop test suites
 ```
 
 - Desktop widget tests live in `test/desktop/` and exercise every desktop screen at
@@ -122,7 +122,6 @@ by `AdaptiveAppShell` in `lib/app/router.dart` based on `TargetPlatform`.
 | [AGENTS.md](./AGENTS.md) | Conventions, commands, testing strategy, things to avoid |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Layers, CSV storage, sync engine, platform-adaptive presentation |
 | [DESKTOP.md](./DESKTOP.md) | Desktop design plan (implemented) — Yubico-style shell |
-| [COMPONENTS.md](./COMPONENTS.md) | Shared + feature widget catalogue |
-| [COLORS.md](./COLORS.md) | Evergreen / warm-neutral palette tokens |
+| [ui/COMPONENTS.md](./ui/COMPONENTS.md) | Shared + feature widget catalogue |
+| [ui/COLORS.md](./ui/COLORS.md) | Evergreen / warm-neutral palette tokens |
 | [SAVE.md](./SAVE.md) | Cloud save & sync safety design |
-| [FLEXIBILITY-CLOUD-PROVIDERS.md](./FLEXIBILITY-CLOUD-PROVIDERS.md) | Adding new cloud providers |

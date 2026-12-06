@@ -92,7 +92,7 @@ Every feature available on mobile is preserved on desktop with mouse/keyboard-fi
   - Set default window size to **`1120×740`** and `gtk_window_set_resizable(window, TRUE)`.
   - Configure `GdkGeometry` (`GDK_HINT_MIN_SIZE`) to enforce a minimum window size of **`840×560`** so the `256px` sidebar + workspace never clip.
   - Enable `GtkHeaderBar` (`gtk_header_bar_new()`, `gtk_header_bar_set_show_close_button(..., TRUE)`) on GNOME/Wayland/X11 so the native window chrome matches the clean dark titlebar in the Yubico Authenticator screenshot, with standard window-decoration fallback on non-CSD desktops.
-  - Wire [logo.png](logo.png) as the GTK window/application icon and add a `.desktop` launcher metadata template under `linux/`.
+  - Wire [tool/branding/logo.png](tool/branding/logo.png) as the GTK window/application icon and add a `.desktop` launcher metadata template under `linux/`.
 - Keep [build_linux_preview.sh](tool/build_linux_preview.sh) and [run_linux_preview.sh](tool/run_linux_preview.sh) compatible (already links `gtk3-devel` and `libsecret-devel` for `flutter_secure_storage`).
 
 ### 5.2 Windows Runner (`windows/`)
@@ -107,7 +107,7 @@ Every feature available on mobile is preserved on desktop with mouse/keyboard-fi
   - Set initial window dimensions to **`1120×740`** and window title to `"Budgetious"`.
   - Handle `WM_GETMINMAXINFO` to enforce a minimum size of **`840×560`** (DPI-scaled).
   - Enable `DWMWA_USE_IMMERSIVE_DARK_MODE` on Windows 10/11 so the native titlebar matches dark/system themes cleanly like Yubico Authenticator on Windows.
-  - Copy [budgetious.ico](budgetious.ico) into `windows/runner/resources/app_icon.ico` and set version/product metadata in `windows/runner/Runner.rc`.
+  - Keep `windows/runner/resources/app_icon.ico` bundled and set version/product metadata in `windows/runner/Runner.rc`.
 - **Plugin Compatibility Audit (Windows + Linux):**
   - All current dependencies in [pubspec.yaml](pubspec.yaml) (`path_provider`, `flutter_secure_storage` [DPAPI on Windows, `libsecret` on Linux], `shared_preferences`, `file_picker`, `url_launcher`, `http`, `csv`, `archive`, `crypto`) natively support both Windows and Linux with **zero new third-party native plugins required**.
   - Guard `app_links` (mobile deep-link OAuth) so desktop continues exclusively using [oauth_loopback_server.dart](lib/features/sync/data/oauth_loopback_server.dart) (`http://localhost:8899/oauth`).
@@ -120,14 +120,14 @@ Every feature available on mobile is preserved on desktop with mouse/keyboard-fi
   - `Ctrl+F` (when on Expenses): Focus the search input
   - `F5` / `Ctrl+R`: Refresh local providers & trigger non-blocking sync check
   - `Esc`: Close active modal dialog or side drawer
-- Ensure desktop `Scrollbar` visibility, `MouseRegion` hover states, `SystemMouseCursors.click` on interactive cards/rows, and 3:1 `focus` ring outlines per [COLORS.md](COLORS.md).
+- Ensure desktop `Scrollbar` visibility, `MouseRegion` hover states, `SystemMouseCursors.click` on interactive cards/rows, and 3:1 `focus` ring outlines per [ui/COLORS.md](ui/COLORS.md).
 
 ---
 
 ## 6. Phased Implementation Roadmap
 
 ### Phase 1 — Native Desktop Windowing & Platform Foundation
-1. Scaffold `windows/` runner (`flutter create --platforms=windows .`), apply `1120×740` default size, `840×560` min-size, dark titlebar support, and [budgetious.ico](budgetious.ico).
+1. Scaffold `windows/` runner (`flutter create --platforms=windows .`), apply `1120×740` default size, `840×560` min-size, dark titlebar support, and [app_icon.ico](windows/runner/resources/app_icon.ico).
 2. Update [my_application.cc](linux/runner/my_application.cc) on Linux from `390×844` fixed to `1120×740` resizable (`min 840×560`) with `GtkHeaderBar` and app icon.
 3. Add `lib/core/platform/app_layout_mode.dart` (`AppLayoutMode`, `appLayoutModeProvider`) and desktop surface/sidebar color tokens in [theme.dart](lib/app/theme.dart) (`ThemeExtension<DesktopSurfaceTokens>`).
 

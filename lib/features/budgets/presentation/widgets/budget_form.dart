@@ -202,25 +202,40 @@ class _BudgetFormState extends State<BudgetForm> {
               onChanged: (value) => setState(() => _categoryId = value),
             ),
             const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: SegmentedButton<BudgetType>(
-                segments: const [
-                  ButtonSegment<BudgetType>(
-                    value: BudgetType.monthly,
-                    icon: Icon(Icons.account_balance_wallet_outlined, size: 18),
-                    label: Text('Monthly'),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                // Segment icons push the pair past a 320px phone at 200% text
+                // scale, so drop them before they can clip.
+                final showIcons = constraints.maxWidth >= 340;
+                return Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SegmentedButton<BudgetType>(
+                    segments: [
+                      ButtonSegment<BudgetType>(
+                        value: BudgetType.monthly,
+                        icon: showIcons
+                            ? const Icon(
+                                Icons.account_balance_wallet_outlined,
+                                size: 18,
+                              )
+                            : null,
+                        label: const Text('Monthly'),
+                      ),
+                      ButtonSegment<BudgetType>(
+                        value: BudgetType.offBudget,
+                        icon: showIcons
+                            ? const Icon(Icons.savings_outlined, size: 18)
+                            : null,
+                        label: const Text('Off-budget'),
+                      ),
+                    ],
+                    selected: {_type},
+                    showSelectedIcon: constraints.maxWidth >= 300,
+                    onSelectionChanged: (selection) =>
+                        setState(() => _type = selection.first),
                   ),
-                  ButtonSegment<BudgetType>(
-                    value: BudgetType.offBudget,
-                    icon: Icon(Icons.savings_outlined, size: 18),
-                    label: Text('Off-budget'),
-                  ),
-                ],
-                selected: {_type},
-                onSelectionChanged: (selection) =>
-                    setState(() => _type = selection.first),
-              ),
+                );
+              },
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(

@@ -301,7 +301,7 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
             ),
             if (active)
               Padding(
-                padding: const EdgeInsets.only(left: 4),
+                padding: const EdgeInsetsDirectional.only(start: 4),
                 child: Icon(
                   _sortAscending ? Icons.arrow_upward : Icons.arrow_downward,
                   size: 14,
@@ -435,7 +435,9 @@ class _DesktopExpenseTableState extends ConsumerState<DesktopExpenseTable> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: _cellPadding),
           child: Align(
-            alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
+            alignment: alignEnd
+                ? AlignmentDirectional.centerEnd
+                : AlignmentDirectional.centerStart,
             child: child,
           ),
         ),

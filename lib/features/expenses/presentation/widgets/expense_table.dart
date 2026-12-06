@@ -134,6 +134,7 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
 
         return Scrollbar(
           controller: _horizontalController,
+          thumbVisibility: tableWidth > availableWidth,
           notificationPredicate: (notification) => notification.depth == 0,
           child: SingleChildScrollView(
             controller: _horizontalController,
@@ -255,7 +256,7 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
           ),
           if (active)
             Padding(
-              padding: const EdgeInsets.only(left: 4),
+              padding: const EdgeInsetsDirectional.only(start: 4),
               child: Icon(
                 _sortAscending ? Icons.arrow_upward : Icons.arrow_downward,
                 size: 14,
@@ -345,8 +346,11 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: _cellPadding),
           child: alignEnd
-              ? Align(alignment: Alignment.centerRight, child: child)
-              : Align(alignment: Alignment.centerLeft, child: child),
+              ? Align(alignment: AlignmentDirectional.centerEnd, child: child)
+              : Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: child,
+                ),
         ),
       );
     }

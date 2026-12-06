@@ -346,7 +346,10 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
   }
 }
 
-/// A compact "N expenses … total" pill in `primaryContainer` styling.
+/// A muted "N expenses … total" caption in the filter toolbar.
+///
+/// Read-only text with no fill and no pill shape: a filled stadium next to
+/// the outlined filter controls read as one more clickable chip.
 class _SummaryPill extends StatelessWidget {
   const _SummaryPill({super.key, required this.count, required this.total});
 
@@ -358,20 +361,20 @@ class _SummaryPill extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final style = theme.textTheme.labelLarge?.copyWith(
-      color: scheme.primary,
+      color: scheme.onSurfaceVariant,
       fontWeight: FontWeight.w600,
     );
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(999),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.summarize_outlined, size: 16, color: scheme.primary),
+          Icon(
+            Icons.summarize_outlined,
+            size: 16,
+            color: scheme.onSurfaceVariant,
+          ),
           const SizedBox(width: 8),
           Text('$count expenses', style: style),
           const SizedBox(width: 12),

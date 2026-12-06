@@ -284,8 +284,8 @@ class _ExpenseListState extends State<_ExpenseList> {
           key: ValueKey('expense-${expense.id}'),
           direction: DismissDirection.endToStart,
           background: Container(
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 24),
+            alignment: AlignmentDirectional.centerEnd,
+            padding: const EdgeInsetsDirectional.only(end: 24),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.errorContainer,
               borderRadius: BorderRadius.circular(12),

@@ -110,7 +110,7 @@ class _ExpenseFiltersBarState extends ConsumerState<ExpenseFiltersBar> {
                     widget.onChanged(filters.withSearchQuery(value)),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 12),
             Badge.count(
               count: filterCount,
               isLabelVisible: filterCount > 0,

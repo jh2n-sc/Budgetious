@@ -26,8 +26,8 @@ class DesktopSideDrawer extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: scheme.surfaceContainerLow,
-          border: Border(
-            left: BorderSide(
+          border: BorderDirectional(
+            start: BorderSide(
               color: scheme.outlineVariant.withValues(alpha: 0.4),
             ),
           ),
@@ -36,7 +36,12 @@ class DesktopSideDrawer extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+              padding: const EdgeInsetsDirectional.only(
+                start: 16,
+                top: 12,
+                end: 8,
+                bottom: 12,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -59,7 +64,9 @@ class DesktopSideDrawer extends StatelessWidget {
               ),
             ),
             Divider(
-                height: 1, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+              height: 1,
+              color: scheme.outlineVariant.withValues(alpha: 0.4),
+            ),
             Expanded(child: child),
           ],
         ),

@@ -16,9 +16,37 @@ class TagChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final background = color ?? scheme.primaryContainer;
-    final foreground = textColor ?? scheme.onPrimaryContainer;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final onTap = this.onTap;
+    final interactive = onTap != null;
+
+    // Content tags never paint the interactive surface, so a chip that only
+    // describes a record cannot be mistaken for a tappable control.
+    final background = color ??
+        (interactive
+            ? scheme.primaryContainer
+            : scheme.surfaceContainerHighest);
+    final foreground = textColor ??
+        (interactive ? scheme.onPrimaryContainer : scheme.onSurfaceVariant);
+
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Text(
+        label,
+        style: theme.textTheme.labelMedium?.copyWith(color: foreground),
+      ),
+    );
+
+    if (!interactive) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: content,
+      );
+    }
 
     return Material(
       color: background,
@@ -27,15 +55,7 @@ class TagChip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: foreground,
-                ),
-          ),
-        ),
+        child: content,
       ),
     );
   }

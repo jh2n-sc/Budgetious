@@ -145,41 +145,77 @@ class _AmountPromptFormState extends State<AmountPromptForm> {
           },
         ),
         const SizedBox(height: 20),
-        Row(
-          children: [
-            if (onClear != null) ...[
-              Expanded(
-                child: AppButton(
-                  label: 'Clear',
-                  variant: AppButtonVariant.tertiary,
-                  expanded: true,
-                  onPressed: onClear,
-                ),
-              ),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: AppButton(
-                label: 'Cancel',
-                variant: AppButtonVariant.tertiary,
-                expanded: true,
-                onPressed: widget.onCancel ?? () => Navigator.of(context).pop(),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: AppButton(
-                label: widget.submitLabel,
-                expanded: true,
-                onPressed: _submit,
-              ),
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final submit = AppButton(
+              label: widget.submitLabel,
+              expanded: true,
+              onPressed: _submit,
+            );
+            final cancel = AppButton(
+              label: 'Cancel',
+              variant: AppButtonVariant.tertiary,
+              expanded: true,
+              onPressed: widget.onCancel ?? () => Navigator.of(context).pop(),
+            );
+
+            // Three buttons in one row stop fitting narrow sheets once the
+            // text scale grows, which used to ellipsize `Cancel` to `Canc…`.
+            // Below [_stackedActionsBreakpoint] the primary action takes its
+            // own full-width line and the two dismissive actions share the row.
+            if (onClear != null &&
+                constraints.maxWidth < _stackedActionsBreakpoint) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  submit,
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AppButton(
+                          label: 'Clear',
+                          variant: AppButtonVariant.tertiary,
+                          expanded: true,
+                          onPressed: onClear,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: cancel),
+                    ],
+                  ),
+                ],
+              );
+            }
+
+            return Row(
+              children: [
+                if (onClear != null) ...[
+                  Expanded(
+                    child: AppButton(
+                      label: 'Clear',
+                      variant: AppButtonVariant.tertiary,
+                      expanded: true,
+                      onPressed: onClear,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(child: cancel),
+                const SizedBox(width: 12),
+                Expanded(child: submit),
+              ],
+            );
+          },
         ),
       ],
     );
   }
 }
+
+/// Width below which the three action buttons stack instead of sharing a row.
+const double _stackedActionsBreakpoint = 340;
 
 /// Opens an [AmountPromptForm] in an adaptive container: a bottom sheet on
 /// mobile and a centered dialog on desktop. Resolves to the submitted amount,

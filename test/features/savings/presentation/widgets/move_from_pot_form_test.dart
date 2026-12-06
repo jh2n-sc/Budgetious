@@ -271,4 +271,71 @@ void main() {
 
     expect(cancelled, 1);
   });
+
+  testWidgets('lays out at 320px with 200% text without overflowing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: child ?? const SizedBox.shrink(),
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MoveFromPotForm(
+                pot: pot,
+                budgets: [groceries],
+                onCancel: () {},
+                onWithdraw: (amount, note) async {},
+                onTransfer: (budget, amount) async {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The Available row wraps instead of overflowing.
+    expect(find.text('Available: '), findsOneWidget);
+
+    // Compact widths drop the segment icons so the labels keep their width.
+    final segmented = tester.widget<SegmentedButton<bool>>(
+      find.byType(SegmentedButton<bool>),
+    );
+    expect(
+      segmented.segments.map((segment) => segment.icon),
+      everyElement(null),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('keeps segment icons on wide layouts', (tester) async {
+    tester.view.physicalSize = const Size(600, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await pumpForm(
+      tester,
+      budgets: [groceries],
+      onWithdraw: (amount, note) async {},
+      onTransfer: (budget, amount) async {},
+    );
+
+    final segmented = tester.widget<SegmentedButton<bool>>(
+      find.byType(SegmentedButton<bool>),
+    );
+    expect(
+      segmented.segments.map((segment) => segment.icon),
+      everyElement(isNotNull),
+    );
+  });
 }

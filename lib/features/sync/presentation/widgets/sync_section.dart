@@ -2,7 +2,6 @@ import 'package:budgetious/core/widgets/app_button.dart';
 import 'package:budgetious/core/widgets/app_card.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/app_loading_indicator.dart';
-import 'package:budgetious/core/widgets/tag_chip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -98,7 +97,12 @@ class _StatusCard extends StatelessWidget {
           Text(lastSyncedLabel, style: theme.textTheme.bodyMedium),
           if (state.message != null) ...[
             const SizedBox(height: 8),
-            TagChip(label: state.message!),
+            Text(
+              state.message!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
           const SizedBox(height: 16),
           AppButton(

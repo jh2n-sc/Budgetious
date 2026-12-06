@@ -545,6 +545,7 @@ class _DisplayAndAccessibilityCard extends ConsumerWidget {
                   },
                 ),
               ),
+              const SizedBox(width: 4),
               IconButton(
                 key: const ValueKey('settings-zoom-in'),
                 tooltip: 'Zoom in',
@@ -560,7 +561,7 @@ class _DisplayAndAccessibilityCard extends ConsumerWidget {
                 ),
             ],
           ),
-          const Divider(),
+          const SizedBox(height: 16),
           Text('Window Size', style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
           DropdownButton<DesktopWindowSizePreset>(

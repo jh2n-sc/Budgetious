@@ -2,6 +2,7 @@ import 'package:budgetious/app/theme.dart';
 import 'package:budgetious/features/budgets/domain/budget.dart';
 import 'package:budgetious/features/budgets/presentation/providers.dart';
 import 'package:budgetious/features/savings/domain/savings_pot.dart';
+import 'package:budgetious/features/savings/domain/savings_transaction.dart';
 import 'package:budgetious/features/savings/presentation/providers.dart';
 import 'package:budgetious/features/savings/presentation/savings_screen.dart';
 import 'package:budgetious/features/savings/presentation/widgets/move_from_pot_form.dart';
@@ -9,6 +10,7 @@ import 'package:budgetious/features/savings/presentation/widgets/savings_pot_for
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockSavingsController extends Mock implements SavingsController {}
@@ -80,6 +82,48 @@ void main() {
     await tester.tap(find.text('Add pot'));
     await tester.pumpAndSettle();
     expect(find.byType(SavingsPotForm), findsOneWidget);
+  });
+
+  testWidgets('history tile tooltips long notes and keeps the timestamp', (
+    tester,
+  ) async {
+    const note =
+        'Transferred a very long note that would otherwise swallow the '
+        'timestamp on a narrow phone screen';
+    final transaction = SavingsTransaction(
+      id: 't-1',
+      potId: 'savings-1',
+      amount: 25,
+      note: note,
+      createdAt: timestamp,
+    );
+    final expectedTimestamp = DateFormat.yMMMd().add_jm().format(timestamp);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          savingsPotsProvider.overrideWith((ref) => [pot]),
+          savingsTransactionsProvider.overrideWith(
+            (ref) async => [transaction],
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: SavingsHistorySheet()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Tooltip && widget.message == note,
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(note), findsOneWidget);
+    expect(find.text(expectedTimestamp), findsOneWidget);
+    expect(find.byTooltip('Vacation'), findsOneWidget);
   });
 
   testWidgets('Move money sheet deducts or transfers to a budget', (

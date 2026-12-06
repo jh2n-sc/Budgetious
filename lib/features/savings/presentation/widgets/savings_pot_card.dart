@@ -69,6 +69,7 @@ class SavingsPotCard extends StatelessWidget {
               icon: const Icon(Icons.add_circle_outline),
               onPressed: add,
             ),
+          if (add != null && moveOut != null) const SizedBox(width: 4),
           if (moveOut != null)
             IconButton(
               tooltip: 'Move money',
@@ -76,6 +77,8 @@ class SavingsPotCard extends StatelessWidget {
               icon: const Icon(Icons.swap_horiz_outlined),
               onPressed: pot.amount > 0 ? moveOut : null,
             ),
+          if ((add != null || moveOut != null) && remove != null)
+            const SizedBox(width: 4),
           if (remove != null)
             IconButton(
               tooltip: 'Delete pot',

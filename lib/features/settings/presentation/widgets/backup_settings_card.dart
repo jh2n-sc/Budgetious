@@ -76,7 +76,7 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
             onChanged: (value) =>
                 controller.setBackupBeforeSync(enabled: value),
           ),
-          const Divider(),
+          const SizedBox(height: 16),
           Text('Strategy', style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
           compactSegmented<BackupStrategy>(
@@ -132,10 +132,10 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
               ),
             ),
           if (isDesktop) ...[
-            const Divider(),
+            const SizedBox(height: 16),
             _buildBackupFolderSection(theme, settings),
           ],
-          const Divider(),
+          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
@@ -278,6 +278,7 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
             icon: const Icon(Icons.file_upload_outlined),
             onPressed: _busy ? null : () => _exportSnapshot(snapshot),
           ),
+          const SizedBox(width: 4),
           IconButton(
             key: ValueKey('snapshot-delete-${snapshot.name}'),
             tooltip: 'Delete snapshot',

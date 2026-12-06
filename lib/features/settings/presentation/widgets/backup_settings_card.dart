@@ -258,6 +258,7 @@ class _BackupSettingsCardState extends ConsumerState<BackupSettingsCard> {
       contentPadding: EdgeInsets.zero,
       dense: true,
       visualDensity: VisualDensity.compact,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       leading: Icon(
         Icons.history,
         size: 20,

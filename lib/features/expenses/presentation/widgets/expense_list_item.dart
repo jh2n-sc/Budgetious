@@ -58,7 +58,7 @@ class ExpenseListItem extends ConsumerWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(16),
       child: Padding(
         padding: const EdgeInsetsDirectional.only(
           start: 16,
@@ -101,6 +101,7 @@ class ExpenseListItem extends ConsumerWidget {
                         const SizedBox(width: 8),
                         IconButton(
                           tooltip: 'Delete expense',
+                          iconSize: 20,
                           icon: const Icon(Icons.delete_outline),
                           onPressed: onDelete,
                           style: IconButton.styleFrom(
@@ -122,10 +123,7 @@ class ExpenseListItem extends ConsumerWidget {
                   ),
                   if (hasNote) ...[
                     const SizedBox(height: 2),
-                    Text(
-                      note,
-                      style: theme.textTheme.bodyMedium,
-                    ),
+                    Text(note, style: theme.textTheme.bodyMedium),
                   ],
                 ],
               ),

@@ -169,6 +169,17 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: scheme.outline),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(
+                              color: scheme.primary,
+                              width: 2,
+                            ),
+                          ),
                           suffixIcon: filters.searchQuery.isEmpty
                               ? null
                               : IconButton(
@@ -308,10 +319,12 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
                   child: Container(
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      color: scheme.surface,
+                      color: scheme.brightness == Brightness.dark
+                          ? scheme.surfaceContainer
+                          : scheme.surface,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: scheme.outlineVariant.withValues(alpha: 0.5),
+                        color: scheme.outlineVariant.withValues(alpha: 0.45),
                       ),
                     ),
                     child: expenses.when(
@@ -407,7 +420,7 @@ class _DateFilterButton extends StatelessWidget {
     final text = date == null ? label : DateFormat(_dateFormat).format(date);
 
     return InputChip(
-      avatar: const Icon(Icons.event_outlined, size: 18),
+      avatar: const Icon(Icons.event_outlined, size: 16),
       label: Text(text),
       onPressed: onPressed,
       onDeleted: date == null ? null : onCleared,
@@ -416,9 +429,8 @@ class _DateFilterButton extends StatelessWidget {
           ? null
           : theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
       side: BorderSide(
-        color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+        color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
       ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     );
   }
 }

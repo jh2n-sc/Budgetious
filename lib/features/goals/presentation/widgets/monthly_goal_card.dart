@@ -37,16 +37,17 @@ class MonthlyGoalCard extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            width: 28,
+            height: 28,
             decoration: BoxDecoration(
               color: highlighted
                   ? scheme.primaryContainer
                   : scheme.tertiaryContainer,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(
               Icons.flag_outlined,
-              size: 18,
+              size: 16,
               color: highlighted
                   ? scheme.onPrimaryContainer
                   : scheme.onTertiaryContainer,
@@ -85,7 +86,9 @@ class MonthlyGoalCard extends StatelessWidget {
           if (edit != null)
             IconButton(
               tooltip: hasGoal ? 'Edit goal' : 'Set goal',
-              icon: Icon(hasGoal ? Icons.edit_outlined : Icons.add),
+              icon: Icon(
+                hasGoal ? Icons.edit_outlined : Icons.add_circle_outline,
+              ),
               onPressed: edit,
             ),
         ],

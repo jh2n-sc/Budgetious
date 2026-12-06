@@ -90,19 +90,14 @@ class _ExpenseFiltersBarState extends ConsumerState<ExpenseFiltersBar> {
                       ? scheme.surfaceContainer
                       : scheme.surface,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(
-                      color: scheme.outlineVariant.withValues(alpha: 0.45),
-                    ),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(
-                      color: scheme.outlineVariant.withValues(alpha: 0.45),
-                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: scheme.outline),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide(color: scheme.primary, width: 2),
                   ),
                 ),
@@ -423,9 +418,7 @@ class _DateField extends StatelessWidget {
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           suffixIcon: onClear == null
               ? const Icon(Icons.calendar_today_outlined)
               : IconButton(

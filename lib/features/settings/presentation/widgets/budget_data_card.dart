@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../sync/data/csv_archive_service.dart';
 import '../../../sync/presentation/providers.dart';
+import '../settings_screen.dart' show SettingsCardTitle, compactSegmented;
 
 /// Whole-app `.zip` export/import covering every synced table.
 ///
@@ -30,7 +31,12 @@ class _BudgetDataCardState extends ConsumerState<BudgetDataCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('App data', style: theme.textTheme.titleMedium),
+          SettingsCardTitle(
+            icon: Icons.folder_zip_outlined,
+            title: 'App data',
+            background: theme.colorScheme.secondaryContainer,
+            foreground: theme.colorScheme.onSecondaryContainer,
+          ),
           const SizedBox(height: 4),
           Text(
             'Export your entire app to a single .zip file, or import one to '
@@ -232,7 +238,7 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
                   ),
               ],
               const SizedBox(height: 16),
-              SegmentedButton<bool>(
+              compactSegmented<bool>(
                 segments: const [
                   ButtonSegment<bool>(value: false, label: Text('Merge')),
                   ButtonSegment<bool>(value: true, label: Text('Replace')),
@@ -256,15 +262,16 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
         ),
       ),
       actions: [
-        TextButton(
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.tertiary,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
         ),
-        FilledButton(
+        AppButton(
+          label: 'Import',
           onPressed: widget.preview.isEmpty
               ? null
               : () => Navigator.of(context).pop(_replace),
-          child: const Text('Import'),
         ),
       ],
     );

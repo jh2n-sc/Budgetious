@@ -109,7 +109,7 @@ class _DesktopSettingsTabBar extends StatelessWidget {
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: scheme.outlineVariant.withValues(alpha: 0.35),
+                color: scheme.outlineVariant.withValues(alpha: 0.45),
               ),
             ),
           ),
@@ -122,6 +122,7 @@ class _DesktopSettingsTabBar extends StatelessWidget {
               _DesktopSettingsTabButton(
                 key: const ValueKey('desktop-settings-tab-general'),
                 icon: Icons.tune_outlined,
+                selectedIcon: Icons.tune,
                 label: 'General',
                 tab: DesktopSettingsTab.general,
                 selected: selected,
@@ -131,6 +132,7 @@ class _DesktopSettingsTabBar extends StatelessWidget {
               _DesktopSettingsTabButton(
                 key: const ValueKey('desktop-settings-tab-categories'),
                 icon: Icons.category_outlined,
+                selectedIcon: Icons.category,
                 label: 'Categories',
                 tab: DesktopSettingsTab.categories,
                 selected: selected,
@@ -140,6 +142,7 @@ class _DesktopSettingsTabBar extends StatelessWidget {
               _DesktopSettingsTabButton(
                 key: const ValueKey('desktop-settings-tab-sync'),
                 icon: Icons.cloud_sync_outlined,
+                selectedIcon: Icons.cloud_sync,
                 label: 'Cloud Sync',
                 tab: DesktopSettingsTab.sync,
                 selected: selected,
@@ -149,6 +152,7 @@ class _DesktopSettingsTabBar extends StatelessWidget {
               _DesktopSettingsTabButton(
                 key: const ValueKey('desktop-settings-tab-backups'),
                 icon: Icons.folder_zip_outlined,
+                selectedIcon: Icons.folder_zip,
                 label: 'Data & Backups',
                 tab: DesktopSettingsTab.backups,
                 selected: selected,
@@ -167,6 +171,7 @@ class _DesktopSettingsTabButton extends StatelessWidget {
   const _DesktopSettingsTabButton({
     super.key,
     required this.icon,
+    required this.selectedIcon,
     required this.label,
     required this.tab,
     required this.selected,
@@ -175,12 +180,16 @@ class _DesktopSettingsTabButton extends StatelessWidget {
   });
 
   final IconData icon;
+
+  /// Filled counterpart of [icon], drawn while the tab is selected.
+  final IconData selectedIcon;
   final String label;
   final DesktopSettingsTab tab;
   final DesktopSettingsTab selected;
 
   /// When false the tab renders as an icon-only pill labelled by a tooltip.
   final bool showLabel;
+
   final ValueChanged<DesktopSettingsTab> onSelected;
 
   @override
@@ -194,7 +203,7 @@ class _DesktopSettingsTabButton extends StatelessWidget {
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 18, color: foreground),
+        Icon(isSelected ? selectedIcon : icon, size: 18, color: foreground),
         if (showLabel) ...[
           const SizedBox(width: 8),
           Text(
@@ -214,9 +223,10 @@ class _DesktopSettingsTabButton extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => onSelected(tab),
+        borderRadius: BorderRadius.circular(999),
         child: Padding(
           padding: showLabel
-              ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
+              ? const EdgeInsetsDirectional.fromSTEB(12, 10, 14, 10)
               : const EdgeInsets.all(10),
           child: content,
         ),
@@ -522,6 +532,7 @@ class _DisplayAndAccessibilityCard extends ConsumerWidget {
                 icon: const Icon(Icons.remove),
                 onPressed: uiScale <= minUiScale ? null : controller.zoomOut,
               ),
+              const SizedBox(width: 4),
               Expanded(
                 child: DropdownButton<double>(
                   key: const ValueKey('settings-ui-scale-dropdown'),

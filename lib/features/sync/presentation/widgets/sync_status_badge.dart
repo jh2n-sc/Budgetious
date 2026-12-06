@@ -17,7 +17,11 @@ class SyncStatusBadge extends StatelessWidget {
           'Not synced',
           scheme.onSurfaceVariant,
         ),
-      SyncStatus.syncing => (Icons.sync, 'Syncing', scheme.tertiary),
+      SyncStatus.syncing => (
+          Icons.cloud_sync_outlined,
+          'Syncing',
+          scheme.tertiary,
+        ),
       SyncStatus.synced => (
           Icons.cloud_done_outlined,
           'Synced',
@@ -34,9 +38,9 @@ class SyncStatusBadge extends StatelessWidget {
     return Semantics(
       label: label,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsetsDirectional.fromSTEB(10, 6, 12, 6),
         decoration: BoxDecoration(
-          color: color.withAlpha(31),
+          color: color.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(999),
         ),
         child: Row(

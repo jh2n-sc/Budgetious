@@ -240,7 +240,7 @@ class _ProjectionStatus extends StatelessWidget {
             children: [
               Icon(
                 overLimit ? Icons.trending_up : Icons.auto_graph,
-                size: 15,
+                size: 13,
                 color: projectionColor,
               ),
               const SizedBox(width: 6),
@@ -686,7 +686,7 @@ class _CategorySelector extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest,
-        border: Border.all(color: scheme.outlineVariant),
+        border: Border.all(color: scheme.outline),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Padding(

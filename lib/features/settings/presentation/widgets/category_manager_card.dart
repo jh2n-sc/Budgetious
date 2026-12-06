@@ -170,6 +170,7 @@ class _CategoryTile extends StatelessWidget {
 
     return ListTile(
       contentPadding: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       leading: CircleAvatar(
         backgroundColor: color,
         child: Icon(

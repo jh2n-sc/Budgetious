@@ -200,10 +200,7 @@ class _TotalBadge extends StatelessWidget {
     return Container(
       width: _size,
       height: _size,
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: BoxDecoration(color: background, shape: BoxShape.circle),
       child: Icon(Icons.receipt_long_outlined, size: 20, color: foreground),
     );
   }
@@ -288,7 +285,7 @@ class _ExpenseListState extends State<_ExpenseList> {
             padding: const EdgeInsetsDirectional.only(end: 24),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.errorContainer,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Icon(
               Icons.delete_outline,

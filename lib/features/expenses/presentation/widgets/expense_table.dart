@@ -126,7 +126,7 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
             Divider(
               height: 1,
               thickness: 1,
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
             ),
             if (hasBoundedHeight) Expanded(child: body) else body,
           ],
@@ -176,17 +176,17 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
   int _compare(Expense a, Expense b, ExpenseSortColumn column) {
     switch (column) {
       case ExpenseSortColumn.title:
-        return _titleLabel(a).toLowerCase().compareTo(
-              _titleLabel(b).toLowerCase(),
-            );
+        return _titleLabel(a)
+            .toLowerCase()
+            .compareTo(_titleLabel(b).toLowerCase());
       case ExpenseSortColumn.category:
-        return _categoryLabel(a).toLowerCase().compareTo(
-              _categoryLabel(b).toLowerCase(),
-            );
+        return _categoryLabel(a)
+            .toLowerCase()
+            .compareTo(_categoryLabel(b).toLowerCase());
       case ExpenseSortColumn.budget:
-        return _budgetLabel(a).toLowerCase().compareTo(
-              _budgetLabel(b).toLowerCase(),
-            );
+        return _budgetLabel(a)
+            .toLowerCase()
+            .compareTo(_budgetLabel(b).toLowerCase());
       case ExpenseSortColumn.date:
         final byDate = a.spentAt.compareTo(b.spentAt);
         if (byDate != 0) {
@@ -215,8 +215,10 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
     final reserved = _columnSpacing * (columnCount - 1) +
         (hasActions ? _actionsColumnWidth : 0);
     final flexibleWidth = math.max(tableWidth - reserved, 0.0);
-    final totalFlex =
-        _flexWeights.fold<double>(0, (sum, weight) => sum + weight);
+    final totalFlex = _flexWeights.fold<double>(
+      0,
+      (sum, weight) => sum + weight,
+    );
 
     return [
       for (final weight in _flexWeights) flexibleWidth * weight / totalFlex,
@@ -278,7 +280,7 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
             : InkWell(
                 key: ValueKey('expense-column-${column.name}'),
                 onTap: () => _onSort(column),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(12),
                 child: padded,
               ),
       );
@@ -307,11 +309,7 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
             column: ExpenseSortColumn.budget,
           ),
           const SizedBox(width: _columnSpacing),
-          cell(
-            label: 'Date',
-            width: widths[3],
-            column: ExpenseSortColumn.date,
-          ),
+          cell(label: 'Date', width: widths[3], column: ExpenseSortColumn.date),
           const SizedBox(width: _columnSpacing),
           cell(label: 'Note', width: widths[4]),
           const SizedBox(width: _columnSpacing),
@@ -371,8 +369,7 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
           DataRow(
             key: ValueKey('expense-row-${expense.id}'),
             color: WidgetStateProperty.resolveWith<Color?>((states) {
-              if (states.contains(WidgetState.hovered) ||
-                  states.contains(WidgetState.focused)) {
+              if (states.contains(WidgetState.hovered)) {
                 return scheme.primary.withValues(alpha: 0.06);
               }
               return null;

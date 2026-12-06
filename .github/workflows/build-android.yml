@@ -1,6 +1,8 @@
 name: Build Android APK
 
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       split_per_abi:
@@ -29,10 +31,15 @@ jobs:
     name: Build APK
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Resolve version
+        run: echo "VERSION=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -66,10 +73,35 @@ jobs:
           [ -n "$DROPBOX_CLIENT_SECRET" ] && ARGS+=("--dart-define=DROPBOX_CLIENT_SECRET=$DROPBOX_CLIENT_SECRET")
           flutter "${ARGS[@]}"
 
+      - name: Package versioned APK
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [ "${{ inputs.split_per_abi }}" = "true" ]; then
+            for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
+              abi="$(basename "$apk" | sed -E 's/^app-(.+)-release\.apk$/\1/')"
+              cp "$apk" "dist/budgetious-${VERSION}-android-${abi}.apk"
+            done
+          else
+            cp build/app/outputs/flutter-apk/app-release.apk "dist/budgetious-${VERSION}-android.apk"
+          fi
+          ls -la dist
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: budgetious-android-apk
-          path: build/app/outputs/flutter-apk/*.apk
+          name: budgetious-android-apk-${{ github.ref_name }}
+          path: dist/budgetious-*-android*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Attach APK to GitHub Release
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Budgetious $TAG" --generate-notes || true
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/budgetious-*-android*.apk --clobber

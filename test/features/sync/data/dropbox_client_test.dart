@@ -15,11 +15,6 @@ class _FakeTokens implements AccessTokenProvider {
 }
 
 void main() {
-  const headers = ['id', 'name'];
-  const rows = [
-    {'id': '1', 'name': 'Food'},
-  ];
-
   test('a missing remote file downloads as empty', () async {
     final client = DropboxClient(
       session: const _FakeTokens(),

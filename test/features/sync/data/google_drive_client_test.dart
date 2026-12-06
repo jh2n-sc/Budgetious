@@ -15,11 +15,6 @@ class _FakeTokens implements AccessTokenProvider {
 }
 
 void main() {
-  const headers = ['id', 'name'];
-  const rows = [
-    {'id': '1', 'name': 'Food'},
-  ];
-
   test('download returns an empty list when the file does not exist', () async {
     final client = GoogleDriveClient(
       session: const _FakeTokens(),

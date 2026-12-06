@@ -1,6 +1,8 @@
 name: Build iOS IPA
 
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       google_client_id:
@@ -12,7 +14,7 @@ on:
         required: false
         type: string
 
-# Manual builds only; a newer dispatch cancels an older still-running one.
+# Version tags and manual dispatches; a newer dispatch cancels an older still-running one.
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
@@ -25,6 +27,8 @@ jobs:
     name: Build IPA
     runs-on: macos-15
     timeout-minutes: 60
+    permissions:
+      contents: write
 
     env:
       # Set any of these repository secrets to produce a signed IPA:
@@ -43,6 +47,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Resolve version
+        run: echo "VERSION=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -338,13 +345,36 @@ jobs:
             build/ios/unsigned/Payload/
           (cd build/ios/unsigned && zip -qry ../ipa/Runner-unsigned.ipa Payload)
 
+      - name: Package versioned IPA
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [ "$HAS_SIGNING" = "true" ]; then
+            ipa="$(ls build/ios/ipa/*.ipa | head -n 1)"
+            cp "$ipa" "dist/budgetious-${VERSION}-ios.ipa"
+          else
+            cp build/ios/ipa/Runner-unsigned.ipa "dist/budgetious-${VERSION}-ios-unsigned.ipa"
+          fi
+          ls -la dist
+
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: budgetious-ios-ipa
-          path: build/ios/ipa/*.ipa
+          name: budgetious-ios-ipa-${{ github.ref_name }}
+          path: dist/budgetious-*-ios*.ipa
           if-no-files-found: error
           retention-days: 30
+
+      - name: Attach IPA to GitHub Release
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Budgetious $TAG" --generate-notes || true
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/budgetious-*-ios*.ipa --clobber
 
       - name: Upload Xcode archive
         if: always()

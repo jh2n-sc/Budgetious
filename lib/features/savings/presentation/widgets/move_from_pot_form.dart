@@ -169,9 +169,9 @@ class _MoveFromPotFormState extends State<MoveFromPotForm> {
               onSelectionChanged: _busy
                   ? null
                   : (selection) => setState(() {
-                      _transferToBudget = selection.first;
-                      _error = null;
-                    }),
+                        _transferToBudget = selection.first;
+                        _error = null;
+                      }),
             );
           },
         ),

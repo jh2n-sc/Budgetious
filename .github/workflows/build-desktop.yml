@@ -329,3 +329,33 @@ jobs:
           path: dist/budgetious-*-linux-x64.tar.gz
           if-no-files-found: error
           retention-days: 30
+
+  publish-release:
+    needs: [build-windows, build-linux]
+    if: ${{ always() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && (needs.build-windows.result == 'success' || needs.build-linux.result == 'success') }}
+    name: Attach Desktop Artifacts to Release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Budgetious $TAG" --generate-notes || true
+          shopt -s nullglob
+          files=(release-artifacts/*)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No desktop artifacts found to upload." >&2
+            exit 1
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "${files[@]}" --clobber

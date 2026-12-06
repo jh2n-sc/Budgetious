@@ -4,6 +4,7 @@ import 'package:budgetious/core/domain/category.dart';
 import 'package:budgetious/core/domain/category_icons.dart';
 import 'package:budgetious/core/widgets/app_empty_state.dart';
 import 'package:budgetious/core/widgets/currency_text.dart';
+import 'package:budgetious/core/widgets/note_preview_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -419,7 +420,7 @@ class _ExpenseTableState extends ConsumerState<ExpenseTable> {
                 cellContent(
                   4,
                   Text(
-                    _singleLineNotePreview(expense.note),
+                    singleLineNotePreview(expense.note),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -505,27 +506,4 @@ class _CategoryCell extends StatelessWidget {
       ],
     );
   }
-}
-
-String _singleLineNotePreview(String? note) {
-  final trimmed = note?.trim();
-  if (trimmed == null || trimmed.isEmpty) {
-    return '—';
-  }
-  final normalized = trimmed.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-  if (!normalized.contains('\n')) {
-    return normalized;
-  }
-  final lines = normalized
-      .split('\n')
-      .map((line) => line.trimRight())
-      .where((line) => line.trim().isNotEmpty)
-      .toList();
-  if (lines.isEmpty) {
-    return '—';
-  }
-  if (lines.length == 1) {
-    return lines.first;
-  }
-  return lines.first.endsWith('…') ? lines.first : '${lines.first}…';
 }

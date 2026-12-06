@@ -200,7 +200,7 @@ void main() {
     );
   }
 
-  testWidgets('renders the header, rows and the pinned actions column', (
+  testWidgets('renders the header, rows and the actions column', (
     tester,
   ) async {
     await pumpTable(tester, onRowEdit: (_) {}, onRowDelete: (_) {});
@@ -221,7 +221,7 @@ void main() {
     expect(find.byKey(const ValueKey('expense-column-amount')), findsOneWidget);
     expect(find.byKey(const ValueKey('expense-column-note')), findsNothing);
 
-    // The six data columns, in order, then the pinned actions column.
+    // The six data columns, in order, then the actions column.
     final titleLeft = tester
         .getTopLeft(find.byKey(const ValueKey('expense-column-title')))
         .dx;
@@ -465,8 +465,8 @@ void main() {
     );
   });
 
-  testWidgets('at 584px the body scrolls horizontally and actions stay pinned',
-      (
+  testWidgets(
+      'at 584px the body scrolls horizontally and the actions scroll with it', (
     tester,
   ) async {
     await pumpTable(tester, width: 584);
@@ -479,10 +479,10 @@ void main() {
     final controller = scroller.controller!;
     expect(controller.position.maxScrollExtent, greaterThan(0));
 
-    // Actions remain inside the card before and after scrolling.
+    // The actions cell is the last column of the scrolled table, so at rest it
+    // sits past the card's right edge.
     final editFinder = find.byTooltip('Edit expense').first;
-    expect(
-        tester.getTopRight(editFinder).dx, lessThanOrEqualTo(tableRect.right));
+    expect(tester.getTopLeft(editFinder).dx, greaterThan(tableRect.right));
 
     controller.jumpTo(controller.position.maxScrollExtent);
     await tester.pumpAndSettle();

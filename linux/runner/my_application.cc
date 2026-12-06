@@ -7,6 +7,7 @@
 #endif
 
 #include <algorithm>
+#include <cstdio>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -20,6 +21,29 @@ static constexpr int kMaxAutoWindowWidth = 1800;
 static constexpr int kMaxAutoWindowHeight = 1150;
 static constexpr int kMinimumWindowWidth = 840;
 static constexpr int kMinimumWindowHeight = 560;
+
+// Phone-sized defaults used when BUDGETIOUS_LAYOUT_MODE=mobile is set for
+// fast local mobile previewing on Linux.
+static constexpr int kDefaultMobilePreviewWidth = 390;
+static constexpr int kDefaultMobilePreviewHeight = 844;
+static constexpr int kMinimumMobileWindowWidth = 320;
+static constexpr int kMinimumMobileWindowHeight = 480;
+
+// Parses an optional "WxH" size string (e.g. "390x844" or "320x640") for
+// mobile preview mode, clamping to the mobile minimum bounds.
+static void parse_mobile_preview_size(const gchar* spec,
+                                      int* out_width,
+                                      int* out_height) {
+  if (spec == nullptr || spec[0] == '\0') {
+    return;
+  }
+  int w = 0;
+  int h = 0;
+  if (std::sscanf(spec, "%d%*1[xX]%d", &w, &h) == 2 && w > 0 && h > 0) {
+    *out_width = std::max(kMinimumMobileWindowWidth, w);
+    *out_height = std::max(kMinimumMobileWindowHeight, h);
+  }
+}
 
 // Sizes used by the "standard" and "large" window presets.
 static constexpr int kStandardWindowWidth = 1280;
@@ -274,18 +298,35 @@ static void my_application_activate(GApplication* application) {
 
   // Start at a monitor-aware size and let the window manager center it, so the
   // first frame fits the display it opens on (including fractionally scaled and
-  // multi-monitor setups).
+  // multi-monitor setups). When BUDGETIOUS_LAYOUT_MODE=mobile is set, open at
+  // a phone-sized viewport with a 320px minimum width for local mobile testing.
   int initial_width = kFallbackWindowWidth;
   int initial_height = kFallbackWindowHeight;
-  compute_auto_window_size(window, &initial_width, &initial_height);
+  int min_width = kMinimumWindowWidth;
+  int min_height = kMinimumWindowHeight;
+
+  const gchar* layout_mode = g_getenv("BUDGETIOUS_LAYOUT_MODE");
+  const bool is_mobile_preview =
+      layout_mode != nullptr && g_ascii_strcasecmp(layout_mode, "mobile") == 0;
+  if (is_mobile_preview) {
+    initial_width = kDefaultMobilePreviewWidth;
+    initial_height = kDefaultMobilePreviewHeight;
+    min_width = kMinimumMobileWindowWidth;
+    min_height = kMinimumMobileWindowHeight;
+    parse_mobile_preview_size(g_getenv("BUDGETIOUS_PREVIEW_SIZE"),
+                              &initial_width, &initial_height);
+  } else {
+    compute_auto_window_size(window, &initial_width, &initial_height);
+  }
+
   gtk_window_set_default_size(window, initial_width, initial_height);
   gtk_window_set_position(window, GTK_WIN_POS_CENTER);
   gtk_window_set_resizable(window, TRUE);
 
-  // Keep the sidebar plus workspace from clipping on small displays.
+  // Keep the sidebar plus workspace (or mobile minimum viewport) from clipping.
   GdkGeometry geometry = {};
-  geometry.min_width = kMinimumWindowWidth;
-  geometry.min_height = kMinimumWindowHeight;
+  geometry.min_width = min_width;
+  geometry.min_height = min_height;
   gtk_window_set_geometry_hints(window, nullptr, &geometry, GDK_HINT_MIN_SIZE);
 
   my_application_set_window_icon(window);

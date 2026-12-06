@@ -107,7 +107,6 @@ class _NavDestination extends StatelessWidget {
               duration: const Duration(milliseconds: 200),
               margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               padding: const EdgeInsets.symmetric(vertical: 4),
-              alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(12),

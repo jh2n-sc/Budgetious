@@ -26,7 +26,13 @@ flutter pub get
 # Linux desktop preview (no-root Fedora GTK3 build)
 ./tool/build_linux_preview.sh                            # build / rebuild after code changes
 dart run tool/seed_test_data.dart                        # optional: fill with sample data
-./tool/run_linux_preview.sh                              # launch it
+./tool/run_linux_preview.sh                              # launch desktop preview
+
+# Mobile UI preview (phone-sized Linux window, no emulator needed)
+./tool/run_mobile_preview.sh                             # instant 390x844 mobile UI preview
+./tool/run_mobile_preview.sh --size 320x640              # narrow mobile layout stress test
+./tool/run_mobile_preview.sh --rebuild                   # rebuild bundle then launch
+./tool/run_mobile_preview.sh --seed                      # seed sample data then launch
 
 # Run
 flutter run -d linux          # desktop preview (when system GTK3 dev headers are installed)

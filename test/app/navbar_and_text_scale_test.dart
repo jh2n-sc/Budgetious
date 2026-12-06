@@ -198,6 +198,20 @@ void main() {
       ]) {
         expect(find.text(label), findsOneWidget);
       }
+
+      // Regression guard: the bottom navigation bar must stay compact and never
+      // expand vertically to cover the scaffold body.
+      final navBarBox = tester.renderObject<RenderBox>(
+        find
+            .ancestor(
+              of: find.text('Home'),
+              matching: find.byType(Row),
+            )
+            .first,
+      );
+      expect(navBarBox.size.height, greaterThanOrEqualTo(60));
+      expect(navBarBox.size.height, lessThan(120));
+      expect(find.text('body /'), findsOneWidget);
     },
   );
 

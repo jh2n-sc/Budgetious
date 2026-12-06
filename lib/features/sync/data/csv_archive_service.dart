@@ -57,36 +57,30 @@ class FilePickerBundleArchivePicker implements BundleArchivePicker {
     required String fileName,
     required Uint8List bytes,
     String? dialogTitle,
-  }) {
-    return FilePicker.saveFile(
+  }) async {
+    final uri = await FilePicker.saveFile(
       dialogTitle: dialogTitle,
       fileName: fileName,
       bytes: bytes,
-      type: FileType.custom,
-      allowedExtensions: _extensions,
+      mimeType: 'application/zip',
     );
+    if (uri == null) {
+      return null;
+    }
+    return uri.scheme == 'file' ? uri.toFilePath() : uri.toString();
   }
 
   @override
   Future<Uint8List?> pickBundle({String? dialogTitle}) async {
-    final result = await FilePicker.pickFiles(
+    final file = await FilePicker.pickFile(
       dialogTitle: dialogTitle,
       type: FileType.custom,
       allowedExtensions: _extensions,
-      withData: true,
     );
-    final file = result?.files.singleOrNull;
     if (file == null) {
       return null;
     }
-    if (file.bytes != null) {
-      return file.bytes;
-    }
-    final path = file.path;
-    if (path == null) {
-      return null;
-    }
-    return File(path).readAsBytes();
+    return file.readAsBytes();
   }
 }
 

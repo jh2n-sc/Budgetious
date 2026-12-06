@@ -26,13 +26,18 @@ class _FixedSettingsRepository extends SettingsRepository {
   }
 }
 
-GoRouter _testRouter() {
+GoRouter _testRouter({TextDirection? textDirection}) {
   return GoRouter(
     initialLocation: '/',
     routes: [
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            HomeScreen(navigationShell: navigationShell),
+        builder: (context, state, navigationShell) {
+          final home = HomeScreen(navigationShell: navigationShell);
+          if (textDirection == null) {
+            return home;
+          }
+          return Directionality(textDirection: textDirection, child: home);
+        },
         branches: [
           for (final path in _paths)
             StatefulShellBranch(
@@ -141,24 +146,75 @@ void main() {
     );
   });
 
-  testWidgets('BudgetiousApp clamps the system text scale to 1.2', (
+  testWidgets(
+    'BudgetiousApp preserves system text scale up to 2.0 without clamping',
+    (tester) async {
+      await tester.pumpWidget(
+        const MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: ProviderScope(child: BudgetiousApp()),
+        ),
+      );
+      // The shell shows pending async providers, so settle only a couple of
+      // frames instead of waiting for every animation to finish.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final context = tester.element(find.byType(Scaffold).first);
+      final scaler = MediaQuery.textScalerOf(context);
+      expect(scaler.scale(10), moreOrLessEquals(20));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'HomeScreen bottom nav survives 320px width at 2.0 text scale without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 640),
+            textScaler: TextScaler.linear(2),
+          ),
+          child: MaterialApp.router(
+            theme: AppTheme.light,
+            routerConfig: _testRouter(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      for (final label in const [
+        'Home',
+        'Budgets',
+        'Expenses',
+        'Savings',
+        'Settings',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+    },
+  );
+
+  testWidgets('HomeScreen renders cleanly under TextDirection.rtl', (
     tester,
   ) async {
     await tester.pumpWidget(
-      const MediaQuery(
-        data: MediaQueryData(textScaler: TextScaler.linear(3)),
-        child: ProviderScope(child: BudgetiousApp()),
+      MaterialApp.router(
+        theme: AppTheme.light,
+        routerConfig: _testRouter(textDirection: TextDirection.rtl),
       ),
     );
-    // The shell shows pending async providers, so settle only a couple of
-    // frames instead of waiting for every animation to finish.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
 
-    final context = tester.element(find.byType(Scaffold).first);
-    final scaler = MediaQuery.textScalerOf(context);
-    expect(scaler.scale(10), moreOrLessEquals(12));
-    expect(scaler.scale(100), moreOrLessEquals(120));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
   });
 
   testWidgets('a ui scale of 1.25 shrinks the logical viewport by 1.25', (

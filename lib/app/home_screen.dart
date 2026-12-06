@@ -38,36 +38,32 @@ class HomeScreen extends StatelessWidget {
 
     return Scaffold(
       body: navigationShell,
-      bottomNavigationBar: MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.0,
-        child: Material(
-          color: colorScheme.surfaceContainerLow,
-          child: SafeArea(
-            top: false,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                    color: colorScheme.outlineVariant.withValues(alpha: 0.45),
-                  ),
+      bottomNavigationBar: Material(
+        color: colorScheme.surfaceContainerLow,
+        child: SafeArea(
+          top: false,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.45),
                 ),
               ),
-              child: Row(
-                children: [
-                  for (var i = 0; i < _navItems.length; i++)
-                    Expanded(
-                      child: _NavDestination(
-                        item: _navItems[i],
-                        selected: i == navigationShell.currentIndex,
-                        colorScheme: colorScheme,
-                        textStyle:
-                            textTheme.labelSmall?.copyWith(fontSize: 10) ??
-                                const TextStyle(fontSize: 10),
-                        onTap: () => _onTap(i),
-                      ),
+            ),
+            child: Row(
+              children: [
+                for (var i = 0; i < _navItems.length; i++)
+                  Expanded(
+                    child: _NavDestination(
+                      item: _navItems[i],
+                      selected: i == navigationShell.currentIndex,
+                      colorScheme: colorScheme,
+                      textStyle:
+                          textTheme.labelSmall ?? const TextStyle(fontSize: 11),
+                      onTap: () => _onTap(i),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -100,42 +96,49 @@ class _NavDestination extends StatelessWidget {
       selected: selected,
       button: true,
       label: item.label,
-      child: SizedBox(
-        height: 60,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: Icon(
-                    selected ? item.filledIcon : item.icon,
-                    key: ValueKey(selected),
-                    color: color,
-                    size: 22,
+      child: Tooltip(
+        message: item.label,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Icon(
+                      selected ? item.filledIcon : item.icon,
+                      key: ValueKey(selected),
+                      color: color,
+                      size: 22,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  item.label,
-                  style: textStyle.copyWith(
-                    color: color,
-                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                  const SizedBox(height: 2),
+                  Text(
+                    item.label,
+                    style: textStyle.copyWith(
+                      color: color,
+                      fontWeight:
+                          selected ? FontWeight.bold : FontWeight.normal,
+                    ),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

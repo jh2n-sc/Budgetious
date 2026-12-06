@@ -52,10 +52,11 @@ class BudgetiousApp extends ConsumerWidget {
 
   /// Wraps the app in the global UI zoom.
   ///
-  /// At the neutral [defaultUiScale] the tree keeps the historical
-  /// text-scale-only clamp so nothing is transformed or measured twice. Any
-  /// other scale shrinks the logical viewport and paints it scaled, so text,
-  /// icons, cards and hit-testing zoom together.
+  /// At the neutral [defaultUiScale] the tree is returned untouched, so the
+  /// system text scaling is preserved exactly as the platform reports it and
+  /// nothing is transformed or measured twice. Any other scale shrinks the
+  /// logical viewport and paints it scaled, so text, icons, cards and
+  /// hit-testing zoom together.
   Widget _scaleViewport(
     BuildContext context,
     Widget? child, {
@@ -64,10 +65,7 @@ class BudgetiousApp extends ConsumerWidget {
     final content = child ?? const SizedBox.shrink();
 
     if (uiScale == defaultUiScale) {
-      return MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.2,
-        child: content,
-      );
+      return content;
     }
 
     final media = MediaQuery.of(context);
@@ -94,7 +92,6 @@ class BudgetiousApp extends ConsumerWidget {
               padding: media.padding / uiScale,
               viewInsets: media.viewInsets / uiScale,
               viewPadding: media.viewPadding / uiScale,
-              textScaler: media.textScaler.clamp(maxScaleFactor: 1.2),
             ),
             child: content,
           ),

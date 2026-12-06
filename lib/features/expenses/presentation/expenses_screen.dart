@@ -17,6 +17,16 @@ import 'widgets/expense_filters.dart';
 import 'widgets/expense_list_item.dart';
 import 'widgets/expense_table.dart';
 
+Future<bool> _confirmDeleteExpense(BuildContext context) async {
+  final confirmed = await AppDialog.confirm(
+    context: context,
+    title: 'Delete expense?',
+    message: 'This expense will be removed from your local data.',
+    confirmLabel: 'Delete',
+  );
+  return confirmed ?? false;
+}
+
 class ExpensesScreen extends ConsumerWidget {
   const ExpensesScreen({super.key});
 
@@ -137,6 +147,8 @@ class ExpensesScreen extends ConsumerWidget {
                         onTap: (expense) =>
                             showAddExpenseSheet(context, ref, initial: expense),
                         onDelete: (expense) => _delete(context, ref, expense),
+                        onConfirmedDelete: (expense) =>
+                            _deleteExpense(ref, expense),
                       );
                     },
                   ),
@@ -164,15 +176,13 @@ class ExpensesScreen extends ConsumerWidget {
     WidgetRef ref,
     Expense expense,
   ) async {
-    final confirmed = await AppDialog.confirm(
-      context: context,
-      title: 'Delete expense?',
-      message: 'This expense will be removed from your local data.',
-      confirmLabel: 'Delete',
-    );
-    if (confirmed ?? false) {
-      await ref.read(expenseControllerProvider).delete(expense.id);
+    if (await _confirmDeleteExpense(context)) {
+      await _deleteExpense(ref, expense);
     }
+  }
+
+  Future<void> _deleteExpense(WidgetRef ref, Expense expense) {
+    return ref.read(expenseControllerProvider).delete(expense.id);
   }
 }
 
@@ -199,7 +209,7 @@ class _TotalBadge extends StatelessWidget {
   }
 }
 
-class _ExpenseList extends StatelessWidget {
+class _ExpenseList extends StatefulWidget {
   const _ExpenseList({
     required this.expenses,
     required this.categoryLabels,
@@ -207,6 +217,7 @@ class _ExpenseList extends StatelessWidget {
     required this.hasSearchQuery,
     required this.onTap,
     required this.onDelete,
+    required this.onConfirmedDelete,
   });
 
   final List<Expense> expenses;
@@ -214,22 +225,42 @@ class _ExpenseList extends StatelessWidget {
   final Map<String, String> budgetLabels;
   final bool hasSearchQuery;
   final ValueChanged<Expense> onTap;
+
+  /// Asks for confirmation, then deletes (the row's trash icon).
   final ValueChanged<Expense> onDelete;
 
-  Future<bool> _confirmDelete(BuildContext context) async {
-    final confirmed = await AppDialog.confirm(
-      context: context,
-      title: 'Delete expense?',
-      message: 'This expense will be removed from your local data.',
-      confirmLabel: 'Delete',
+  /// Deletes without asking again, for the already confirmed swipe gesture.
+  final ValueChanged<Expense> onConfirmedDelete;
+
+  @override
+  State<_ExpenseList> createState() => _ExpenseListState();
+}
+
+class _ExpenseListState extends State<_ExpenseList> {
+  /// Swiped rows whose delete is still being written. [Dismissible] requires
+  /// the row to leave the tree on the same frame, but the CSV write is async.
+  final Set<String> _pendingDeleteIds = {};
+
+  @override
+  void didUpdateWidget(covariant _ExpenseList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _pendingDeleteIds.removeWhere(
+      (id) => !widget.expenses.any((expense) => expense.id == id),
     );
-    return confirmed ?? false;
+  }
+
+  void _dismiss(Expense expense) {
+    setState(() => _pendingDeleteIds.add(expense.id));
+    widget.onConfirmedDelete(expense);
   }
 
   @override
   Widget build(BuildContext context) {
+    final expenses = widget.expenses
+        .where((expense) => !_pendingDeleteIds.contains(expense.id))
+        .toList(growable: false);
     if (expenses.isEmpty) {
-      if (hasSearchQuery) {
+      if (widget.hasSearchQuery) {
         return const AppEmptyState(
           title: 'No matching expenses',
           message: 'Try a different search or clear your filters.',
@@ -264,19 +295,19 @@ class _ExpenseList extends StatelessWidget {
               color: Theme.of(context).colorScheme.onErrorContainer,
             ),
           ),
-          confirmDismiss: (_) => _confirmDelete(context),
-          onDismissed: (_) => onDelete(expense),
+          confirmDismiss: (_) => _confirmDeleteExpense(context),
+          onDismissed: (_) => _dismiss(expense),
           child: AppCard(
             padding: EdgeInsets.zero,
             child: ExpenseListItem(
               expense: expense,
               categoryLabel:
-                  categoryLabels[expense.categoryId] ?? 'Uncategorized',
+                  widget.categoryLabels[expense.categoryId] ?? 'Uncategorized',
               budgetLabel: expense.budgetId == null
                   ? null
-                  : budgetLabels[expense.budgetId],
-              onTap: () => onTap(expense),
-              onDelete: () => onDelete(expense),
+                  : widget.budgetLabels[expense.budgetId],
+              onTap: () => widget.onTap(expense),
+              onDelete: () => widget.onDelete(expense),
             ),
           ),
         );

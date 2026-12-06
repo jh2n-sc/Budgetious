@@ -17,7 +17,6 @@ import 'desktop_expense_column_widths.dart';
 import 'providers.dart';
 import 'widgets/add_expense_fab.dart';
 import 'widgets/desktop_expense_table.dart';
-import 'widgets/expense_filters.dart' show activeFilterCount;
 
 const String _dateFormat = 'MMM d, y';
 
@@ -60,18 +59,6 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
     _applyFilters(defaultExpenseFilters(monthStartDay));
   }
 
-  void _setSearchQuery(ExpenseFilters filters, String query) {
-    _applyFilters(
-      ExpenseFilters(
-        categoryId: filters.categoryId,
-        budgetId: filters.budgetId,
-        fromDate: filters.fromDate,
-        toDate: filters.toDate,
-        searchQuery: query,
-      ),
-    );
-  }
-
   Future<void> _pickDate({
     required ExpenseFilters filters,
     required bool isFrom,
@@ -88,13 +75,9 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
       return;
     }
     _applyFilters(
-      ExpenseFilters(
-        categoryId: filters.categoryId,
-        budgetId: filters.budgetId,
-        fromDate: isFrom ? picked : filters.fromDate,
-        toDate: isFrom ? filters.toDate : picked,
-        searchQuery: filters.searchQuery,
-      ),
+      isFrom
+          ? filters.withDateRange(fromDate: picked)
+          : filters.withDateRange(toDate: picked),
     );
   }
 
@@ -132,7 +115,7 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
         : null;
     final effectiveBudgetId =
         budgetLabels.containsKey(filters.budgetId) ? filters.budgetId : null;
-    final filterCount = activeFilterCount(filters, monthStartDay);
+    final filterCount = ref.watch(activeExpenseFilterCountProvider);
     final showReset = filterCount > 0 || filters.searchQuery.isNotEmpty;
     final tokens = DesktopSurfaceTokens.of(context);
 
@@ -177,7 +160,8 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
                         focusNode: _searchFocusNode,
                         controller: _searchController,
                         textInputAction: TextInputAction.search,
-                        onChanged: (value) => _setSearchQuery(filters, value),
+                        onChanged: (value) =>
+                            _applyFilters(filters.withSearchQuery(value)),
                         decoration: InputDecoration(
                           hintText: 'Search expenses… (Ctrl+F)',
                           isDense: true,
@@ -192,7 +176,7 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
                                   icon: const Icon(Icons.clear),
                                   onPressed: () {
                                     _searchController.clear();
-                                    _setSearchQuery(filters, '');
+                                    _applyFilters(filters.clearSearchQuery());
                                   },
                                 ),
                         ),
@@ -231,15 +215,8 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
                                   child: Text(category.name),
                                 ),
                             ],
-                            onChanged: (value) => _applyFilters(
-                              ExpenseFilters(
-                                categoryId: value,
-                                budgetId: filters.budgetId,
-                                fromDate: filters.fromDate,
-                                toDate: filters.toDate,
-                                searchQuery: filters.searchQuery,
-                              ),
-                            ),
+                            onChanged: (value) =>
+                                _applyFilters(filters.withCategory(value)),
                           ),
                         ),
                       ),
@@ -277,15 +254,8 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
                                   child: Text(entry.value),
                                 ),
                             ],
-                            onChanged: (value) => _applyFilters(
-                              ExpenseFilters(
-                                categoryId: filters.categoryId,
-                                budgetId: value,
-                                fromDate: filters.fromDate,
-                                toDate: filters.toDate,
-                                searchQuery: filters.searchQuery,
-                              ),
-                            ),
+                            onChanged: (value) =>
+                                _applyFilters(filters.withBudget(value)),
                           ),
                         ),
                       ),
@@ -296,14 +266,7 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
                       value: filters.fromDate,
                       onPressed: () =>
                           _pickDate(filters: filters, isFrom: true),
-                      onCleared: () => _applyFilters(
-                        ExpenseFilters(
-                          categoryId: filters.categoryId,
-                          budgetId: filters.budgetId,
-                          toDate: filters.toDate,
-                          searchQuery: filters.searchQuery,
-                        ),
-                      ),
+                      onCleared: () => _applyFilters(filters.clearFromDate()),
                     ),
                     _DateFilterButton(
                       key: const ValueKey('desktop-expenses-to-date'),
@@ -311,14 +274,7 @@ class _DesktopExpensesScreenState extends ConsumerState<DesktopExpensesScreen> {
                       value: filters.toDate,
                       onPressed: () =>
                           _pickDate(filters: filters, isFrom: false),
-                      onCleared: () => _applyFilters(
-                        ExpenseFilters(
-                          categoryId: filters.categoryId,
-                          budgetId: filters.budgetId,
-                          fromDate: filters.fromDate,
-                          searchQuery: filters.searchQuery,
-                        ),
-                      ),
+                      onCleared: () => _applyFilters(filters.clearToDate()),
                     ),
                     if (showReset)
                       TextButton.icon(

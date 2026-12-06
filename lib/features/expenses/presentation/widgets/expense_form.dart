@@ -15,7 +15,6 @@ class ExpenseForm extends StatefulWidget {
     this.budgets = const {},
     this.savingsPots = const [],
     required this.onSubmit,
-    this.onSubmitWithSavings,
     this.onCancel,
   });
 
@@ -23,12 +22,9 @@ class ExpenseForm extends StatefulWidget {
   final List<Category> categories;
   final Map<String, String> budgets;
   final List<SavingsPot> savingsPots;
-  final ValueChanged<Expense> onSubmit;
 
-  /// Optional callback invoked instead of [onSubmit] when the caller wants to
-  /// know which savings pot (if any) should fund this expense.
-  final void Function(Expense expense, String? savingsPotId)?
-      onSubmitWithSavings;
+  /// [savingsPotId] is null when the expense is not paid from savings.
+  final void Function(Expense expense, String? savingsPotId) onSubmit;
   final VoidCallback? onCancel;
 
   @override
@@ -312,11 +308,6 @@ class _ExpenseFormState extends State<ExpenseForm> {
       updatedAt: now,
     );
 
-    final withSavings = widget.onSubmitWithSavings;
-    if (withSavings != null) {
-      withSavings(expense, selectedPot?.id);
-    } else {
-      widget.onSubmit(expense);
-    }
+    widget.onSubmit(expense, selectedPot?.id);
   }
 }

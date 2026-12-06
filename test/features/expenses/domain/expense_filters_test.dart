@@ -186,12 +186,73 @@ void main() {
       );
     });
 
-    test('copyWith updates provided fields', () {
-      final updated = const ExpenseFilters(categoryId: 'cat-1').copyWith(
+    test('with methods replace a single field', () {
+      final base = ExpenseFilters(
+        categoryId: 'cat-1',
         budgetId: 'budget-1',
+        fromDate: DateTime.utc(2026, 3, 1),
+        toDate: DateTime.utc(2026, 3, 31),
+        searchQuery: 'coffee',
       );
-      expect(updated.categoryId, 'cat-1');
-      expect(updated.budgetId, 'budget-1');
+
+      final recategorised = base.withCategory('cat-2');
+      expect(recategorised.categoryId, 'cat-2');
+      expect(recategorised.budgetId, 'budget-1');
+      expect(recategorised.searchQuery, 'coffee');
+
+      expect(base.withBudget('budget-2').budgetId, 'budget-2');
+      expect(
+        base.withDateRange(fromDate: DateTime.utc(2026, 2, 1)).toDate,
+        DateTime.utc(2026, 3, 31),
+      );
+      expect(base.withSearchQuery('latte').searchQuery, 'latte');
+    });
+
+    test('clear methods drop a single field', () {
+      final base = ExpenseFilters(
+        categoryId: 'cat-1',
+        budgetId: 'budget-1',
+        fromDate: DateTime.utc(2026, 3, 1),
+        toDate: DateTime.utc(2026, 3, 31),
+        searchQuery: 'coffee',
+      );
+
+      final cleared = base
+          .clearCategory()
+          .clearBudget()
+          .clearDateRange()
+          .clearSearchQuery();
+
+      expect(cleared, const ExpenseFilters());
+      expect(base.clearFromDate().toDate, DateTime.utc(2026, 3, 31));
+      expect(base.clearToDate().fromDate, DateTime.utc(2026, 3, 1));
+    });
+
+    test('activeCountComparedTo counts non-search fields', () {
+      final defaults = ExpenseFilters(
+        fromDate: DateTime.utc(2026, 3, 1),
+        searchQuery: 'coffee',
+      );
+
+      expect(defaults.activeCountComparedTo(defaults), 0);
+      expect(
+        defaults.withCategory('cat-1').activeCountComparedTo(defaults),
+        1,
+      );
+      expect(
+        defaults
+            .withCategory('cat-1')
+            .withBudget('budget-1')
+            .withDateRange(toDate: DateTime.utc(2026, 3, 31))
+            .activeCountComparedTo(defaults),
+        3,
+      );
+      expect(
+        defaults
+            .withDateRange(fromDate: DateTime.utc(2026, 2, 1))
+            .activeCountComparedTo(defaults),
+        1,
+      );
     });
   });
 }
